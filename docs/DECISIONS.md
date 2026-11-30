@@ -6660,3 +6660,43 @@ latest department."
 - **In the Shot cell, not a new column**, because the breakdown's column filters and sorting count columns
   and the picture is how you identify the shot. The Shot filter still matches the code alone.
 - Same rights as the rest of the breakdown (`can_edit_area('shots')`): Production and supervisors.
+
+## 2026-11-30 — The studio day rate: fixed costs ÷ headcount × 21, booked as studio days per show
+
+**Asked by David** (spec "Anima: studio fixed costs and the studio day rate", answered 2026-11-24): MSD looked
+over budget partly because leadership time was never in any budget. "The idea is that we can sum payroll +
+rent + licenses or any other fixed cost, get a daily cost as Studio cost and then I'll add the total days for
+that in the headcount and dates."
+
+**David's answers, and what was decided:**
+- **Leadership payroll is one monthly figure** (David, Tim, Renata) from Jorik, never per person. It lives with
+  rent and licences in `studio_fixed_costs` (finance_install_20). No personal salary is kept for them.
+  **Junior** keeps his own salary ÷ 21 (2026-11-11), costed on the Departments he works.
+- **Diego stays a freelancer**: "He has a monthly salary but differently from Junior, if he doesn't work he
+  doesn't get paid." So there is no Art direction group; he goes on a show as a Supervision position at his
+  own day rate.
+- **Supervision works like a Department without a quota**: "how many people/slots and how many days ... only
+  a day count on how many days we need to account his work for." `supervision_positions.days` (migration 110),
+  and a People count that adds one position per person. It now counts in the Budget pool, which it never did.
+- **Total days per show, not days per week**: "days allocated for the whole project (same for the Studio
+  daily rate) and if the logged days drained the pool days, then we start registering overbudget."
+  `projects.studio_days`. The forecast is the days booked until logged days pass them, then the logged days.
+  The days are spread over the show's working days only to price each month at its own rate.
+- **What is charged is the time logged** ("if it stops both freelancers and leadership will also stop"), so
+  nothing stops automatically when a show is paused.
+- **USD by default**; a cost in another currency has one fixed rate of its own, shown as "$X (MXN Y)".
+- **The studio calendar counts** (US holidays), like Dates & headcount. The spec's worked example
+  (86.4 days, $19,200) is Monday to Friday only; on the studio calendar the same booking is 79.2 days,
+  $17,600. Both are checked by `tools/studio_cost_test.php`.
+- **21 working days a month**, as on 2026-11-02, editable on Studio finances.
+- **No new approval mechanism**: the studio days, rate and cost are kept in the kick-off sign-off snapshot
+  like every other figure, so "only Jorik changes a budget after sign-off" holds unchanged. **MSD is left as
+  it is**; this is for FCM and later shows.
+- **Overtime is not paid today**, so no overtime handling beyond a one-off cost line; the capacity and
+  recovery view is a follow-up.
+- **Not a Department.** Studio days and Supervision never enter the scheduler, the quota, Workflow, Shots or
+  Assets: a Supervision position is still its own table and Studio days a column on the project.
+- Logged time counted against Studio days and Supervision is time logged **outside any Department**, so an
+  hour is never counted twice.
+- **This replaces** the ROADMAP note of 2026-10-07, "Overhead by markup, not allocation": leadership is now
+  a line on each show.

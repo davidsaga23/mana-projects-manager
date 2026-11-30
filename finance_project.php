@@ -746,10 +746,11 @@ if ($configured && $dbError === null) {
          ?>
   <div><span class="muted small">Current forecast cost</span>
     <strong><?= $grandTotal > 0 ? e(fmt_money_plain($grandTotal, $proj['currency'])) : '—' ?></strong>
-    <?php if (!empty($proj['other_total'])): ?>
+    <?php if (!empty($proj['other_total']) || !empty($proj['studio_total'])): ?>
       <span class="muted small">
         <?= e(number_format($proj['total'], 2)) ?> people
-        + <?= e(number_format($proj['other_total'], 2)) ?> other
+        <?php if (!empty($proj['other_total'])): ?>+ <?= e(number_format($proj['other_total'], 2)) ?> other<?php endif; ?>
+        <?php if (!empty($proj['studio_total'])): ?>+ <?= e(number_format($proj['studio_total'], 2)) ?> studio days<?php endif; ?>
       </span>
     <?php endif; ?>
     <?php if ($proj['unpriced_days'] > 0): ?>
@@ -1728,6 +1729,41 @@ if ($retakePct <= 0):
   </p>
 <?php endif; ?>
 
+<?php // STUDIO DAYS (David, 2026-11-24): leadership at the studio day rate, booked
+      // on Dates & headcount. Its own block, not a row of the table above: it is
+      // nobody's position, and the table's subtotals are positions. ?>
+<?php if (!empty($proj['studio'])): $sd = $proj['studio']; ?>
+<h3 id="studio-days">Studio days</h3>
+<?php if (!empty($sd['error'])): ?>
+  <div class="flash flash-err">The studio days could not be worked out: <?= e($sd['error']) ?></div>
+<?php else: ?>
+  <table class="review-table">
+    <tr><th>Booked</th><th class="num">Logged</th><th class="num">Studio day rate</th>
+        <th class="num">Cost of the days booked</th><th class="num">Logged × rate</th><th class="num">In the forecast</th></tr>
+    <tr>
+      <td><a href="wizard.php?project=<?= (int)$projectId ?>&amp;step=6#studio-days"><?= e(fmt_num($sd['planned_days'], 1)) ?> days</a></td>
+      <td class="num<?= $sd['over_days'] > 0.05 ? ' err' : '' ?>"><?= e(fmt_num($sd['logged_days'], 1)) ?>
+        <?php if ($sd['over_days'] > 0.05): ?><span class="small">· <?= e(fmt_num($sd['over_days'], 1)) ?> over</span><?php endif; ?></td>
+      <td class="num"><?= $sd['rate'] !== null && $sd['priced'] ? e(fmt_money_plain((float)$sd['rate'], 'USD')) : '—' ?></td>
+      <td class="num"><?= $sd['planned_cost'] !== null ? e(fmt_money_plain((float)$sd['planned_cost'], 'USD')) : '—' ?></td>
+      <td class="num muted"><?= $sd['logged_value'] !== null ? e(fmt_money_plain((float)$sd['logged_value'], 'USD')) : '—' ?></td>
+      <td class="num"><strong><?= $sd['cost'] !== null ? e(fmt_money_plain((float)$sd['cost'], 'USD')) : '—' ?></strong></td>
+    </tr>
+  </table>
+  <p class="muted small">
+    <?php if (!$sd['set_up']): ?>
+      <span class="warn-text">Not priced yet: the studio day rate needs finance update 20.</span>
+    <?php elseif (!$sd['priced']): ?>
+      <span class="warn-text">Not priced yet: add the studio's fixed costs on <a href="finance.php#studio-costs">Studio finances</a>.</span>
+    <?php else: ?>
+      The days booked, spread over the show's working days at each month's rate. Once leadership has logged more
+      than that, the extra days count too. Logged time is the time David, Tim and Renata log on this show outside
+      any department<?= $sd['members'] ? '' : ' <span class="warn-text">(nobody is set yet on Studio finances, so none counts)</span>' ?>.
+    <?php endif; ?>
+  </p>
+<?php endif; ?>
+<?php endif; ?>
+
 <h3>Other expenses <span class="muted">· <?= count($proj['other'] ?? []) ?></span></h3>
 
 <p class="muted small">
@@ -1827,6 +1863,9 @@ if ($retakePct <= 0):
     <p class="summary-line">
       <strong><?= e(number_format($proj['total'], 2)) ?></strong> people
       + <strong><?= e(number_format($proj['other_total'], 2)) ?></strong> other
+      <?php if (!empty($proj['studio_total'])): ?>
+        + <strong><?= e(number_format($proj['studio_total'], 2)) ?></strong> studio days
+      <?php endif; ?>
       = <strong><?= e(fmt_money_plain($grandTotal, $proj['currency'])) ?></strong> projected
       <?php if ($budgetAmount !== null): ?>
         against a <?= e(fmt_money_plain($budgetAmount, $cur)) ?> budget
@@ -2666,7 +2705,7 @@ function invAddRows() {
 
 <h3>The pool <span class="muted">— the show in days, not money</span></h3>
 
-<?php if (!$pool['days']['rows'] && !$pool['seconds']['rows']): ?>
+<?php if (!$pool['days']['rows'] && !$pool['seconds']['rows'] && empty($pool['days']['extra'])): ?>
   <?php // ⚠ AN EMPTY SCREEN HAS TO SAY WHY. Three different things produce no
         // pool at all, and "nothing here" would send somebody hunting through
         // four screens to find out which. ?>
@@ -2843,6 +2882,41 @@ function invAddRows() {
             — the pool assumes <?= (int)$r['slots'] ?></div>
         <?php endif; ?>
       </div>
+    </article>
+  <?php endforeach; ?>
+</div>
+<?php endif; ?>
+
+<?php // SUPERVISION AND STUDIO DAYS (David, 2026-11-24): days with no quota, in the
+      // pool's total above. Booked against logged, nothing else: no items, so no
+      // pace. Over budget is said the same three ways as on a department card. ?>
+<?php if (!empty($pool['days']['extra'])): ?>
+<h3>Supervision and studio days <span class="muted small">no quota, drawn down by logged time</span></h3>
+<div class="step-cards">
+  <?php foreach ($pool['days']['extra'] as $x): $over = $x['pool'] > 0 && $x['left'] < -0.05; ?>
+    <article class="step-card">
+      <div class="step-card-head">
+        <h4><?= e($x['name']) ?></h4>
+        <span class="unit-badge"><?= e($x['who']) ?></span>
+      </div>
+      <?php if ($over): ?>
+        <div class="mini-bar" style="display:flex" title="<?= e(fmt_num($x['used'], 1)) ?> days logged against <?= e(fmt_num($x['pool'], 1)) ?> booked">
+          <span style="width:<?= e(fmt_num($x['pool'] / $x['used'] * 100, 1)) ?>%;background:var(--step-default);border-radius:3px 0 0 3px"></span>
+          <span style="flex:1;background:var(--danger);border-left:2px solid var(--text);border-radius:0 3px 3px 0"></span>
+        </div>
+      <?php else: ?>
+        <div class="mini-bar"><span style="width:<?= e(fmt_num(min(100, $x['pct_used']), 1)) ?>%;background:var(--violet)"></span></div>
+      <?php endif; ?>
+      <div class="mini-num<?= $over ? ' err' : '' ?>"><?= e(fmt_num($x['used'], 1)) ?><span class="mini-total">/<?= e(fmt_num($x['pool'], 1)) ?> days</span></div>
+      <div class="muted small">
+        <?php if ($over): ?>
+          <span class="err"><?= e(fmt_num(abs($x['left']), 1)) ?> days over budget</span>
+        <?php else: ?>
+          <?= e(fmt_num(max(0, $x['left']), 1)) ?> days unused
+        <?php endif; ?>
+        <?php if ($x['rate'] !== null): ?> · <?= e(fmt_money_plain($x['rate'], $x['currency'])) ?> a day<?php endif; ?>
+      </div>
+      <?php if ($x['used'] <= 0): ?><div class="warn-text small">No time logged yet</div><?php endif; ?>
     </article>
   <?php endforeach; ?>
 </div>

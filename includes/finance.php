@@ -694,6 +694,29 @@ function expense_projection(PDO $pdo, int $projectId): array {
     }
     ksort($byCategory, SORT_NATURAL | SORT_FLAG_CASE);
 
+    // ---- studio days: leadership at the studio day rate ---------------------
+    // David, 2026-11-24 (includes/studiocost.php): the studio's fixed costs ÷
+    // (headcount × 21) is a day rate, and a show books studio days on Dates &
+    // headcount. Priced month by month; past the days booked, the logged days
+    // count instead ("if the logged days drained the pool days, then we start
+    // registering overbudget"). ⚠ NOT IN $rows: $rows are positions, read by the
+    // pool, statements and the person page; this is nobody's position. Null on
+    // a show that books no studio days, so such a show's figures are exactly
+    // what they were before. Always in dollars.
+    $studio = null; $studioTotal = 0.0;
+    try {
+        require_once __DIR__ . '/studiocost.php';
+        $projRow = $pdo->prepare('SELECT id, start_date, delivery_date FROM projects WHERE id = ?');
+        $projRow->execute([$projectId]);
+        $studio = studio_projection_line($pdo, $projRow->fetch() ?: ['id' => $projectId]);
+        if ($studio && $studio['cost'] !== null) $studioTotal = (float)$studio['cost'];
+    } catch (Throwable $e) {
+        // A studio line that cannot be worked out must not take the projection
+        // down with it; the page says so where it draws the line.
+        error_log('[Anima studio days] ' . $e->getMessage());
+        $studio = ['error' => $e->getMessage(), 'cost' => null, 'priced' => false, 'planned_days' => 0.0];
+    }
+
     return [
         'rows'           => $rows,
         'by_department'  => $byDept,
@@ -711,7 +734,11 @@ function expense_projection(PDO $pdo, int $projectId): array {
         'other_paid'     => $otherPaid,
         // What the show costs. THIS is the figure a margin is drawn against —
         // budget minus labour alone was read as headroom and was not.
-        'grand_total'    => $total + $otherTotal,
+        'grand_total'    => $total + $otherTotal + $studioTotal,
+        // The studio line (null when the show books no studio days) and its cost
+        // in dollars, already inside grand_total.
+        'studio'         => $studio,
+        'studio_total'   => $studioTotal,
         'currency'       => $currency ?: 'USD',
         'mixed_currency' => $mixed,
         // Every currency the costs came in, and the fixed rates that turned

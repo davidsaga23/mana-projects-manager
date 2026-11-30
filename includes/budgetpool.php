@@ -139,6 +139,34 @@ function pool_logged_days(PDO $pdo, int $projectId, float $hoursPerDay): array {
 }
 
 /**
+ * Days each person logged on a show OUTSIDE any department (a ticket, a task
+ * with no step), keyed by crew id. What a supervisor's card is drawn down by:
+ * time on a department already draws down that department.
+ */
+function pool_logged_off_step(PDO $pdo, int $projectId, float $hoursPerDay): array {
+    if (!time_logs_available($pdo) || $hoursPerDay <= 0) return [];
+    try {
+        $sx = tl_step_expr($pdo);
+        $q = $pdo->prepare(
+            "SELECT tl.crew_id, COALESCE(SUM(tl.minutes), 0) AS mins
+               FROM time_logs tl
+               LEFT JOIN progress pr ON pr.id = tl.progress_id
+              WHERE tl.project_id = ? AND {$sx} IS NULL
+              GROUP BY tl.crew_id"
+        );
+        $q->execute([$projectId]);
+    } catch (PDOException $e) {
+        return [];
+    }
+    $out = [];
+    foreach ($q as $r) {
+        $d = ((float)$r['mins'] / 60) / $hoursPerDay;
+        if ($d > 0) $out[(int)$r['crew_id']] = $d;
+    }
+    return $out;
+}
+
+/**
  * The whole screen's figures.
  *
  * $proj is expense_projection() for this project when the caller already has
@@ -189,8 +217,8 @@ function budget_pool(PDO $pdo, array $project, ?array $proj = null): array {
     $proj = $proj ?? expense_projection($pdo, $projectId);
     foreach ($proj['rows'] as $pr) {
         $stepId = (int)$pr['step']['id'];
-        // Supervision (a negative id) is a person for a stretch of dates, not a
-        // step with work in it; it has never been part of the pool.
+        // Supervision (a negative id) has no step and no items; it is counted
+        // below, as its own cards (David, 2026-11-24).
         if ($stepId <= 0) continue;
         $unit = strtolower(trim((string)($pr['rate_unit'] ?? 'day')));
 
@@ -324,6 +352,50 @@ function budget_pool(PDO $pdo, array $project, ?array $proj = null): array {
 
     usort($dayRows, fn($a, $b) => [$a['step_order'], $a['name']] <=> [$b['step_order'], $b['name']]);
 
+    // ---- supervision and studio days: days with no quota --------------------
+    // David, 2026-11-24: Supervision "doesn't sum to the total like the rest of
+    // the positions/departments so we need to include it", with "only a day
+    // count on how many days we need to account his work for"; and studio days
+    // are "days allocated for the whole project ... if the logged days drained
+    // the pool days, then we start registering overbudget". Both go in the day
+    // pool's total, as cards of their own: no items, so no pace and no "done",
+    // only days booked against days logged. Used is time the person logged on
+    // this show OUTSIDE any department, so an hour is never counted twice.
+    // The pace line compares departments' days with their items, so it keeps
+    // to the departments: these cards have no items to be ahead or behind on.
+    $deptPool = $poolTotal; $deptUsed = $usedTotal;
+    $extraRows = [];
+    $supLogged = pool_logged_off_step($pdo, $projectId, $hpd);
+    foreach ($proj['rows'] as $pr) {
+        if (empty($pr['supervision'])) continue;
+        $unit = strtolower(trim((string)($pr['rate_unit'] ?? 'day')));
+        if (str_contains($unit, 'sec')) continue;
+        $pool = (float)$pr['days'];
+        $real = $pr['crew_id'] && empty($pr['is_slot']);
+        $used = $real ? ($supLogged[(int)$pr['crew_id']] ?? 0.0) : 0.0;
+        $extraRows[] = [
+            'kind' => 'supervision', 'name' => (string)$pr['role'],
+            'who'  => $real ? (string)$pr['artist'] : 'Nobody yet',
+            'pool' => $pool, 'used' => $used, 'left' => $pool - $used,
+            'pct_used' => $pool > 0 ? $used / $pool * 100 : 0.0,
+            'rate' => ($pr['rate'] !== null && $unit === 'day') ? (float)$pr['rate'] : null,
+            'currency' => strtoupper(trim((string)($pr['currency'] ?? 'USD'))) ?: 'USD',
+        ];
+        $poolTotal += $pool; $usedTotal += $used;
+    }
+    $sd = $proj['studio'] ?? null;
+    if ($sd && empty($sd['error']) && (float)$sd['planned_days'] > 0) {
+        $pool = (float)$sd['planned_days']; $used = (float)$sd['logged_days'];
+        $extraRows[] = [
+            'kind' => 'studio', 'name' => 'Studio days', 'who' => 'Leadership, pooled',
+            'pool' => $pool, 'used' => $used, 'left' => $pool - $used,
+            'pct_used' => $pool > 0 ? $used / $pool * 100 : 0.0,
+            // The rate is the admin's business only, like every figure here.
+            'rate' => !empty($sd['priced']) ? (float)$sd['rate'] : null, 'currency' => 'USD',
+        ];
+        $poolTotal += $pool; $usedTotal += $used;
+    }
+
     // ---- the seconds pool --------------------------------------------------
     // A per-second person is paid for seconds APPROVED, so the pool is the
     // footage that step has to deliver and "used" is what has been approved.
@@ -362,13 +434,16 @@ function budget_pool(PDO $pdo, array $project, ?array $proj = null): array {
     usort($secRows, fn($a, $b) => [$a['step_order'], $a['name']] <=> [$b['step_order'], $b['name']]);
 
     $pctUsedAll = $poolTotal > 0 ? $usedTotal / $poolTotal * 100 : 0.0;
+    $pctUsedDept = $deptPool > 0 ? $deptUsed / $deptPool * 100 : 0.0;
     $pctDoneAll = $workTotal > 0 ? $workDone / $workTotal * 100 : 0.0;
-    [$pcls, $ptext] = pool_pace($pctUsedAll, $pctDoneAll, $workTotal);
+    [$pcls, $ptext] = pool_pace($pctUsedDept, $pctDoneAll, $workTotal);
 
     return [
         'days' => [
             'pool' => $poolTotal, 'used' => $usedTotal, 'left' => $poolTotal - $usedTotal,
             'pct_used' => $pctUsedAll, 'rows' => $dayRows,
+            // Supervision and studio days, already inside pool and used.
+            'extra' => $extraRows,
             'pace_class' => $pcls, 'pace_text' => $ptext,
             // Capacity: slots x windows on the dated steps, and which steps need
             // more than theirs allow. Beside the pool, never instead of it.

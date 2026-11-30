@@ -83,7 +83,7 @@ try {
         exit;
     }
 
-    // A picture per shot, put up or taken off by hand (migration 109; David,
+    // A picture per shot, put up or taken off by hand (migration 110; David,
     // 2026-11-25). Sent as a file, so this one request is multipart. The page
     // reloads the cell from what it answers, which is breakdown_thumbs()'s
     // view: a version, where there is one, still wins over the new picture.

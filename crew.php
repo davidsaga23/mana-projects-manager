@@ -940,7 +940,9 @@ require __DIR__ . '/includes/header.php';
           <td class="small">
             <?php if ($sp['start_date'] && $sp['end_date']): ?>
               <?= e($sp['start_date']) ?> → <?= e($sp['end_date']) ?>
-              <span class="muted">· <?= supervision_days($sp) ?> working days</span>
+              <span class="muted">· <?= e(fmt_num(supervision_days($sp), 1)) ?> days</span>
+            <?php elseif (supervision_days($sp) > 0): ?>
+              <span class="muted"><?= e(fmt_num(supervision_days($sp), 1)) ?> days</span>
             <?php else: ?>
               <span class="warn-text">no dates yet</span>
             <?php endif; ?>
