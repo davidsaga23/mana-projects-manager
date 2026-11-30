@@ -185,6 +185,9 @@ function studio_projection_line(PDO $pdo, array $project): ?array {
         'planned_cost'  => $priced ? round($s['planned_cost'], 2) : null,
         'logged_value'  => $priced ? round($s['logged_cost'], 2) : null,
         'spread'        => sc_spread_total($days, $wd),
+        // "Dec 2026, Jan 2027" for the warning, or ''.
+        'unpriced_text' => implode(', ', array_map(fn($m) => date('M Y', strtotime($m . '-01')),
+                                                   $s['unpriced_months'] ?? [])),
     ];
 }
 
