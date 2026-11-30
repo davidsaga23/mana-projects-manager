@@ -7,7 +7,7 @@
  * then I'll add the total days for that in the headcount and dates." Leadership
  * payroll comes from Jorik as ONE monthly figure for David, Tim and Renata; no
  * personal salary is kept for them anywhere. A show books studio days on Dates &
- * headcount (projects.studio_days, migration 109); their logged time draws that
+ * headcount (projects.studio_days, migration 110); their logged time draws that
  * down, and logging past it is over budget.
  *
  * ⚠ ADMIN ONLY. The costs, the rate and anything priced with them live in the
@@ -35,7 +35,7 @@ function studio_costs_available(): bool {
         && finance_column_exists('studio_cost_members', 'crew_id');
 }
 
-/** Has migration 109 (the days) been applied? */
+/** Has migration 110 (the days) been applied? */
 function studio_days_available(PDO $pdo): bool {
     return column_exists($pdo, 'projects', 'studio_days');
 }
@@ -104,7 +104,7 @@ function studio_member_ids(): array {
     }
 }
 
-/** A project's studio days, or null when none are booked (or 109 is pending). */
+/** A project's studio days, or null when none are booked (or 110 is pending). */
 function project_studio_days(PDO $pdo, int $projectId): ?float {
     if (!studio_days_available($pdo)) return null;
     $q = $pdo->prepare('SELECT studio_days FROM projects WHERE id = ?');

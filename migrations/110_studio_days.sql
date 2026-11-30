@@ -1,4 +1,4 @@
--- 109 — Studio days on a show, and supervision counted in days.
+-- 110 — Studio days on a show, and supervision counted in days.
 --
 -- David, 2026-11-24 (the studio day rate, docs/DECISIONS.md):
 --

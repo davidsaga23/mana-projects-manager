@@ -59,7 +59,7 @@ function supervision_crew_id(PDO $pdo, int $projectId, int $posId): int {
 function supervision_days(array $pos): float {
     // DAYS TYPED WIN (David, 2026-11-24: "He (or any supervisor) doesn't really
     // have a quota but only a day count on how many days we need to account his
-    // work for"; migration 109). Empty means the dates count, as before.
+    // work for"; migration 110). Empty means the dates count, as before.
     if (isset($pos['days']) && $pos['days'] !== null && $pos['days'] !== '') return max(0.0, (float)$pos['days']);
     $s = (string)($pos['start_date'] ?? '');
     $e = (string)($pos['end_date'] ?? '');
@@ -107,7 +107,7 @@ function save_supervision(PDO $pdo, array $project, array $in, string $who = '')
         $v = trim((string)$v);
         return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
     };
-    // Days per person (migration 109). Empty = count the dates, as before.
+    // Days per person (migration 110). Empty = count the dates, as before.
     $hasDays = column_exists($pdo, 'supervision_positions', 'days');
     $daysIn = function ($v): ?float {
         $v = str_replace(',', '.', trim((string)$v));

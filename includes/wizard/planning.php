@@ -115,7 +115,7 @@ function wizard_save_planning(PDO $pdo, ?array $project): string {
     if ($action === 'studio_days') {
         require_once __DIR__ . '/../studiocost.php';
         if (!studio_days_available($pdo)) {
-            throw new RuntimeException('Studio days need database update 109, which has not been applied yet. Nothing was saved.');
+            throw new RuntimeException('Studio days need database update 110, which has not been applied yet. Nothing was saved.');
         }
         $raw = str_replace(',', '.', trim((string)($_POST['studio_days'] ?? '')));
         if ($raw !== '' && (!is_numeric($raw) || (float)$raw < 0)) {
@@ -751,7 +751,7 @@ function wizard_render_studio_days(PDO $pdo, array $project): void {
     </p>
     <?php if (!studio_days_available($pdo)): ?>
       <div class="flash flash-warn">
-        Studio days need database update 109.
+        Studio days need database update 110.
         <?= is_admin() ? '<a href="migrate.php">Open the database updates →</a>' : 'Ask an administrator to apply it.' ?>
       </div>
       <?php return; ?>
