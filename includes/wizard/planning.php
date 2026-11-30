@@ -109,6 +109,25 @@ function wizard_save_planning(PDO $pdo, ?array $project): string {
         return wizard_url($projectId, 6) . '#supervision';
     }
 
+    // STUDIO DAYS (David, 2026-11-24): the leadership days this show needs, for
+    // the whole show, priced at the studio day rate. Days, not money, so the
+    // same people who plan the departments type it; only admins see the cost.
+    if ($action === 'studio_days') {
+        require_once __DIR__ . '/../studiocost.php';
+        if (!studio_days_available($pdo)) {
+            throw new RuntimeException('Studio days need database update 109, which has not been applied yet. Nothing was saved.');
+        }
+        $raw = str_replace(',', '.', trim((string)($_POST['studio_days'] ?? '')));
+        if ($raw !== '' && (!is_numeric($raw) || (float)$raw < 0)) {
+            throw new RuntimeException('"' . $raw . '" is not a number of days. Nothing was saved.');
+        }
+        $val = $raw === '' ? null : round((float)$raw, 1);
+        $pdo->prepare('UPDATE projects SET studio_days = ? WHERE id = ?')->execute([$val, $projectId]);
+        flash('ok', $val === null ? 'This show books no studio days now.'
+                                  : 'Studio days for the whole show: ' . fmt_num($val, 1) . '.');
+        return wizard_url($projectId, 6) . '#studio-days';
+    }
+
     // A deliberate re-plan. Never automatic: the value of a baseline is that it
     // says what was believed at a particular moment, and one that silently
     // followed every edit would say nothing at all.
@@ -633,6 +652,7 @@ function wizard_render_planning(PDO $pdo, ?array $project): void {
     </p>
 
     <?php wizard_render_supervision($pdo, $project); ?>
+    <?php wizard_render_studio_days($pdo, $project); ?>
 
     <script src="assets/wizard.js<?= asset_ver('wizard.js') ?>"></script>
     <?php
@@ -649,11 +669,11 @@ function wizard_render_supervision(PDO $pdo, array $project): void {
     ?>
     <h3 id="supervision" class="crew-dept-head">Supervision</h3>
     <p class="muted small">
-      Positions on the show for a stretch of dates, with no quota and no hands-on work, an
-      Anim Sup or a CG Sup. They are never scheduled. Each one becomes a position on
-      <a href="crew.php?project=<?= $projectId ?>">Staffing</a> and a line on the expense
-      projection, costed at the working days between the two dates.
-      The studio's own leadership still goes in the quote's markup, not here.
+      Positions with no quota and no hands-on work: Art direction, an Anim Sup, a CG Sup. They are
+      never scheduled. Each person becomes a position on
+      <a href="crew.php?project=<?= $projectId ?>">Staffing</a>, a line on the expense projection
+      and a card in the Budget pool, costed at their <strong>days</strong>; leave Days empty to count
+      the working days between the two dates. David, Tim and Renata go in Studio days below.
     </p>
     <?php if (!supervision_available($pdo)): ?>
       <div class="flash flash-warn">
@@ -662,13 +682,15 @@ function wizard_render_supervision(PDO $pdo, array $project): void {
       </div>
       <?php return; ?>
     <?php endif; ?>
-    <?php $positions = supervision_positions($pdo, $projectId); ?>
+    <?php $positions = supervision_positions($pdo, $projectId);
+          $hasDays = column_exists($pdo, 'supervision_positions', 'days'); ?>
     <form method="post">
       <input type="hidden" name="action" value="supervision">
       <table class="review-table supervision-table">
         <tr>
           <th>Position</th><th>Start</th><th>End</th>
-          <th title="Weekends and studio holidays left out, both dates counted.">Working days</th>
+          <?php if ($hasDays): ?><th title="Days this person's work is counted for on this show. Empty: the working days between the dates.">Days</th><?php endif; ?>
+          <th title="Weekends and studio holidays left out, both dates counted.">Counted</th>
           <th>Who</th><th></th>
         </tr>
         <?php foreach ($positions as $p): $id = (int)$p['id']; $days = supervision_days($p); ?>
@@ -679,7 +701,11 @@ function wizard_render_supervision(PDO $pdo, array $project): void {
                        aria-label="Start"></td>
             <td><input type="date" name="end_date[<?= $id ?>]" value="<?= e($p['end_date'] ?? '') ?>"
                        aria-label="End"></td>
-            <td class="num"><?= $days > 0 ? $days : '<span class="warn-text small">set both dates</span>' ?></td>
+            <?php if ($hasDays): ?>
+              <td><input name="days[<?= $id ?>]" inputmode="decimal" style="width:70px" aria-label="Days"
+                         value="<?= $p['days'] !== null ? e(fmt_num($p['days'], 1)) : '' ?>" placeholder="dates"></td>
+            <?php endif; ?>
+            <td class="num"><?= $days > 0 ? e(fmt_num($days, 1)) . ' days' : '<span class="warn-text small">set days or both dates</span>' ?></td>
             <td>
               <?php if ((int)$p['is_placeholder'] === 1): ?>
                 <span class="slot-state slot-state-nobody">Nobody yet</span>
@@ -694,12 +720,70 @@ function wizard_render_supervision(PDO $pdo, array $project): void {
           <td><input name="new_title" maxlength="120" placeholder="e.g. Anim Sup" aria-label="New position title"></td>
           <td><input type="date" name="new_start" value="<?= e($project['start_date'] ?? '') ?>" aria-label="New position start"></td>
           <td><input type="date" name="new_end" value="<?= e($project['delivery_date'] ?? '') ?>" aria-label="New position end"></td>
-          <td class="muted small" colspan="3">a new position, filled in from the project's dates</td>
+          <?php if ($hasDays): ?>
+            <td><input name="new_days" inputmode="decimal" style="width:70px" placeholder="dates" aria-label="New position days"></td>
+          <?php endif; ?>
+          <td class="small" colspan="3"><label>People <input type="number" name="new_people" min="1" max="20" value="1" style="width:60px"></label>
+            <span class="muted">each one a position of its own</span></td>
         </tr>
       </table>
       <div class="actions">
         <button type="submit" class="secondary">Save supervision</button>
       </div>
     </form>
+    <?php
+}
+
+/**
+ * Studio days: the leadership time (David, Tim, Renata) this show needs, in days,
+ * for the whole show (David, 2026-11-24). Their logged time draws it down on the
+ * Budget pool and logging past it is over budget. Production sees and types the
+ * days; the studio day rate and the cost are shown to administrators only.
+ */
+function wizard_render_studio_days(PDO $pdo, array $project): void {
+    require_once __DIR__ . '/../studiocost.php';
+    $projectId = (int)$project['id'];
+    ?>
+    <h3 id="studio-days" class="crew-dept-head">Studio days</h3>
+    <p class="muted small">
+      Leadership time this show needs (David, Tim and Renata), in days, for the whole show. Their logged
+      time draws it down on the Budget pool; logging past it shows as over budget.
+    </p>
+    <?php if (!studio_days_available($pdo)): ?>
+      <div class="flash flash-warn">
+        Studio days need database update 109.
+        <?= is_admin() ? '<a href="migrate.php">Open the database updates →</a>' : 'Ask an administrator to apply it.' ?>
+      </div>
+      <?php return; ?>
+    <?php endif; ?>
+    <?php
+    $days = project_studio_days($pdo, $projectId);
+    $line = (can_see_money() && $days) ? studio_projection_line($pdo, $project) : null;
+    ?>
+    <form method="post" class="inline-form">
+      <input type="hidden" name="action" value="studio_days">
+      <label>Studio days for the whole show
+        <input name="studio_days" inputmode="decimal" style="width:90px"
+               value="<?= $days !== null ? e(fmt_num($days, 1)) : '' ?>" placeholder="none"></label>
+      <button type="submit" class="secondary">Save studio days</button>
+      <?php if ($line && $line['priced']): ?>
+        <span>× <strong><?= e(fmt_money_plain((float)$line['rate'], 'USD')) ?></strong> studio day rate
+          = <strong><?= e(fmt_money_plain((float)$line['planned_cost'], 'USD')) ?></strong>
+          <span class="admin-only-tag">administrators only</span></span>
+      <?php elseif ($line && !$line['set_up']): ?>
+        <span class="warn-text small">The studio day rate needs finance update 20.</span>
+      <?php elseif ($line): ?>
+        <span class="warn-text small">No studio costs yet: add them on <a href="finance.php#studio-costs">Studio finances</a>.</span>
+      <?php endif; ?>
+    </form>
+    <?php if ($line && $line['priced'] && count($line['spread']) > 1): ?>
+      <p class="muted small">Spread over the show's working days:
+        <?php $bits = [];
+              foreach ($line['spread'] as $ym => $d) $bits[] = date('M Y', strtotime($ym . '-01')) . ' ' . fmt_num($d, 1);
+              echo e(implode(' · ', $bits)); ?>
+      </p>
+    <?php elseif ($line && !$line['dated']): ?>
+      <p class="warn-text small">The show has no start or delivery date, so the days are priced at this month's rate.</p>
+    <?php endif; ?>
     <?php
 }

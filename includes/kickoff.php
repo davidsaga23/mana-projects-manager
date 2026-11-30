@@ -543,9 +543,23 @@ function kickoff_finance_snapshot(PDO $pdo, array $project): ?array {
     }
     $pool = budget_pool($pdo, $project, $proj);
     $poolRows = [];
-    foreach ($pool['days']['rows'] ?? [] as $r) {
+    // Supervision and studio days are in the pool too (2026-11-24).
+    foreach (array_merge($pool['days']['rows'] ?? [], $pool['days']['extra'] ?? []) as $r) {
         $poolRows[kickoff_unique_key($poolRows, (string)($r['name'] ?? 'Step'))] = [
             'pool' => round((float)($r['pool'] ?? 0), 2), 'used' => round((float)($r['used'] ?? 0), 2),
+        ];
+    }
+    // STUDIO DAYS AT SIGN-OFF (David, 2026-11-24). The approved days, the rate
+    // they were priced at and their cost are kept here, in the sign-off's own
+    // snapshot, so a later change of payroll or rent moves "now" and never what
+    // Jorik approved. This IS the approval snapshot the spec asked for: no
+    // second mechanism. A show booking none keeps no line.
+    $sd = $proj['studio'] ?? null;
+    $studioRows = [];
+    if ($sd && empty($sd['error']) && (float)$sd['planned_days'] > 0) {
+        $studioRows['Studio days'] = [
+            'rate' => !empty($sd['priced']) ? round((float)$sd['rate'], 2) : null,
+            'days' => round((float)$sd['planned_days'], 2), 'cost' => $sd['cost'],
         ];
     }
 
@@ -562,6 +576,7 @@ function kickoff_finance_snapshot(PDO $pdo, array $project): ?array {
             'Approved production budget'     => [isset($budget['budget_amount']) ? (float)$budget['budget_amount'] : null, 'money'],
             'Projected labour cost'          => [(float)$proj['total'], 'money'],
             'Other expenses'                 => [(float)$proj['other_total'], 'money'],
+            'Studio days'                    => [(float)($proj['studio_total'] ?? 0), 'money'],
             'Projected total'                => [(float)$proj['grand_total'], 'money'],
             'Invoiced so far'                => [$invoiced, 'money'],
             'Committed so far'               => [$committed, 'money'],
@@ -581,6 +596,10 @@ function kickoff_finance_snapshot(PDO $pdo, array $project): ?array {
             'Other expenses' => [
                 'cols' => ['amount' => ['Amount', 'money'], 'status' => ['Status', 'text']],
                 'rows' => $otherRows,
+            ],
+            'Studio days' => [
+                'cols' => ['rate' => ['Studio day rate', 'money'], 'days' => ['Days', 'num'], 'cost' => ['Cost', 'money']],
+                'rows' => $studioRows,
             ],
             'Invoices' => [
                 'cols' => ['person' => ['From', 'text'], 'amount' => ['Amount', 'money'], 'status' => ['Status', 'text']],

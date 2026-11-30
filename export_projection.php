@@ -372,6 +372,40 @@ if (!empty($proj['other'])) {
     $grandActual += (float)$proj['other_paid'];
 }
 
+// --- studio days (2026-11-24) ----------------------------------------------
+// One line, so the file still reconciles with the screen. ⚠ ONLY THE LABEL
+// "Studio day rate", the days and the cost: never the names or amounts of the
+// fixed costs behind the rate (payroll, rent), which stay on Studio finances.
+$sdx = $proj['studio'] ?? null;
+if ($sdx && empty($sdx['error']) && $sdx['cost'] !== null) {
+    $put($band('Studio days, leadership at the studio day rate', XLSX_BAND));
+    $rn = $r + 1;
+    $cells = [];
+    $cells[COL_DEPT]     = ['v' => 'Studio days', 's' => XLSX_TEXT];
+    $cells[COL_ROLE]     = ['v' => 'Leadership', 's' => XLSX_TEXT];
+    $cells[COL_RATETYPE] = ['v' => 'Studio day rate', 's' => XLSX_TEXT];
+    $cells[COL_RATE]     = ['v' => round((float)$sdx['rate'], 2), 's' => XLSX_MONEY];
+    $cells[COL_DAYS]     = ['v' => round((float)$sdx['planned_days'], 2), 's' => XLSX_NUM];
+    $cells[COL_COST]     = ['v' => round((float)$sdx['cost'], 2), 's' => XLSX_MONEY];
+    $cells[COL_ADAYS]    = ['v' => round((float)$sdx['logged_days'], 2), 's' => XLSX_NUM];
+    $cells[COL_NOTES]    = ['v' => $sdx['over_days'] > 0.05
+                               ? 'Logged ' . number_format((float)$sdx['over_days'], 1) . ' days past the days booked; the cost counts them.'
+                               : 'Days booked for the whole show, at each month\'s studio day rate.',
+                            's' => XLSX_NOTE];
+    for ($i = 0; $i < COL_COUNT; $i++) {
+        if (!isset($cells[$i])) $cells[$i] = ['v' => '', 's' => XLSX_TEXT];
+    }
+    ksort($cells);
+    $landed = $put($cells);
+    $sub = [];
+    $sub[COL_DEPT] = ['v' => 'Studio days subtotal', 's' => XLSX_SUB_LABEL];
+    for ($i = 1; $i < COL_COUNT; $i++) $sub[$i] = ['v' => '', 's' => XLSX_SUB_LABEL];
+    $sub[COL_COST] = ['f' => 'H' . $landed, 'v' => round((float)$sdx['cost'], 2), 's' => XLSX_SUB_MONEY];
+    ksort($sub);
+    $subtotalRows[] = $put($sub);
+    $grandCost += (float)$sdx['cost'];
+}
+
 // --- the grand total, summing the SUBTOTAL CELLS ---------------------------
 // H6+H22+H42+H49 in his sheet — the subtotals, not the data rows. Adding the
 // rows again would double-count nothing today, but it would break the moment a
