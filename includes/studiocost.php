@@ -89,7 +89,7 @@ function studio_cost_items(): array {
 /** The studio day rate in month 'Y-m', or null when nothing is set up. */
 function studio_day_rate(string $ym): ?float {
     $p = studio_pool();
-    return sc_day_rate(studio_cost_items(), (float)$p['working_days_per_month'], $ym);
+    return sc_day_rate(studio_cost_items(), (int)$p['headcount'], (float)$p['working_days_per_month'], $ym);
 }
 
 /** crew ids whose logged time draws a show's studio days down. */
@@ -114,7 +114,7 @@ function project_studio_days(PDO $pdo, int $projectId): ?float {
 }
 
 /**
- * Leadership's logged time on a show, per month, in STUDIO days: ['Y-m' => days].
+ * Leadership's logged days on a show, per month: ['Y-m' => days].
  *
  * Only time NOT on a department (a ticket, a task with no step): time logged on
  * a department draws down that department, and counting it here too would charge
@@ -137,12 +137,9 @@ function studio_logged_by_month(PDO $pdo, int $projectId, array $memberIds): arr
     } catch (PDOException $e) {
         return [];
     }
-    // Person-days ÷ headcount = studio days: all three logging a full day is one
-    // studio day (David, 2026-11-30).
-    $hc = (int)studio_pool()['headcount'];
     $out = [];
     foreach ($q as $r) {
-        $d = sc_person_to_studio_days((float)$r['mins'] / 60 / $hpd, $hc);
+        $d = (float)$r['mins'] / 60 / $hpd;
         if ($d > 0) $out[(string)$r['ym']] = $d;
     }
     return $out;

@@ -7,8 +7,8 @@
  * finance_db(), which is null for anybody else.
  *
  * What is shown: each cost line with its amount, how often, its dates and what
- * it adds in the month picked; the month's total; days a month; the studio day
- * rate (the whole studio for a day). Never a person's cost: the members list is names only, and no
+ * it adds in the month picked; the month's total; headcount × days a month; the
+ * studio day rate. Never a person's cost: the members list is names only, and no
  * figure here is divided by a person (spec 7, David 2026-11-24).
  */
 
@@ -40,8 +40,8 @@ function studio_costs_render(PDO $pdo): void {
       <h2>Studio fixed costs</h2>
       <p class="muted small">
         Leadership payroll (one monthly figure from Jorik for David, Tim and Renata), rent, licences and
-        any other fixed cost. Their sum ÷ working days a month is the <strong>studio day rate</strong>: the
-        whole studio for one day. It prices the studio days each show books on Dates &amp; headcount. A change of amount is a new
+        any other fixed cost. Their sum ÷ (headcount × days a month) is the <strong>studio day rate</strong>,
+        which prices the studio days each show books on Dates &amp; headcount. A change of amount is a new
         line from a date, so earlier months keep their rate and no approved budget moves.
       </p>
     <?php
@@ -84,8 +84,8 @@ function studio_costs_render(PDO $pdo): void {
           <strong style="font-size:20px"><?= e(fmt_money_plain($monthCost['cost'], 'USD')) ?></strong>
           <?php if ($monthCost['unpriced']): ?><div class="warn-text small">left out, no rate: <?= e(implode(', ', $monthCost['unpriced'])) ?></div><?php endif; ?>
         </div>
-        <div><div class="muted small">Working days a month</div>
-          <strong style="font-size:20px"><?= e(fmt_num($pool['working_days_per_month'], 1)) ?></strong></div>
+        <div><div class="muted small">Headcount × days a month</div>
+          <strong style="font-size:20px"><?= (int)$pool['headcount'] ?> × <?= e(fmt_num($pool['working_days_per_month'], 1)) ?></strong></div>
         <div><div class="muted small">Studio day rate, <?= e($label) ?></div>
           <strong style="font-size:20px"><?= $rate === null ? '<span class="warn-text small">add a cost first</span>' : e(fmt_money_plain($rate, 'USD')) . ' <span class="muted small">a day</span>' ?></strong></div>
       </div>
@@ -174,7 +174,7 @@ function studio_costs_render(PDO $pdo): void {
         <summary class="small">Headcount, days a month, and whose logged time counts</summary>
         <form method="post" class="inline-form">
           <input type="hidden" name="studio_cost_action" value="pool">
-          <label class="small" title="Logged time is divided by this to become studio days: all of them logging a full day is one studio day.">People in the studio <input type="number" name="headcount" min="1" step="1" value="<?= (int)$pool['headcount'] ?>" style="width:70px"></label>
+          <label class="small">Headcount <input type="number" name="headcount" min="1" step="1" value="<?= (int)$pool['headcount'] ?>" style="width:70px"></label>
           <label class="small">Working days a month <input name="working_days_per_month" inputmode="decimal" value="<?= e(fmt_num($pool['working_days_per_month'], 1)) ?>" style="width:70px"></label>
           <label class="small">Hours in a day (for logged time) <input name="hours_per_day" inputmode="decimal" value="<?= e(fmt_num($pool['hours_per_day'], 1)) ?>" style="width:70px"></label>
           <button type="submit" class="secondary">Save</button>

@@ -14,6 +14,12 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-11-30 — The studio day rate is per person again *(no migration)*
+
+- Back to **the month's fixed costs ÷ (3 people × 21 days)**: 10,600 a month is **$168.25** a person-day.
+- **Studio days on Dates & headcount are person-days** again: all three of you for 10 days is 30 studio days.
+- Logged time counts as it is logged: each person's full day is one studio day.
+
 ## 2026-11-30 — Studio fixed costs: edit a cost's name, delete an ended one *(no migration)*
 
 - On Studio finances, each cost has **Edit**: its name, kind and note. The amount and dates still change only
