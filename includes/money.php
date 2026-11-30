@@ -1111,6 +1111,8 @@ function finance_migration_checks(): array {
         // The invoice template (PR #200), claimed while this was being built.
         'finance_install_18.sql' => ['invoice_details.crew_id'],
         'finance_install_19.sql' => ['invoice_moves.id'],
+        // The studio day rate (2026-11-24).
+        'finance_install_20.sql' => ['studio_cost_pools.id', 'studio_fixed_costs.id', 'studio_cost_members.crew_id'],
     ];
 }
 

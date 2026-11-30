@@ -540,7 +540,7 @@ function breakdown_by_asset(PDO $pdo, int $projectId): array {
 }
 
 /* ---------------------------------------------------------------------------
- * A picture per shot (migration 109).
+ * A picture per shot (migration 110).
  *
  * David, 2026-11-25, on this screen: "let's add a way to manually add a
  * thumbnail per shot. When the first task version is available, it should
@@ -549,7 +549,7 @@ function breakdown_by_asset(PDO $pdo, int $projectId): array {
  * open a preview) of the shot so we can easily identify it."
  * ------------------------------------------------------------------------ */
 
-/** Has migration 109 run? Before it, nobody is offered a picture upload. */
+/** Has migration 110 run? Before it, nobody is offered a picture upload. */
 function shot_thumbs_available(PDO $pdo): bool {
     static $ok = null;
     if ($ok === null) $ok = column_exists($pdo, 'shot_thumbnails', 'stored_name');
@@ -572,7 +572,7 @@ function shot_thumbs_available(PDO $pdo): bool {
  *
  * Read fresh on every page, never copied into shot_thumbnails, so a new
  * version is on the breakdown the moment it is up, with nothing to keep in step.
- * Versions work without migration 109: only the hand-added half needs it.
+ * Versions work without migration 110: only the hand-added half needs it.
  *
  * TWO QUERIES FOR THE WHOLE SHOW, whatever its size, matched up in PHP like
  * board_data(). Never throws: on any error, no pictures.

@@ -14,6 +14,29 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-11-30 — Studio fixed costs, the studio day rate, and supervision in days *(migration 110, finance_install_20)*
+
+- **Studio finances** has a new **Studio fixed costs** block (administrators only): leadership payroll as one
+  monthly figure (David, Tim, Renata), rent, licences and any other fixed cost. A cost can be monthly, yearly
+  (counted as one twelfth a month) or once (a one-off, which never changes the rate). Changing an amount is
+  done **from a date**: the old line ends, a new one starts, and earlier months keep their rate. A cost in
+  another currency keeps one fixed rate of its own.
+- **Studio day rate** = the month's fixed costs ÷ (headcount × 21 working days). Headcount (3), the 21 days
+  and whose logged time counts are set in the same block. No personal salary is kept for anybody in it.
+- **Dates & headcount** has a **Studio days** box: the leadership days a show needs, for the whole show.
+  Production types the days; only administrators see the rate and the cost.
+- **Supervision** positions now take **Days** per person and a **People** count (each person still one
+  position on Staffing). Empty Days still counts the working days between the dates.
+- Studio days and Supervision now count in the **Budget pool** total, as cards of their own drawn down by
+  logged time (time logged outside any Department). Logging past the studio days booked shows as over
+  budget and raises the forecast.
+- The **expense projection**, the Studio finances project list ("of which studio days"), the **kick-off
+  sign-off snapshot** (so the approved days, rate and cost never move afterwards), the **Overview** and the
+  **Excel export** all carry the studio days. The export shows only "Studio day rate", the days and the
+  cost, never the names or amounts of the fixed costs.
+- A show that books no studio days reads exactly as before. Needs **migration 110** (the days) and
+  **finance_install_20** (the costs), both from `migrate.php`.
+
 ## 2026-11-25 — Shots breakdown: a picture per shot *(migration 109)*
 
 - Each shot on **Shots** (what appears in each one) now shows a small picture under its code, so a shot can

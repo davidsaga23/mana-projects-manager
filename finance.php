@@ -17,6 +17,14 @@ require_once __DIR__ . '/includes/studio.php';  // the Studio is filtered out be
 require_once __DIR__ . '/includes/finance.php';
 require_admin();
 
+// The studio's fixed costs and day rate (David, 2026-11-24): a block of its own
+// above the projects. Its saves redirect back here.
+require_once __DIR__ . '/includes/studiocost_view.php';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && studio_costs_handle_post(current_user_display())) {
+    header('Location: finance.php#studio-costs');
+    exit;
+}
+
 // ⚠ THE STUDIO IS NOT COSTED. It has no budget, no invoices and no staffing,
 // and a row of dashes among the shows on the money screen would be read as a
 // show nobody had filled in. See includes/studio.php.
@@ -95,11 +103,15 @@ require __DIR__ . '/includes/header.php';
 
 <?php else: ?>
 
+<?php studio_costs_render($pdo); ?>
+
+<h2>Projects</h2>
 <table>
   <thead>
     <tr><th>Project</th><th>Status</th><th>Starts</th><th>Delivery</th>
         <th class="num" title="What we are internally allowed to spend on this show. Not what the client pays.">Approved budget</th>
         <th class="num" title="Worked out afresh every time this page loads, from the current pipeline: person-days per department, the lanes staffed on it, and each person's rate. Never stored, so it cannot go stale when somebody changes a headcount.">Current forecast cost</th>
+        <th class="num" title="The part of the forecast that is studio days: the leadership days booked on Dates &amp; headcount at the studio day rate, or the days logged when more than that.">of which studio days</th>
         <th class="num" title="Approved production budget minus the current forecast cost: positive is under, negative is over. Not profit — the client fee takes no part in it. Means nothing until both exist.">Budget variance</th>
         <th class="num">Invoiced</th><th class="num">Paid</th><th></th></tr>
   </thead>
@@ -149,6 +161,7 @@ require __DIR__ . '/includes/header.php';
           <?php endif; ?>
         <?php endif; ?>
       </td>
+      <td class="num muted"><?= !empty($proj['studio']['cost']) ? e(fmt_money_plain((float)$proj['studio']['cost'], 'USD')) : '—' ?></td>
       <td class="num <?= $margin !== null ? ($margin < 0 ? 'err' : 'ok') : '' ?>">
         <?= $margin === null ? '<span class="muted">—</span>' : e(fmt_money_plain($margin, $cur)) ?>
       </td>

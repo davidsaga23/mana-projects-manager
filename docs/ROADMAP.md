@@ -1071,6 +1071,9 @@ only one. What was agreed in discussion, none of it built:
   the first exists to stay comparable between shows.
 - **Overhead by markup, not allocation.** Jorik, Tim, David and Renata should be recovered through
   a markup in quoting rather than spread across projects as a line item.
+  *Superseded 2026-11-30:* leadership is now booked as **studio days** on each show at the studio day
+  rate (DECISIONS 2026-11-30). Still to come: the capacity and recovery view (studio days booked across
+  shows against what three people can give each month) and the logged-time reference view.
 - **Same rate for quoting and for actuals**, so the variance is purely about days.
 
 ## Waiting on a decision, or offered and not built (2026-09-18)

@@ -1,4 +1,4 @@
--- 109 — a picture per shot, put up by hand.
+-- 110 — a picture per shot, put up by hand.
 --
 -- David, 2026-11-25, on the shot breakdown: "let's add a way to manually add a
 -- thumbnail per shot. When the first task version is available, it should

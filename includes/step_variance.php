@@ -126,8 +126,10 @@ function sv_signed_off_plan(PDO $pdo, int $projectId, array $proj): array {
     $out['source'] = 'kickoff';
     $out['date']   = substr((string)($k['decided_at'] ?? $k['requested_at'] ?? ''), 0, 10) ?: null;
     $out['other']  = isset($fig['Other expenses'][0]) ? (float)$fig['Other expenses'][0] : 0.0;
+    // Studio days at sign-off (2026-11-24); 0 on a sign-off from before them.
+    $out['studio'] = isset($fig['Studio days'][0]) ? (float)$fig['Studio days'][0] : 0.0;
     $out['total']  = isset($fig['Projected total'][0]) ? (float)$fig['Projected total'][0]
-                   : array_sum($out['steps']) + array_sum($out['unmatched']) + $out['other'];
+                   : array_sum($out['steps']) + array_sum($out['unmatched']) + $out['other'] + $out['studio'];
     return $out;
 }
 
@@ -405,6 +407,32 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
         $earnedPlan += $otherPlan;   // counted as done: it is already entered
     }
 
+    // ---- studio days: leadership at the studio day rate (2026-11-24) --------
+    // Like other expenses, its own line, never netted against a department.
+    // "Spent" is the logged days at their month's rate; the forecast is the
+    // days booked, or the days logged once past them.
+    $sdNow = $proj['studio'] ?? null;
+    $studioNow  = round((float)($proj['studio_total'] ?? 0), 2);
+    $studioPlan = $plan['source'] === 'kickoff' ? (float)($plan['studio'] ?? 0) : $studioNow;
+    if ($studioNow > SV_CENT || $studioPlan > SV_CENT) {
+        $diff = round($studioNow - $studioPlan, 2);
+        $studioSpent = round((float)($sdNow['logged_value'] ?? 0), 2);
+        $rows['studio'] = [
+            'id' => 0, 'name' => 'Studio days', 'role' => '', 'department' => 'Other',
+            'order' => 9998, 'supervision' => false, 'start' => '', 'end' => '',
+            'plan' => $studioPlan, 'new_since_signoff' => $plan['source'] === 'kickoff' && $studioPlan <= SV_CENT,
+            'cost_now' => $studioNow, 'spent' => $studioSpent, 'invoiced' => 0.0, 'paid' => 0.0,
+            'logged_value' => 0.0, 'people' => 0, 'unpriced_logged' => 0.0, 'done' => null,
+            'done_text' => $sdNow ? fmt_num((float)$sdNow['logged_days'], 1) . ' of ' . fmt_num((float)$sdNow['planned_days'], 1) . ' days logged' : '',
+            'state' => 'running', 'readable' => true, 'why_unreadable' => '', 'saving_pending' => false,
+            'forecast' => $studioNow, 'diff' => $diff,
+        ];
+        if ($diff > SV_CENT) { $expected += $diff; $expectedSteps[] = ['Studio days', $diff]; }
+        $spentTotal += $studioSpent; $forecastTotal += $studioNow; $planTotal += $studioPlan;
+        $earnedPlan += $studioPlan * ((float)($sdNow['planned_days'] ?? 0) > 0
+            ? min(1.0, (float)$sdNow['logged_days'] / (float)$sdNow['planned_days']) : 0.0);
+    }
+
     // The plan the reserve is measured from: the signed-off grand total when
     // there is one (it includes any role that no longer matches a step).
     $planBase = $plan['source'] === 'kickoff' ? (float)$plan['total'] : $planTotal;
@@ -617,7 +645,7 @@ function render_step_variance(array $v): void {
     <tr>
       <td><strong><?= e($r['name']) ?></strong>
         <?php if ($r['new_since_signoff']): ?><span class="sv-sub warn-text">not in the plan at sign-off</span>
-        <?php elseif ($r['supervision']): ?><span class="sv-sub">supervision, by dates</span>
+        <?php elseif ($r['supervision']): ?><span class="sv-sub">supervision, by days</span>
         <?php elseif ($r['people'] > 0): ?><span class="sv-sub"><?= (int)$r['people'] ?> <?= $r['people'] === 1 ? 'person' : 'people' ?></span><?php endif; ?></td>
       <td class="num"><?= $r['plan'] === null ? '—' : e($m($plan)) ?></td>
       <td class="num"><?= $r['spent'] > SV_CENT ? e($m($r['spent'])) : '<span class="muted">0.00</span>' ?>
