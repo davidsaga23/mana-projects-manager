@@ -6685,3 +6685,12 @@ booked on a show are whole-studio days. Leadership's logged time is person-days,
 headcount (3, on Studio finances) before it draws the booking down: all three logging a full day = 1 studio
 day. Capacity in the follow-up view is one studio day per working day. Replaces the per-person rate of the
 entry above.
+
+## 2026-11-30 — Back to a per-person studio day
+
+**Asked by David**, the same day: "I think you were right to divide 10.6 between 3 and then 21, can we get that
+back?"
+
+**Decided:** the entry above (one studio day = the whole studio) is undone.  is again the month's
+fixed costs ÷ (headcount × 21), studio days booked on a show are person-days, and logged time is not divided by
+the headcount. The money is the same either way; a person-day matches how time is logged, person by person.
