@@ -23,6 +23,8 @@ function studio_costs_handle_post(string $who): bool {
             case 'add':     flash('ok', studio_cost_add($_POST, $who)); break;
             case 'change':  flash('ok', studio_cost_change((int)($_POST['id'] ?? 0), $_POST, $who)); break;
             case 'end':     flash('ok', studio_cost_end((int)($_POST['id'] ?? 0), (string)($_POST['effective_to'] ?? ''), $who)); break;
+            case 'rename':  flash('ok', studio_cost_rename((int)($_POST['id'] ?? 0), $_POST, $who)); break;
+            case 'delete':  flash('ok', studio_cost_delete((int)($_POST['id'] ?? 0), $who)); break;
             case 'pool':    flash('ok', studio_pool_save($_POST, $who)); break;
             case 'members': flash('ok', studio_members_save((array)($_POST['members'] ?? []))); break;
         }
@@ -106,8 +108,20 @@ function studio_costs_render(PDO $pdo): void {
             <td><?= $it['effective_to'] ? e($it['effective_to']) : '<span class="muted">open</span>' ?></td>
             <td class="num"><?= $inMonth === null ? '<span class="warn-text small">no rate</span>' : e(fmt_money_plain($inMonth, 'USD')) ?></td>
             <td>
+              <details class="inline-actions"><summary class="small"><?= $it['effective_to'] === null ? 'Edit, change or end' : 'Edit or delete' ?></summary>
+                <?php // The name, kind and note: never the amount or dates, which
+                      // move past months' rate (David, 2026-11-30). ?>
+                <form method="post" class="inline-form">
+                  <input type="hidden" name="studio_cost_action" value="rename">
+                  <input type="hidden" name="id" value="<?= $id ?>">
+                  <label class="small">Name <input name="name" maxlength="120" required value="<?= e($it['name']) ?>"></label>
+                  <label class="small">Kind <select name="category">
+                    <?php foreach ($cats as $k => $v): ?><option value="<?= e($k) ?>"<?= $k === $it['category'] ? ' selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?>
+                  </select></label>
+                  <label class="small">Note <input name="notes" maxlength="255" value="<?= e((string)$it['notes']) ?>"></label>
+                  <button type="submit" class="secondary">Save</button>
+                </form>
               <?php if ($it['effective_to'] === null): ?>
-                <details class="inline-actions"><summary class="small">Change or end</summary>
                   <form method="post" class="inline-form">
                     <input type="hidden" name="studio_cost_action" value="change">
                     <input type="hidden" name="id" value="<?= $id ?>">
@@ -124,8 +138,16 @@ function studio_costs_render(PDO $pdo): void {
                     <label class="small">Last day it counts <input type="date" name="effective_to" required value="<?= e(date('Y-m-t')) ?>"></label>
                     <button type="submit" class="secondary">End</button>
                   </form>
-                </details>
+              <?php else: ?>
+                <form method="post" class="inline-form"
+                      onsubmit="return confirm('Delete <?= e(addslashes($it['name'])) ?> (<?= e($it['effective_from']) ?> to <?= e($it['effective_to']) ?>)? The months it covered lose it and their studio day rate drops. This cannot be undone.');">
+                  <input type="hidden" name="studio_cost_action" value="delete">
+                  <input type="hidden" name="id" value="<?= $id ?>">
+                  <button type="submit" class="danger">Delete</button>
+                  <span class="muted small">removes it from <?= e($it['effective_from']) ?> to <?= e($it['effective_to']) ?> too; approved budgets do not move</span>
+                </form>
               <?php endif; ?>
+              </details>
             </td>
           </tr>
         <?php endforeach; ?>

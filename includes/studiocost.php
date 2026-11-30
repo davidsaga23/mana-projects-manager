@@ -293,6 +293,43 @@ function studio_cost_end(int $id, string $on, string $who): string {
     return '"' . $old['name'] . '" ends on ' . $on . '.';
 }
 
+/**
+ * Rename a cost line, or change its kind or note (David, 2026-11-30: "a way to
+ * edit the concept"). The amount, currency and dates are NOT edited here: those
+ * change the rate of past months, so they go through "Change from this date".
+ */
+function studio_cost_rename(int $id, array $in, string $who): string {
+    $old = studio_cost_get($id);
+    if (!$old) throw new RuntimeException('That cost is no longer there. Reload the page.');
+    $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
+    if ($name === '') throw new RuntimeException('Give the cost a name, e.g. "Office rent".');
+    $cat = (string)($in['category'] ?? $old['category']);
+    if (!isset(studio_cost_categories()[$cat])) $cat = (string)$old['category'];
+    $notes = mb_substr(trim((string)($in['notes'] ?? '')), 0, 255) ?: null;
+    finance_db()->prepare('UPDATE studio_fixed_costs SET name = ?, category = ?, notes = ? WHERE id = ?')
+        ->execute([$name, $cat, $notes, $id]);
+    return $name === $old['name'] ? 'Saved "' . $name . '".' : 'Renamed "' . $old['name'] . '" to "' . $name . '".';
+}
+
+/**
+ * Delete a cost line that has ENDED (David, 2026-11-30: "delete finished fixed
+ * costs"). A running cost must be ended first, so nothing is deleted by a slip
+ * of the mouse. ⚠ The months it covered lose it: their rate drops, and so does
+ * any forecast priced at it. What Jorik approved at sign-off is kept in the
+ * kick-off snapshot and does not move.
+ */
+function studio_cost_delete(int $id, string $who): string {
+    $old = studio_cost_get($id);
+    if (!$old) throw new RuntimeException('That cost is no longer there. Reload the page.');
+    if ($old['effective_to'] === null) {
+        throw new RuntimeException('"' . $old['name'] . '" is still running. End it first, then it can be deleted.');
+    }
+    finance_db()->prepare('DELETE FROM studio_fixed_costs WHERE id = ? AND effective_to IS NOT NULL')->execute([$id]);
+    error_log('[Anima studio costs] ' . $who . ' deleted "' . $old['name'] . '" ' . $old['amount'] . ' '
+              . $old['currency'] . ' ' . $old['effective_from'] . '..' . $old['effective_to']);
+    return 'Deleted "' . $old['name'] . '" (' . $old['effective_from'] . ' to ' . $old['effective_to'] . ').';
+}
+
 /** Headcount, days a month, hours a day. */
 function studio_pool_save(array $in, string $who): string {
     if (!studio_costs_available()) throw new RuntimeException('Studio costs need finance update 20 first.');

@@ -14,6 +14,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-11-30 — Studio fixed costs: edit a cost's name, delete an ended one *(no migration)*
+
+- On Studio finances, each cost has **Edit**: its name, kind and note. The amount and dates still change only
+  through **Change from this date**, so earlier months keep their rate.
+- A cost that has **ended** can be **deleted** (it asks first). The months it covered lose it, so their studio
+  day rate drops; budgets already signed off do not move. A running cost must be ended before it can be deleted.
+
 ## 2026-11-30 — The studio day rate is the whole studio for a day *(no migration)*
 
 - **Studio day rate = the month's fixed costs ÷ 21** (it was ÷ 3 × 21). With 10,600 a month that is
