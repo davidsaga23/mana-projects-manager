@@ -175,15 +175,19 @@ function sc_spread_per_week(float $daysPerWeek, array $wdByMonth): array {
  * with no rate, never priced at zero.
  */
 function sc_cost(array $daysByMonth, callable $rateFor): array {
-    $cost = 0.0; $days = 0.0; $unpriced = 0.0;
+    $cost = 0.0; $days = 0.0; $unpriced = 0.0; $unpricedMonths = [];
     foreach ($daysByMonth as $ym => $d) {
         $d = (float)$d;
         $days += $d;
         $r = $rateFor($ym);
-        if ($r === null) { $unpriced += $d; continue; }
+        if ($r === null) {
+            $unpriced += $d;
+            if ($d > 0) $unpricedMonths[] = (string)$ym;
+            continue;
+        }
         $cost += $d * $r;
     }
-    return ['days' => $days, 'cost' => $cost, 'unpriced_days' => $unpriced,
+    return ['days' => $days, 'cost' => $cost, 'unpriced_days' => $unpriced, 'unpriced_months' => $unpricedMonths,
             'rate' => $days - $unpriced > 0 ? $cost / ($days - $unpriced) : null];
 }
 
@@ -210,7 +214,8 @@ function sc_show_studio_days(float $plannedDays, array $wdByMonth, array $logged
     if (!$wdByMonth && $plannedDays > 0) {
         $r = $rateFor($latestYm);
         $plan = ['days' => $plannedDays, 'cost' => $r === null ? 0.0 : $plannedDays * $r,
-                 'unpriced_days' => $r === null ? $plannedDays : 0.0, 'rate' => $r];
+                 'unpriced_days' => $r === null ? $plannedDays : 0.0,
+                 'unpriced_months' => $r === null ? [$latestYm] : [], 'rate' => $r];
     }
     $log = sc_cost($loggedByMonth, $rateFor);
     $over = max(0.0, $log['days'] - $plannedDays);
@@ -225,7 +230,11 @@ function sc_show_studio_days(float $plannedDays, array $wdByMonth, array $logged
         'left_days'     => $plannedDays - $log['days'],
         'forecast_cost' => $forecast,
         'rate'          => $plan['rate'] ?? $latest,
+        // Days in months with no fixed costs, so no rate (David, 2026-11-30: 21
+        // days read 2,409.09 because December and January had no costs). Never
+        // priced at zero quietly: every screen that shows the cost says so.
         'unpriced_days' => $plan['unpriced_days'],
+        'unpriced_months' => $plan['unpriced_months'],
     ];
 }
 
