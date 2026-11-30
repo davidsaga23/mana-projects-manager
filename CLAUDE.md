@@ -59,8 +59,8 @@ and flag anything destructive before doing it. Deep context is in `START_HERE.md
   blended rate, never store personal salaries"). Salaries are admin-only, like every rate.
   Diego is paid per job, like a freelancer.
 - **Leadership (David, Tim, Renata) is costed as studio days** at the **studio day rate** = the studio's
-  fixed costs (payroll as ONE monthly figure, rent, licences) ÷ (3 × 21), booked per show on Dates &
-  headcount (`includes/studiocost.php`, finance_install_20; David, 2026-11-24). Never a per-person cost.
+  fixed costs (payroll as ONE monthly figure, rent, licences) ÷ 21: one studio day is the whole
+  studio for a day (logged time ÷ 3 to match), booked per show on Dates & headcount (`includes/studiocost.php`, finance_install_20; David, 2026-11-24). Never a per-person cost.
 - Freelancers are paid for the days they work: **one invoice per person per month**, a line per
   project, sent **only to accounting@mana.tv** and paid once by Jorik; Anima splits it across the
   projects. Always say **"invoice"**, never "bill" (UI, code, docs).

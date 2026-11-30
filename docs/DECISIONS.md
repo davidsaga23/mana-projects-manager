@@ -6673,3 +6673,15 @@ that in the headcount and dates."
   hour is never counted twice.
 - **This replaces** the ROADMAP note of 2026-10-07, "Overhead by markup, not allocation": leadership is now
   a line on each show.
+
+## 2026-11-30 — One studio day is the whole studio for a day
+
+**Asked by David**, on seeing $168.25 (10,600 ÷ 3 × 21): "we should divide the total studio fixed cost between
+21". Offered the choice between a person-day and a whole-studio day (the money is the same either way, only the
+unit of the days changes), he chose the whole studio.
+
+**Decided:** `sc_day_rate()` = the month's fixed costs ÷ working days a month (21), no headcount. Studio days
+booked on a show are whole-studio days. Leadership's logged time is person-days, so it is divided by the
+headcount (3, on Studio finances) before it draws the booking down: all three logging a full day = 1 studio
+day. Capacity in the follow-up view is one studio day per working day. Replaces the per-person rate of the
+entry above.

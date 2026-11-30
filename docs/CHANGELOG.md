@@ -14,6 +14,14 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-11-30 — The studio day rate is the whole studio for a day *(no migration)*
+
+- **Studio day rate = the month's fixed costs ÷ 21** (it was ÷ 3 × 21). With 10,600 a month that is
+  **$504.76**, the cost of David, Tim and Renata together for one day.
+- **Studio days on Dates & headcount are whole-studio days**: all three for a day is 1 studio day.
+- Logged time is divided by the number of people (3, set on Studio finances), so all three logging a full
+  day on a show uses 1 studio day.
+
 ## 2026-11-30 — Studio fixed costs, the studio day rate, and supervision in days *(migration 110, finance_install_20)*
 
 - **Studio finances** has a new **Studio fixed costs** block (administrators only): leadership payroll as one
