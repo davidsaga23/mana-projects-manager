@@ -173,6 +173,7 @@ Applied status is "✅ applied" up to and including 046 (confirmed live), and "�
 | 107 | status_names_and_default | ⏳ **Status names and default.** Renames Ready for review → **Ready for approval** and Completed → **Approved** on every show and in the defaults, and gives every task with no status its show's **Waiting to start**. Until it runs the screens already show Waiting to start for those tasks and Reviews accepts both spellings. Safe to re-run. |
 | 108 | task_subscriptions | ⏳ **Subscribing to tasks on Spell** (`task_subscriptions`, and `update` added to `notifications.kind`). Until it runs Spell draws no tick boxes, the task panel no Subscribe bell, and the bell works exactly as before. Safe to re-run. |
 | 109 | shot_thumbnails | ⏳ **A picture per shot** (`shot_thumbnails`). Until it runs the breakdown shows the versions' pictures but offers no **+ Picture** button. Safe to re-run. |
+| 110 | studio_days | ⏳ **Studio days and Supervision days** (`projects.studio_days`, `supervision_positions.days`). Until it runs Dates & headcount says so and Supervision counts its dates as before. Run once; a second run stops with "Duplicate column name", which is harmless. |
 | 057 | progress_link | ⏳ **The Board's Link column** (`progress.link`) — a Replay or LucidLink address per task. The Board itself works without it; only that one column is switched off. |
 | 060 | notifications | ⏳ **The bell** beside your name (shares the number 060 with crew_absences; both run, they are recorded by filename). |
 | 061 | comment_files | ⏳ **Files on a Board comment.** |
@@ -202,6 +203,7 @@ The ✅/⏳ marks below were kept by hand and may be stale: `migrate.php` now sh
 | finance_install_17 | ⏳ **Monthly salary** (`monthly_salary` on `crew_terms` and `crew_terms_log`): a salaried person's day rate is the salary ÷ 21, greyed out on the person page and the projection. Import by hand in phpMyAdmin. Until it is, the salary box says so and rates work as before. |
 | finance_install_18 | ⏳ **Invoice details** (`invoice_details`): the legal name, address, tax ID and bank details on a freelancer's invoice template (invoice.php). Apply from migrate.php → Finance database updates. Until it is, the invoice prints its lines without them and the details panel says so. |
 | finance_install_19 | ⏳ **Invoice move log** (`invoice_moves`): who moved an invoice to another project, when, from where to where. Apply from migrate.php → Finance database updates. Optional: until it is, a move still works and is written in the invoice's note. |
+| finance_install_20 | ⏳ **Studio fixed costs and the studio day rate** (`studio_cost_pools` with one "Studio" row: headcount 3, 21 days; `studio_fixed_costs`; `studio_cost_members`). Apply from migrate.php → Finance database updates. Until it is, Studio finances says so and no show's forecast changes. |
 
 ---
 
