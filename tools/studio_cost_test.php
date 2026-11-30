@@ -29,54 +29,60 @@ $items = [
     ['name' => 'Licences', 'amount' => 6000, 'currency' => 'USD', 'period' => 'annual',
      'effective_from' => '2026-01-01', 'effective_to' => null],
 ];
-$rate = fn($ym) => sc_day_rate($items, 3, 21, $ym);
+// One studio day = the whole studio for a day (David, 2026-11-30): rate = cost ÷ 21.
+// The spec's example booked 9 PERSON-days a week of three people; in studio days
+// that is 3 a week, and the money is the same.
+$rate = fn($ym) => sc_day_rate($items, 21, $ym);
 
-echo "Worked example (spec 4.7), Monday to Friday only\n";
+echo "Worked example (spec 4.7), Monday to Friday only, in studio days\n";
 check('monthly cost Dec 2026', sc_monthly_cost($items, '2026-12')['cost'], 14000.0);
-check('day rate (shown 222.22)', round($rate('2026-12'), 2), 222.22);
+check('studio day rate 14,000 / 21', round($rate('2026-12'), 2), 666.67);
+check('David\'s figures: 10,600 / 21', round(sc_day_rate([['amount' => 10600, 'currency' => 'USD', 'period' => 'monthly',
+      'effective_from' => '2026-11-01', 'effective_to' => null]], 21, '2026-11'), 2), 504.76);
+check('three people logging a day = one studio day', sc_person_to_studio_days(3.0, 3), 1.0);
 $wd = sc_working_days_by_month('2026-11-13', '2027-01-19');
 check('working days Nov', $wd['2026-11'], 12);
 check('working days Dec', $wd['2026-12'], 23);
 check('working days Jan', $wd['2027-01'], 13);
-$perWeek = sc_spread_per_week(9, $wd);
-check('lead days Nov', $perWeek['2026-11'], 21.6);
-check('lead days Dec', $perWeek['2026-12'], 41.4);
-check('lead days Jan', $perWeek['2027-01'], 23.4);
+$perWeek = sc_spread_per_week(3, $wd);
+check('studio days Nov', $perWeek['2026-11'], 7.2);
+check('studio days Dec', $perWeek['2026-12'], 13.8);
+check('studio days Jan', $perWeek['2027-01'], 7.8);
 $c = sc_cost($perWeek, $rate);
-check('total lead days', $c['days'], 86.4);
+check('total studio days (86.4 person-days / 3)', $c['days'], 28.8);
 check('total cost 19,200.00', round($c['cost'], 2), 19200.00);
 check('Nov cost 4,800.00 (rate unrounded)', round($perWeek['2026-11'] * $rate('2026-11'), 2), 4800.00);
 
-echo "Total days mode: 86.4 days spread over the same range gives the same cost\n";
-$tot = sc_cost(sc_spread_total(86.4, $wd), $rate);
+echo "Total days mode: 28.8 days spread over the same range gives the same cost\n";
+$tot = sc_cost(sc_spread_total(28.8, $wd), $rate);
 check('total-mode cost', round($tot['cost'], 2), 19200.00);
 
-echo "December for the pool (capacity 69, booked 41.4, collected 9,200, unrecovered 4,800)\n";
-$dec = sc_month_recovery(3, 23, 41.4, 41.4 * $rate('2026-12'), sc_monthly_cost($items, '2026-12', true)['cost']);
-check('capacity', $dec['capacity'], 69);
+echo "December (capacity 23 studio days, booked 13.8, collected 9,200, unrecovered 4,800)\n";
+$dec = sc_month_recovery(23, 13.8, 13.8 * $rate('2026-12'), sc_monthly_cost($items, '2026-12', true)['cost']);
+check('capacity', $dec['capacity'], 23);
 check('collected', round($dec['collected'], 2), 9200.00);
 check('unrecovered', round($dec['unrecovered'], 2), 4800.00);
 check('not over capacity', $dec['over'], false);
-check('booking 70 days is over capacity', sc_month_recovery(3, 23, 70, 0, 0)['over'], true);
+check('booking 24 days is over capacity', sc_month_recovery(23, 24, 0, 0)['over'], true);
 
-echo "Delivery slips a week: +9 lead days, +2,000.00\n";
-$slip = sc_cost(sc_spread_per_week(9, sc_working_days_by_month('2026-11-13', '2027-01-26')), $rate);
-check('days after slip', $slip['days'], 95.4);
+echo "Delivery slips a week: +3 studio days, +2,000.00\n";
+$slip = sc_cost(sc_spread_per_week(3, sc_working_days_by_month('2026-11-13', '2027-01-26')), $rate);
+check('days after slip', $slip['days'], 31.8);
 check('extra cost', round($slip['cost'] - $c['cost'], 2), 2000.00);
 
 echo "On Anima's studio calendar (US holidays: Thanksgiving, Christmas, New Year)\n";
 $us = ['2026-11-26' => 1, '2026-11-27' => 1, '2026-12-25' => 1, '2027-01-01' => 1];
 $wdUs = sc_working_days_by_month('2026-11-13', '2027-01-19', $us);
 check('working days', array_sum($wdUs), 44);
-$cu = sc_cost(sc_spread_per_week(9, $wdUs), $rate);
-check('lead days', $cu['days'], 79.2);
+$cu = sc_cost(sc_spread_per_week(3, $wdUs), $rate);
+check('studio days', $cu['days'], 26.4);
 check('cost', round($cu['cost'], 2), 17600.00);
 
 echo "Acceptance checks (spec 10)\n";
 check('annual licence = one twelfth a month', sc_item_month_cost($items[2], '2026-05'), 500.0);
 $withOT = array_merge($items, [['name' => 'Overtime', 'amount' => 900, 'currency' => 'USD', 'period' => 'one_off',
                                 'effective_from' => '2026-12-15', 'effective_to' => null]]);
-check('one-off overtime leaves the rate alone', sc_day_rate($withOT, 3, 21, '2026-12'), $rate('2026-12'), 1e-9);
+check('one-off overtime leaves the rate alone', sc_day_rate($withOT, 21, '2026-12'), $rate('2026-12'), 1e-9);
 check('one-off overtime is in pool cost for its month', sc_monthly_cost($withOT, '2026-12', true)['cost'], 14900.0);
 check('one-off overtime not in another month', sc_monthly_cost($withOT, '2027-01', true)['cost'], 14000.0);
 // A raise from 2027-01-01: the old row closes, a new one opens.
@@ -84,8 +90,8 @@ $raised = $items;
 $raised[0]['effective_to'] = '2026-12-31';
 $raised[] = ['name' => 'Leadership payroll', 'amount' => 15000, 'currency' => 'USD', 'period' => 'monthly',
              'effective_from' => '2027-01-01', 'effective_to' => null];
-check('change from a date: earlier month unchanged', sc_day_rate($raised, 3, 21, '2026-12'), $rate('2026-12'), 1e-9);
-check('change from a date: later month moves', round(sc_day_rate($raised, 3, 21, '2027-01'), 2), round(17000 / 63, 2));
+check('change from a date: earlier month unchanged', sc_day_rate($raised, 21, '2026-12'), $rate('2026-12'), 1e-9);
+check('change from a date: later month moves', round(sc_day_rate($raised, 21, '2027-01'), 2), round(17000 / 21, 2));
 // Proration: rent starting on the 16th of a 30-day month counts 15/30.
 $half = ['amount' => 1500, 'currency' => 'USD', 'period' => 'monthly', 'effective_from' => '2026-11-16', 'effective_to' => null];
 check('mid-month start prorated', sc_item_month_cost($half, '2026-11'), 750.0);
@@ -96,14 +102,14 @@ check('pesos at the fixed rate', sc_item_month_cost($mxn, '2026-11'), 1000.0);
 check('a currency with no rate is not priced', sc_item_month_cost(array_merge($mxn, ['usd_per_unit' => null]), '2026-11'), null);
 
 echo "A show's studio days: logged time drains the total; past it is over budget\n";
-$show = sc_show_studio_days(86.4, $wd, ['2026-11' => 20, '2026-12' => 30], $rate, '2026-12');
+$show = sc_show_studio_days(28.8, $wd, ['2026-11' => 8, '2026-12' => 10], $rate, '2026-12');
 check('forecast = plan while under', round($show['forecast_cost'], 2), 19200.00);
-check('days left', $show['left_days'], 36.4);
-$overShow = sc_show_studio_days(86.4, $wd, ['2026-11' => 40, '2026-12' => 56.4], $rate, '2026-12');
-check('10 days over', $overShow['over_days'], 10.0);
-check('forecast = plan + 10 days', round($overShow['forecast_cost'], 2), round(19200 + 10 * 14000 / 63, 2));
+check('days left', $show['left_days'], 10.8);
+$overShow = sc_show_studio_days(28.8, $wd, ['2026-11' => 15, '2026-12' => 16.8], $rate, '2026-12');
+check('3 days over', $overShow['over_days'], 3.0);
+check('forecast = plan + 3 days', round($overShow['forecast_cost'], 2), round(19200 + 3 * 14000 / 21, 2));
 check('a second show changes nothing on the first',
-      round(sc_show_studio_days(86.4, $wd, [], $rate, '2026-12')['forecast_cost'], 2), 19200.00);
+      round(sc_show_studio_days(28.8, $wd, [], $rate, '2026-12')['forecast_cost'], 2), 19200.00);
 
 echo "\n$passes passed, $fails failed\n";
 exit($fails ? 1 : 0);

@@ -6,8 +6,11 @@
  * any other fixed cost, get a daily cost as Studio cost and then I'll add the
  * total days for that in the headcount and dates." The studio's fixed costs
  * (leadership payroll as ONE monthly figure from Jorik, rent, licences) are
- * summed per month and divided by headcount × 21 working days; a show books a
- * number of studio days, and costs those days at that rate.
+ * summed per month and divided by 21 working days ("we should divide the total
+ * studio fixed cost between 21", David, 2026-11-30): ONE STUDIO DAY is the whole
+ * studio, all three leaders, for a day. A show books a number of studio days and
+ * costs them at that rate. Logged time is person-days, so it is divided by the
+ * headcount to become studio days (includes/studiocost.php).
  *
  * ⚠ PURE FUNCTIONS ONLY. No database, no session, no require. Everything comes
  * in as arguments (the cost items, the holiday list) and goes out as numbers,
@@ -108,16 +111,22 @@ function sc_monthly_cost(array $items, string $ym, bool $withOneOffs = false): a
 }
 
 /**
- * The studio day rate in month $ym (spec 4.2):
- *   monthly cost ÷ (headcount × standard working days per month).
- * A FIXED standard (21), on purpose, so the rate does not move between a short
- * month and a long one. Null when there is nothing to divide by or nothing in it.
+ * The studio day rate in month $ym: monthly cost ÷ standard working days a month.
+ * One studio day = the whole studio for a day (David, 2026-11-30; the spec's
+ * per-person version divided by headcount too, and was replaced). A FIXED
+ * standard (21), on purpose, so the rate does not move between a short month and
+ * a long one. Null when there is nothing to divide by or nothing in it.
  */
-function sc_day_rate(array $items, int $headcount, float $daysPerMonth, string $ym): ?float {
-    if ($headcount <= 0 || $daysPerMonth <= 0) return null;
+function sc_day_rate(array $items, float $daysPerMonth, string $ym): ?float {
+    if ($daysPerMonth <= 0) return null;
     $cost = sc_monthly_cost($items, $ym)['cost'];
     if ($cost <= 0) return null;
-    return $cost / ($headcount * $daysPerMonth);
+    return $cost / $daysPerMonth;
+}
+
+/** Person-days logged by the leaders, as studio days (the whole studio for a day). */
+function sc_person_to_studio_days(float $personDays, int $headcount): float {
+    return $headcount > 0 ? $personDays / $headcount : $personDays;
 }
 
 /** Mon–Fri and not in $holidays (keyed 'Y-m-d'), the rule includes/calendar.php uses. */
@@ -222,11 +231,12 @@ function sc_show_studio_days(float $plannedDays, array $wdByMonth, array $logged
 
 /**
  * Capacity and recovery for one month (spec 4.6), for the follow-up view.
- * $booked and $collected are the sums across every show for that month.
+ * $booked (studio days) and $collected are the sums across every show for that
+ * month. The studio can give one studio day per working day.
  */
-function sc_month_recovery(int $headcount, int $workingDays, float $booked, float $collected,
+function sc_month_recovery(int $workingDays, float $booked, float $collected,
                            float $poolCost): array {
-    $capacity = $headcount * $workingDays;
+    $capacity = $workingDays;
     return [
         'capacity'    => $capacity,
         'booked'      => $booked,

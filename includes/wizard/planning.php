@@ -746,8 +746,9 @@ function wizard_render_studio_days(PDO $pdo, array $project): void {
     ?>
     <h3 id="studio-days" class="crew-dept-head">Studio days</h3>
     <p class="muted small">
-      Leadership time this show needs (David, Tim and Renata), in days, for the whole show. Their logged
-      time draws it down on the Budget pool; logging past it shows as over budget.
+      Leadership time this show needs, in <strong>studio days</strong>: one studio day is David, Tim and
+      Renata together for a day. Their logged time draws it down on the Budget pool (all three logging a full
+      day uses one studio day); logging past it shows as over budget.
     </p>
     <?php if (!studio_days_available($pdo)): ?>
       <div class="flash flash-warn">
