@@ -171,3 +171,105 @@ function overhead_exclude_sql(PDO $pdo, string $alias = 't'): string {
     $a = $alias !== '' ? preg_replace('/[^A-Za-z0-9_]/', '', $alias) . '.' : '';
     return ' AND ' . $a . 'overhead_key IS NULL';
 }
+
+// --- Desk time on a show ----------------------------------------------------
+//
+// David, 2026-11-30: "we need to create default task for salaried people per
+// project so we can log time per project and subtract per project, let's call
+// it desk time and it's different from the studio desktime".
+//
+// ⚠ THE SAME HIDDEN CARD, ON THE SHOW INSTEAD OF THE STUDIO. One card per show,
+// overhead_key 'desk:<project id>', titled "Desk time", no Department, no
+// assignee, no status. overhead_exclude_sql() already keeps it off the show's
+// board and Studio Tasks, and UNIQUE(overhead_key) keeps it one per show, so
+// there is no migration. overhead_cards() ignores it (its key is not in
+// OVERHEAD_CATEGORIES), so the Studio's own "Desk time" is untouched.
+//
+// ⚠ WHAT IT COSTS: time logged here is on the show with no Department, which is
+// exactly what the Budget pool counts against Studio days (David, Tim, Renata)
+// and against a Supervision position (includes/budgetpool.php,
+// pool_logged_off_step()). So a leader's desk time on a show draws that show's
+// studio days down with nothing else to wire. Junior is salaried but not one of
+// the studio members, so his is recorded on the show and costed nowhere new.
+
+const SHOW_DESK_PREFIX = 'desk:';
+
+/**
+ * Is this person offered Desk time on a show? Salaried staff only, by the
+ * Salaried tick on the Users page (migration 072), the same answer as
+ * home_is_salaried(), repeated here so My tasks does not load the home page's
+ * code. Before migration 072 nobody is offered it: freelancers are paid for
+ * their Department work, and guessing "admin means salaried" here would put a
+ * freelancing admin's hours on a show's studio days.
+ */
+function show_desk_offered(PDO $pdo, int $crewId): bool {
+    if ($crewId <= 0 || !column_exists($pdo, 'users', 'is_salaried')
+        || !column_exists($pdo, 'tickets', 'overhead_key')) return false;
+    try {
+        $q = $pdo->prepare('SELECT COUNT(*) FROM users WHERE crew_id = ? AND is_salaried = 1');
+        $q->execute([$crewId]);
+        return (int)$q->fetchColumn() > 0;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/**
+ * The shows Desk time can go on, id => "CODE · Name": Active and Set-up, never
+ * the Studio, never on hold, wrapped or archived. Every such show, not only the
+ * ones a person is staffed on: leadership works across all of them and is not
+ * usually on Staffing (David, 2026-11-30).
+ */
+function show_desk_projects(PDO $pdo): array {
+    $out = [];
+    try {
+        $q = $pdo->query(
+            "SELECT p.id, p.code, p.name FROM projects p
+              WHERE p.status IN ('active', 'setup')" . studio_exclude_sql($pdo) . "
+              ORDER BY FIELD(p.status, 'active', 'setup'), p.name"
+        );
+        foreach ($q as $r) {
+            $out[(int)$r['id']] = trim((string)$r['code'] . ' · ' . (string)$r['name'], ' ·');
+        }
+    } catch (PDOException $e) {
+        return [];
+    }
+    return $out;
+}
+
+/** The project id a 'desk:<id>' key names, or 0 when it is not one. */
+function show_desk_project_of(string $key): int {
+    if (strncmp($key, SHOW_DESK_PREFIX, strlen(SHOW_DESK_PREFIX)) !== 0) return 0;
+    $id = substr($key, strlen(SHOW_DESK_PREFIX));
+    return ctype_digit($id) ? (int)$id : 0;
+}
+
+/**
+ * The hidden "Desk time" card on one show, creating it on first use: the same
+ * lazy, race-tolerant insert as overhead_cards(). Null when it cannot be had.
+ * It takes the show's next card number, so the show's numbering skips one.
+ */
+function show_desk_card(PDO $pdo, int $projectId): ?array {
+    if ($projectId <= 0 || !column_exists($pdo, 'tickets', 'overhead_key')) return null;
+    $key  = SHOW_DESK_PREFIX . $projectId;
+    $find = $pdo->prepare('SELECT * FROM tickets WHERE overhead_key = ? AND project_id = ?');
+    $find->execute([$key, $projectId]);
+    $row = $find->fetch();
+    if ($row) return $row;
+    try {
+        $pdo->beginTransaction();
+        $n = $pdo->prepare('SELECT COALESCE(MAX(seq), 0) + 1 FROM tickets WHERE project_id = ?');
+        $n->execute([$projectId]);
+        $seq = (int)$n->fetchColumn();
+        $pdo->prepare(
+            "INSERT INTO tickets (project_id, seq, type, title, priority, overhead_key, created_at)
+             VALUES (?, ?, 'task', 'Desk time', 'medium', ?, NOW())"
+        )->execute([$projectId, $seq, $key]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        // Another load created it first, or something else is wrong: read below.
+    }
+    $find->execute([$key, $projectId]);
+    return $find->fetch() ?: null;
+}

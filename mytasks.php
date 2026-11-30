@@ -360,8 +360,21 @@ if ($myCrewId && overhead_available($pdo) && $_SERVER['REQUEST_METHOD'] === 'POS
 
         // The card for a posted key, or a refusal. One place, so the timer and
         // the manual log agree on what a valid category is.
-        $cardFor = function (?string $key) use ($cards, $role): array {
+        $cardFor = function (?string $key) use ($cards, $role, $pdo, $myCrewId): array {
             $key = (string)$key;
+            // Desk time on a show (David, 2026-11-30): 'desk:<project id>'. Only
+            // for salaried staff, and only on a show the picker offers, checked
+            // here again so a typed id cannot reach any other project.
+            $deskPid = show_desk_project_of($key);
+            if ($deskPid > 0) {
+                if (!show_desk_offered($pdo, (int)$myCrewId)
+                    || !isset(show_desk_projects($pdo)[$deskPid])) {
+                    throw new RuntimeException('Desk time on that show is not open to you.');
+                }
+                $card = show_desk_card($pdo, $deskPid);
+                if (!$card) throw new RuntimeException('Could not set up Desk time on that show, try again.');
+                return $card;
+            }
             if ($key === '' || !overhead_key_for_role($key, $role)) {
                 throw new RuntimeException('That is not a time category you can log against.');
             }
@@ -381,7 +394,9 @@ if ($myCrewId && overhead_available($pdo) && $_SERVER['REQUEST_METHOD'] === 'POS
                 $card = $cardFor($_POST['overhead_cat'] ?? '');
                 flash('ok', start_timer($pdo, [
                     'crew_id'    => $myCrewId,
-                    'project_id' => $studioId,
+                    // The card's own project: the Studio for a category, the
+                    // show for Desk time on a show.
+                    'project_id' => (int)$card['project_id'] ?: $studioId,
                     'ticket_id'  => (int)$card['id'],
                     'entered_by' => $userId,
                 ]));
@@ -389,7 +404,7 @@ if ($myCrewId && overhead_available($pdo) && $_SERVER['REQUEST_METHOD'] === 'POS
         } else {
             $card = $cardFor($_POST['overhead_cat'] ?? '');
             flash('ok', log_time($pdo, [
-                'project_id' => $studioId,
+                'project_id' => (int)$card['project_id'] ?: $studioId,
                 'ticket_id'  => (int)$card['id'],
                 'crew_id'    => $myCrewId,
                 'hours'      => $_POST['hours'] ?? '',
@@ -420,6 +435,7 @@ $tickets = []; $tasks = []; $candidates = []; $entries = []; $statusesByProject 
 $mentions = []; $unseenMentions = 0;
 $myCrewName = '';
 $overheadCats = []; $overheadCards = []; $overheadTodayByCard = [];
+$deskShows = []; $deskCards = [];
 $snoozedTickets = [];
 
 if ($ready && $myCrewId) {
@@ -499,8 +515,20 @@ if ($ready && $myCrewId) {
     // How much this person has already put against each category today, so the
     // panel shows the day filling up rather than a row of bare buttons.
     $overheadTodayByCard = [];
-    if ($overheadCards) {
-        $ids = implode(',', array_map(fn($c) => (int)$c['id'], $overheadCards));
+    // Desk time on a show, for salaried staff (David, 2026-11-30). The cards are
+    // only those already made; a show's card is created on its first Start or Log.
+    $deskShows = ($overheadOn && show_desk_offered($pdo, (int)$myCrewId)) ? show_desk_projects($pdo) : [];
+    $deskCards = [];
+    if ($deskShows) {
+        $keys = array_map(fn($pid) => SHOW_DESK_PREFIX . $pid, array_keys($deskShows));
+        $in   = implode(',', array_fill(0, count($keys), '?'));
+        $q = $pdo->prepare("SELECT * FROM tickets WHERE overhead_key IN ({$in})");
+        $q->execute($keys);
+        foreach ($q as $r) $deskCards[(int)$r['project_id']] = $r;
+    }
+    $todayCards = array_merge(array_values($overheadCards), array_values($deskCards));
+    if ($todayCards) {
+        $ids = implode(',', array_map(fn($c) => (int)$c['id'], $todayCards));
         $q = $pdo->prepare(
             "SELECT ticket_id, COALESCE(SUM(minutes),0) AS m FROM time_logs
               WHERE crew_id = ? AND log_date = ? AND ticket_id IN ({$ids})
@@ -929,6 +957,53 @@ require __DIR__ . '/includes/header.php';
                      aria-label="Hours on <?= e($label) ?>">
               <input type="date" name="log_date" value="<?= e(date('Y-m-d')) ?>" max="<?= e(date('Y-m-d')) ?>"
                      aria-label="Date for <?= e($label) ?>">
+              <button type="submit" class="secondary">Log</button>
+            </form>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+  <?php endif; ?>
+
+  <?php // --- Desk time on a show (David, 2026-11-30) ---------------------
+        // Salaried staff only. Time logged here goes on the show with no
+        // Department, so for David, Tim and Renata it draws down the show's
+        // Studio days on the Budget pool. The Studio's own Desk time above
+        // stays separate: that is time for the studio, this is time for a show.
+        if ($deskShows): ?>
+    <h3 id="desk-time">Desk time on a show</h3>
+    <p class="muted small">
+      Emails, planning, calls and other desk work for one show. It is logged on that show, not on the
+      Studio, so it counts against the show's studio days. The Studio's own Desk time above is for work
+      that is not for any one show.
+    </p>
+    <table class="mywork-table">
+      <thead>
+        <tr><th>Show</th><th>Today</th><th>Timer</th><th>Log time</th></tr>
+      </thead>
+      <tbody>
+      <?php foreach ($deskShows as $pid => $showLabel):
+        $dCard    = $deskCards[$pid] ?? null;
+        $dKey     = SHOW_DESK_PREFIX . $pid;
+        $todayMin = $dCard ? ($overheadTodayByCard[(int)$dCard['id']] ?? 0) : 0;
+        // Before its first use the card does not exist yet: the timer control is
+        // drawn for a stand-in with the key, so Start creates it server-side.
+        $ctlCard  = $dCard ?: ['id' => 0, 'overhead_key' => $dKey, 'title' => 'Desk time on ' . $showLabel];
+        if ($dCard) $ctlCard['title'] = 'Desk time on ' . $showLabel;
+      ?>
+        <tr>
+          <td><strong><?= e($showLabel) ?></strong></td>
+          <td class="<?= $todayMin > 0 ? '' : 'muted' ?>"><?= e(fmt_hours($todayMin)) ?></td>
+          <td><?= overhead_timer_control($timer, $ctlCard, (int)$pid, pomodoro_available($pdo)) ?></td>
+          <td>
+            <form method="post" class="log-form">
+              <input type="hidden" name="overhead_log" value="1">
+              <input type="hidden" name="overhead_cat" value="<?= e($dKey) ?>">
+              <input type="text" name="hours" size="4" placeholder="e.g. 1.5"
+                     aria-label="Desk time hours on <?= e($showLabel) ?>">
+              <input type="date" name="log_date" value="<?= e(date('Y-m-d')) ?>" max="<?= e(date('Y-m-d')) ?>"
+                     aria-label="Date for desk time on <?= e($showLabel) ?>">
               <button type="submit" class="secondary">Log</button>
             </form>
           </td>
