@@ -14,6 +14,17 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-11-30 — Desk time on a show *(no migration)*
+
+- **My tasks** has a new **Desk time on a show** table for salaried staff (the Salaried tick on Users):
+  one row per Active or Set-up show, with **Start** and **Log**, like the Studio time categories.
+- The time is logged **on that show**, with no Department. For David, Tim and Renata it draws down the
+  show's **studio days** on the Budget pool; for a supervisor it draws down their Supervision card. Junior's
+  is recorded on the show and costed nowhere new.
+- The Studio's own **Desk time** is unchanged and separate: it is for work that is not for any one show.
+- Each show gets a hidden "Desk time" card the first time someone uses it (it never shows on a board), so
+  that show's card numbering skips one.
+
 ## 2026-11-30 — The studio day rate is per person again *(no migration)*
 
 - Back to **the month's fixed costs ÷ (3 people × 21 days)**: 10,600 a month is **$168.25** a person-day.

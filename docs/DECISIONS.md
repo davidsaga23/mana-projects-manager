@@ -6694,3 +6694,19 @@ back?"
 **Decided:** the entry above (one studio day = the whole studio) is undone.  is again the month's
 fixed costs ÷ (headcount × 21), studio days booked on a show are person-days, and logged time is not divided by
 the headcount. The money is the same either way; a person-day matches how time is logged, person by person.
+
+## 2026-11-30 — Desk time on a show, separate from the Studio's Desk time
+
+**Asked by David:** "we need to create default task for salaried people per project so we can log time per
+project and subtract per project, let's call it desk time and it's different from the studio desktime".
+
+**Decided** (proposal agreed the same day):
+- One hidden card per show, `tickets.overhead_key = 'desk:<project id>'`, titled "Desk time", created on
+  first use. Same mechanism as the Studio's overhead categories (migration 052), so no migration.
+- Offered to **salaried staff only** (`users.is_salaried`), on **every Active and Set-up show**, not only
+  the shows they are staffed on: leadership works across all of them and is not usually on Staffing.
+- Time goes on the show with no Department, which the Budget pool already counts against **studio days**
+  for the studio members (David, Tim, Renata) and against a person's **Supervision** position. Nothing
+  else had to change for it to "subtract per project".
+- **Junior's** desk time on a show is recorded but not costed: his cost is on the Departments he works.
+- The Studio's "Desk time" category stays as it was, for time that belongs to no single show.
