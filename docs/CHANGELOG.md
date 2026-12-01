@@ -14,6 +14,11 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-01 — "Studio fixed cost" on a show's finance page *(no migration)*
+
+- On a show's finance page the studio days' cost is now called **Studio fixed cost** (the block, the row
+  at the foot of the people table, its total and the forecast line). The row also shows the **days booked**
+  on Dates & headcount, and those days in months. Dates & headcount still books "Studio days".
 ## 2026-12-01 — My tasks: Tasks/Tickets first *(no migration)*
 
 - My tasks now reads, top to bottom: **Tasks/Tickets** (with Snoozed), Production tasks, **Desk time on a show**,

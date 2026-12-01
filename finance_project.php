@@ -750,7 +750,7 @@ if ($configured && $dbError === null) {
       <span class="muted small">
         <?= e(number_format($proj['total'], 2)) ?> people
         <?php if (!empty($proj['other_total'])): ?>+ <?= e(number_format($proj['other_total'], 2)) ?> other<?php endif; ?>
-        <?php if (!empty($proj['studio_total'])): ?>+ <?= e(number_format($proj['studio_total'], 2)) ?> studio days<?php endif; ?>
+        <?php if (!empty($proj['studio_total'])): ?>+ <?= e(number_format($proj['studio_total'], 2)) ?> studio fixed cost<?php endif; ?>
       </span>
     <?php endif; ?>
     <?php if ($proj['unpriced_days'] > 0): ?>
@@ -1524,12 +1524,17 @@ if ($retakePct <= 0):
             // block below, not a position, so they join here at the foot only. ?>
       <?php if (!empty($proj['studio_total'])): ?>
       <tr>
-        <th colspan="5" class="muted">+ Studio days <a href="#studio-days" class="small">(below)</a></th>
+        <?php // Named "Studio fixed cost", with the days booked on Dates & headcount
+              // in the Days and Months columns (David, 2026-12-01). ?>
+        <?php $sdDays = (float)($proj['studio']['planned_days'] ?? 0); ?>
+        <th colspan="3" class="muted">+ Studio fixed cost <a href="#studio-days" class="small">(below)</a></th>
+        <th class="num"><?= $sdDays > 0 ? e(fmt_num($sdDays, 1)) : '—' ?></th>
+        <th class="num"><?= $sdDays > 0 ? e(fmt_num($sdDays / DAYS_PER_MONTH, 2)) : '—' ?></th>
         <th class="num"><?= e(fmt_money_plain($proj['studio_total'], 'USD')) ?></th>
         <th colspan="6"></th>
       </tr>
       <tr>
-        <th colspan="5">Total projected, people and studio days</th>
+        <th colspan="5">Total projected, people and studio fixed cost</th>
         <th class="num"><?= e(fmt_money_plain($proj['total'] + $proj['studio_total'], $proj['currency'])) ?></th>
         <th colspan="6"></th>
       </tr>
@@ -1631,9 +1636,9 @@ if ($retakePct <= 0):
       // on Dates & headcount. Its own block, not a row of the table above: it is
       // nobody's position, and the table's subtotals are positions. ?>
 <?php if (!empty($proj['studio'])): $sd = $proj['studio']; ?>
-<h3 id="studio-days">Studio days</h3>
+<h3 id="studio-days">Studio fixed cost</h3>
 <?php if (!empty($sd['error'])): ?>
-  <div class="flash flash-err">The studio days could not be worked out: <?= e($sd['error']) ?></div>
+  <div class="flash flash-err">The studio fixed cost could not be worked out: <?= e($sd['error']) ?></div>
 <?php else: ?>
   <table class="review-table">
     <tr><th>Booked</th><th class="num">Logged</th><th class="num">Studio day rate</th>
@@ -1767,7 +1772,7 @@ if ($retakePct <= 0):
       <strong><?= e(number_format($proj['total'], 2)) ?></strong> people
       + <strong><?= e(number_format($proj['other_total'], 2)) ?></strong> other
       <?php if (!empty($proj['studio_total'])): ?>
-        + <strong><?= e(number_format($proj['studio_total'], 2)) ?></strong> studio days
+        + <strong><?= e(number_format($proj['studio_total'], 2)) ?></strong> studio fixed cost
       <?php endif; ?>
       = <strong><?= e(fmt_money_plain($grandTotal, $proj['currency'])) ?></strong> projected
       <?php if ($budgetAmount !== null): ?>
