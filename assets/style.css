@@ -1688,6 +1688,12 @@ button:focus-visible, a.button:focus-visible, .row-btn:focus-visible {
 .info-tip:focus-within .info-tip-body { display: block; }
 /* Opens leftwards, for an "i" near the right edge of a table. */
 .info-tip-left .info-tip-body { left: auto; right: 0; }
+/* In a table header (David, 2026-12-01: "better align the I hovers"): the header
+   is small capitals, so the icon is a lowercase "i", a size smaller, and sits on
+   the capitals' middle rather than below it. */
+.info-tip-i { text-transform: none; }
+th .info-tip { margin-left: 5px; vertical-align: -2px; line-height: 1; }
+th .info-tip-i { box-sizing: border-box; width: 14px; height: 14px; font-size: 10px; line-height: 12px; }
 /* The project Overview's title with its three exports at the right. */
 .project-head { align-items: center; margin: 4px 0 14px; }
 .project-head .export-row { margin: 0; }
