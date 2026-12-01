@@ -14,6 +14,11 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-01 — My tasks: Tasks/Tickets first *(no migration)*
+
+- My tasks now reads, top to bottom: **Tasks/Tickets** (with Snoozed), Production tasks, **Desk time on a show**,
+  **Studio time**, **Recently logged**, and **Mentioned** last.
+
 ## 2026-12-01 — Expense projection: tips instead of paragraphs *(no migration)*
 
 - The long explanation under the people table is gone: **Projected, Actual days, Logged × rate, Actual,
