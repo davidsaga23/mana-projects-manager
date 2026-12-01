@@ -14,6 +14,12 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-01 — Studio days in the projection's total *(no migration)*
+
+- The people table on a show's finance page now ends with **+ Studio days** and **Total projected, people
+  and studio days**, so the studio days' cost is in the total you read there. The forecast at the top
+  already counted them; nothing else moves.
+
 ## 2026-11-30 — Desk time on a show *(no migration)*
 
 - **My tasks** has a new **Desk time on a show** table for salaried staff (the Salaried tick on Users):

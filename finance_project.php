@@ -1615,6 +1615,21 @@ if ($retakePct <= 0):
               ? e(number_format($proj['total'] - $proj['actual_total'], 2)) : '—' ?></th>
         <th></th>
       </tr>
+      <?php // Studio days counted into the total (David, 2026-12-01: "we need to
+            // include the studio days in the total budget"). The days are their own
+            // block below, not a position, so they join here at the foot only. ?>
+      <?php if (!empty($proj['studio_total'])): ?>
+      <tr>
+        <th colspan="5" class="muted">+ Studio days <a href="#studio-days" class="small">(below)</a></th>
+        <th class="num"><?= e(fmt_money_plain($proj['studio_total'], 'USD')) ?></th>
+        <th colspan="6"></th>
+      </tr>
+      <tr>
+        <th colspan="5">Total projected, people and studio days</th>
+        <th class="num"><?= e(fmt_money_plain($proj['total'] + $proj['studio_total'], $proj['currency'])) ?></th>
+        <th colspan="6"></th>
+      </tr>
+      <?php endif; ?>
     </tfoot>
   </table>
   </div>
