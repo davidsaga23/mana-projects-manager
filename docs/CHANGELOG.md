@@ -14,6 +14,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-01 — Expense projection: tips instead of paragraphs *(no migration)*
+
+- The long explanation under the people table is gone: **Projected, Actual days, Logged × rate, Actual,
+  Difference and Done** each have a small **i** beside the header that explains the column on hover.
+- The "Laid out like RTC_ExpenseProjection_v01.xlsx" paragraph above the table is removed.
+- **Minimum against ideal** moves to the bottom of the Expense projection tab.
+
 ## 2026-12-01 — Studio days in the projection's total *(no migration)*
 
 - The people table on a show's finance page now ends with **+ Studio days** and **Total projected, people

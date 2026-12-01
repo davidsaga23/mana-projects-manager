@@ -1027,8 +1027,10 @@ endif; ?>
 
 
 <?php
-// ---- ABOVE the table, deliberately ------------------------------------------
+// ---- Worked out here, DRAWN AT THE FOOT of the tab since 2026-12-01 ----------
 //
+// (David asked for it at the bottom again on 2026-12-01; the note below is why
+// it had been moved up, kept for the record.)
 // This sat below the projection until 2026-08-17, and David could not find it:
 // the table it followed runs to forty-odd rows on a real show, so the one block
 // that says whether the budget is DELIVERABLE was permanently past the fold.
@@ -1128,109 +1130,6 @@ try {
 }
 ?>
 
-<h3>Minimum against ideal</h3>
-
-<p class="muted small">
-  Two numbers from opposite directions. <strong>Minimum</strong> is what the plan demands of one
-  person per day: the department's work spread over the working days from its start to its deadline,
-  divided by the people on it, the same figure Dates &amp; headcount shows. It is arithmetic and
-  <strong>not editable</strong>. <strong>Ideal</strong> is what this project says that work actually
-  takes, its days per item on
-  <a href="wizard.php?project=<?= $projectId ?>&amp;step=6">Dates &amp; headcount</a>.
-</p>
-
-<?php if (!$quotaRows): ?>
-  <div class="empty-state">
-    <p>This project has no departments yet, so there is nothing to compare.</p>
-  </div>
-<?php else: ?>
-
-  <?php if ($quotaOver > 0): ?>
-    <div class="flash flash-err">
-      <strong><?= $quotaOver ?> department<?= $quotaOver === 1 ? '' : 's' ?></strong>
-      <?= $quotaOver === 1 ? 'demands' : 'demand' ?> a pace above this project's ideal. That is not
-      an ambitious plan, it is one the people on it are not expected to hit. The three fixes are
-      more people, more time, or less work, and all three land on this page.
-    </div>
-  <?php endif; ?>
-
-  <?php
-  // ⚠ NO .grid-scroll WRAPPER — that is what stopped the header sticking.
-  // overflow-x:auto makes the div the nearest scrolling ancestor, and
-  // position:sticky sticks to THAT box, not the page. The box itself never
-  // scrolls vertically, so the header looked frozen rather than stuck. Same
-  // fix as standards.php the same day: drop the wrapper, give the table a
-  // colgroup so it lays out in the page width without needing one.
-  ?>
-  <table class="grid-table quota-compare-table">
-    <colgroup>
-      <col style="width:16%"> <?php // Step ?>
-      <col style="width:12%"> <?php // Covers ?>
-      <col style="width:10%"> <?php // Work ?>
-      <col style="width:8%">  <?php // People ?>
-      <col style="width:12%"> <?php // Minimum / person / day ?>
-      <col style="width:12%"> <?php // Ideal / person / day ?>
-      <col style="width:30%"> <?php // Verdict ?>
-    </colgroup>
-    <thead>
-      <tr>
-        <th>Department</th><th>Covers</th>
-        <th class="num">Work</th>
-        <th class="num">People</th>
-        <th class="num">Minimum / person / day</th>
-        <th class="num">Ideal / person / day</th>
-        <th>Verdict</th>
-      </tr>
-    </thead>
-    <tbody>
-    <?php foreach ($quotaRows as $q):
-      $qq = $q['q']; $over = $q['over'];
-      $cls = ($over === null) ? '' : ($over > 1.05 ? 'err' : ($over < 0.95 ? 'ok' : 'muted')); ?>
-      <tr class="<?= $over !== null && $over > 1.05 ? 'has-problem' : '' ?>">
-        <td class="wf-name">
-          <span class="dot" style="background:<?= e($q['step']['color'] ?: '#ccc') ?>"></span><?= e($q['step']['name']) ?>
-        </td>
-        <td class="muted small">
-          <?= e(applies_to_phrase($q['step']['applies_to'], $q['step']['applies_to_asset_type'] ?? null)) ?>
-        </td>
-        <?php // The work this step actually covers, after coverage — the same
-              // figure the Dates & headcount screen shows in its Work column. ?>
-        <td class="num"><?= e(fmt_num((float)($qq['units'] ?? 0), 1)) ?>
-          <div class="muted small"><?= e($qq['unit_label'] ?? '') ?></div></td>
-        <td class="num muted"><?= !empty($qq['headcount']) ? e(fmt_num((float)$qq['headcount'], 1)) : '—' ?></td>
-        <td class="num <?= $cls ?>">
-          <?= $q['min_per_artist'] !== null ? e(fmt_num($q['min_per_artist'], 2)) : '<span class="muted">—</span>' ?>
-        </td>
-        <td class="num"><?= $q['ideal_per_day'] !== null ? e(fmt_num($q['ideal_per_day'], 2)) : '—' ?></td>
-        <td class="small">
-          <?php if ($over === null): ?>
-            <?php // Whatever stopped the pace being worked out: no deadline, no
-                  // people, a deadline before the start. Said as the quota says it,
-                  // not as one guess that was only right for the first of those. ?>
-            <span class="muted"><?= e((string)($qq['problems'][0] ?? 'There is no pace to compare yet.')) ?></span>
-          <?php elseif ($over > 1.05): ?>
-            <span class="err">Asks for <?= e(fmt_num(($over - 1) * 100, 0)) ?>% more than the ideal.</span>
-          <?php elseif ($over < 0.95): ?>
-            <span class="ok">Comfortable, <?= e(fmt_num((1 - $over) * 100, 0)) ?>% under the ideal.</span>
-          <?php else: ?>
-            <span class="muted">Right at the ideal.</span>
-          <?php endif; ?>
-        </td>
-      </tr>
-    <?php endforeach; ?>
-    </tbody>
-  </table>
-
-  <p class="muted small">
-    The minimum here is the one on
-    <a href="wizard.php?project=<?= $projectId ?>&amp;step=6">Dates &amp; headcount</a>, over each
-    department's own dates, so the two cannot disagree. The
-    <a href="dashboard.php?project=<?= $projectId ?>">production dashboard</a> asks the other
-    question, what the work still left needs from today, and on a department that is running late that
-    is the number that goes red first.
-  </p>
-
-<?php endif; ?>
 
 <?php
 // WHERE THE DAYS CAME FROM, said in one line rather than left to be worked out
@@ -1297,20 +1196,6 @@ if ($retakePct <= 0):
     per item, so these figures already include revision time.
   </p>
 <?php endif; ?>
-<p class="muted small">
-  Laid out like <code>RTC_ExpenseProjection_v01.xlsx</code>: <strong>one row per person</strong>,
-  grouped by phase with subtotals. Two artists in a department are two rows, because they are two
-  people who each get paid. Person-days come from the same <code>step_quota()</code> the dashboard
-  and the CSV export use; the rate comes from each person's page.
-  <strong>Computed every time this page loads</strong>, never stored, so it cannot disagree with the plan.
-  <br><strong>A rate belongs to the PERSON, not to this row or this project.</strong> Type one in the
-  Rate column and it saves against them everywhere, the other rows they appear on here, and every
-  future show they are booked on. A rate set on a <em>slot</em> is the exception: a slot exists only
-  on this project, so its rate goes when the slot does.
-  <br><strong>Many at once:</strong> tick rows (or a whole phase, or a whole role), type one
-  rate in the bar and apply. If the ticks include real people you are asked first, because of the
-  rule above.
-</p>
 
 <?php if (!$proj['rows']): ?>
   <p class="muted">No departments yet.</p>
@@ -1345,27 +1230,46 @@ if ($retakePct <= 0):
       currency is converted at this project's fixed rate.</span>
   </form>
 
+  <?php // A hover "i" for a column header (.info-tip in assets/style.css). $right
+        // opens it leftwards, for the columns near the table's right edge. ?>
+  <?php $colTip = function (string $what, string $html, bool $right = false): string {
+      return '<span class="info-tip' . ($right ? ' info-tip-left' : '') . '" tabindex="0" aria-label="About '
+           . e($what) . '"><span class="info-tip-i">i</span><span class="info-tip-body" role="tooltip">'
+           . $html . '</span></span>';
+  }; ?>
   <div class="grid-scroll">
   <table class="proj-table">
     <thead>
       <tr>
         <th>Role / Position</th><th>Artist</th><th>Rate</th>
-        <th class="num">Days</th><th class="num">Months</th><th class="num">Projected</th>
+        <th class="num">Days</th><th class="num">Months</th><th class="num">Projected<?= $colTip('Projected', '<strong>Projected</strong> is this person\'s days times their rate. '
+          . '<strong>Months</strong> is days ÷ ' . (int)DAYS_PER_MONTH . ', the working days in a month. '
+          . 'A day is ' . e(fmt_num($proj['hours_per_day'], 1)) . ' hours on this project. Worked out every time the page loads, never stored.') ?></th>
         <?php // Says WHOLE STEP because it is the one column here that is not
               // per-row: Days, Months and Projected are all one person's share,
               // and reading this as theirs too is what made the export charge
               // every animator for all of the footage. ?>
         <th class="num" title="The department's total. Days, Months and Projected are one person's share of it.">Units
           <span class="muted">(department)</span></th>
-        <th class="num">Actual days</th>
-        <th class="num" title="The days logged, at this row's rate. What the work done is worth, not what was invoiced.">Logged
-          <span class="muted">× rate</span></th>
-        <th class="num">Actual</th>
-        <th class="num">Difference</th>
+        <th class="num">Actual days<?= $colTip('Actual days', '<strong>Actual days</strong> is the time logged by this '
+          . 'person in this department. <em>+ days</em> logs days for them here with no task, adding to what they '
+          . 'logged (it counts on their statement too).', true) ?></th>
+        <th class="num">Logged
+          <span class="muted">× rate</span><?= $colTip('Logged × rate', '<strong>Logged × rate</strong> is the actual days at '
+          . 'this row\'s rate: what the work done so far is worth. An estimate beside the invoices, never counted in '
+          . 'Actual or Difference. A flat fee or a per-second rate has no days to price.', true) ?></th>
+        <th class="num">Actual<?= $colTip('Actual', '<strong>Actual</strong> comes from the invoices attached to this '
+          . 'position, not from days times a rate. A dash means nothing was invoiced, which is not the same as free. '
+          . 'Invoices that name no position are not in it.', true) ?></th>
+        <th class="num">Difference<?= $colTip('Difference', '<strong>Difference</strong> is projected minus actual: '
+          . 'green means it cost less than planned. On a subtotal it is the whole phase\'s projection minus what has '
+          . 'been invoiced so far, so it also counts the rows nobody has invoiced yet.', true) ?></th>
         <?php // David, 2026-11-04: "a check mark to state if the artist or account
               // has already finished worked and so we can say the difference
               // between actual vs projected is final". ?>
-        <th title="Tick when this person has finished on this position: no more invoices are expected, so its Difference is final.">Done</th>
+        <th>Done<?= $colTip('Done', 'Tick <strong>Done</strong> when somebody has finished on this position: '
+          . 'no more invoices are expected, so its Difference is marked <em>final</em>. A subtotal is final once '
+          . 'every row in it is done.', true) ?></th>
       </tr>
     </thead>
     <tbody>
@@ -1696,34 +1600,13 @@ if ($retakePct <= 0):
   }());
   </script>
 
-  <p class="muted small">
-    <strong>Months</strong> is days ÷ <?= (int)DAYS_PER_MONTH ?>, the working days in a month.
-    <strong>Actual days</strong> comes from time logged against that person in that department.
-    <strong>Logged × rate</strong> is those days at the row's rate: what the work done so far is
-    worth, an estimate beside the invoices, never counted in Actual or Difference. A flat fee or a
-    per-second rate has no days to price.
-    <strong>Actual cost comes from the invoices</strong> attached to that position, not from days
-    times a rate, which would be a second estimate rather than a fact. A dash in either means
-    nothing was recorded, which is not the same as it having been free.
-    <strong>Difference</strong> is projected minus actual: green means it cost less than planned.
-    On a subtotal it is the whole phase's projection minus what has been invoiced so far, so
-    it also counts the rows nobody has invoiced yet.
-    <strong>Actual days</strong> is what was logged; <em>+ days</em> logs days for that person in
-    that department from here, with no task, adding to what they logged (it counts on their statement too).
-    Tick <strong>Done</strong> when somebody has finished on a position: its Difference is then
-    marked <em>final</em>, and a subtotal is final once every row in it is done.
-    <?php if (!$doneReady): ?>
-      <span class="warn-text">The Done ticks need <code>finance_install_14.sql</code> imported into the
-      finance database first.</span>
-    <?php endif; ?>
-    <?php if ($unattached > 0): ?>
-      The actual total here counts only invoices attached to a position, so it is
-      <?= e(fmt_money_plain($unattached, $cur)) ?> lower than the <em>Invoiced</em> figure at the
-      top of the page. That gap is the unattached invoices, and it is a real difference rather
-      than a rounding error, the money is spent either way, it just belongs to no row.
-    <?php endif; ?>
-    A day is <?= e(fmt_num($proj['hours_per_day'], 1)) ?> hours on this project.
-  </p>
+  <?php // The column meanings live in the "i" beside each header now (David,
+        // 2026-12-01: "instead of having all this paragraph let's just have a
+        // small circle button"). Only a missing update is still said here. ?>
+  <?php if (!$doneReady): ?>
+    <p class="warn-text small">The Done ticks need <code>finance_install_14.sql</code> imported into the
+      finance database first.</p>
+  <?php endif; ?>
 
   <?php if ($proj['unpriced_days'] > 0): ?>
     <p class="flash flash-warn">
@@ -1971,6 +1854,114 @@ if ($retakePct <= 0):
     }
     </script>
   <?php endif; ?>
+<?php endif; ?>
+
+<?php // MINIMUM AGAINST IDEAL, at the foot of the tab since 2026-12-01 (David:
+      // "let's move this part to the bottom of the page"). It was moved to the
+      // top on 2026-08-17 because it got lost below the table; David now wants
+      // the cost first. Its figures are worked out above ($quotaRows). ?>
+<h3>Minimum against ideal</h3>
+
+<p class="muted small">
+  Two numbers from opposite directions. <strong>Minimum</strong> is what the plan demands of one
+  person per day: the department's work spread over the working days from its start to its deadline,
+  divided by the people on it, the same figure Dates &amp; headcount shows. It is arithmetic and
+  <strong>not editable</strong>. <strong>Ideal</strong> is what this project says that work actually
+  takes, its days per item on
+  <a href="wizard.php?project=<?= $projectId ?>&amp;step=6">Dates &amp; headcount</a>.
+</p>
+
+<?php if (!$quotaRows): ?>
+  <div class="empty-state">
+    <p>This project has no departments yet, so there is nothing to compare.</p>
+  </div>
+<?php else: ?>
+
+  <?php if ($quotaOver > 0): ?>
+    <div class="flash flash-err">
+      <strong><?= $quotaOver ?> department<?= $quotaOver === 1 ? '' : 's' ?></strong>
+      <?= $quotaOver === 1 ? 'demands' : 'demand' ?> a pace above this project's ideal. That is not
+      an ambitious plan, it is one the people on it are not expected to hit. The three fixes are
+      more people, more time, or less work, and all three land on this page.
+    </div>
+  <?php endif; ?>
+
+  <?php
+  // ⚠ NO .grid-scroll WRAPPER — that is what stopped the header sticking.
+  // overflow-x:auto makes the div the nearest scrolling ancestor, and
+  // position:sticky sticks to THAT box, not the page. The box itself never
+  // scrolls vertically, so the header looked frozen rather than stuck. Same
+  // fix as standards.php the same day: drop the wrapper, give the table a
+  // colgroup so it lays out in the page width without needing one.
+  ?>
+  <table class="grid-table quota-compare-table">
+    <colgroup>
+      <col style="width:16%"> <?php // Step ?>
+      <col style="width:12%"> <?php // Covers ?>
+      <col style="width:10%"> <?php // Work ?>
+      <col style="width:8%">  <?php // People ?>
+      <col style="width:12%"> <?php // Minimum / person / day ?>
+      <col style="width:12%"> <?php // Ideal / person / day ?>
+      <col style="width:30%"> <?php // Verdict ?>
+    </colgroup>
+    <thead>
+      <tr>
+        <th>Department</th><th>Covers</th>
+        <th class="num">Work</th>
+        <th class="num">People</th>
+        <th class="num">Minimum / person / day</th>
+        <th class="num">Ideal / person / day</th>
+        <th>Verdict</th>
+      </tr>
+    </thead>
+    <tbody>
+    <?php foreach ($quotaRows as $q):
+      $qq = $q['q']; $over = $q['over'];
+      $cls = ($over === null) ? '' : ($over > 1.05 ? 'err' : ($over < 0.95 ? 'ok' : 'muted')); ?>
+      <tr class="<?= $over !== null && $over > 1.05 ? 'has-problem' : '' ?>">
+        <td class="wf-name">
+          <span class="dot" style="background:<?= e($q['step']['color'] ?: '#ccc') ?>"></span><?= e($q['step']['name']) ?>
+        </td>
+        <td class="muted small">
+          <?= e(applies_to_phrase($q['step']['applies_to'], $q['step']['applies_to_asset_type'] ?? null)) ?>
+        </td>
+        <?php // The work this step actually covers, after coverage — the same
+              // figure the Dates & headcount screen shows in its Work column. ?>
+        <td class="num"><?= e(fmt_num((float)($qq['units'] ?? 0), 1)) ?>
+          <div class="muted small"><?= e($qq['unit_label'] ?? '') ?></div></td>
+        <td class="num muted"><?= !empty($qq['headcount']) ? e(fmt_num((float)$qq['headcount'], 1)) : '—' ?></td>
+        <td class="num <?= $cls ?>">
+          <?= $q['min_per_artist'] !== null ? e(fmt_num($q['min_per_artist'], 2)) : '<span class="muted">—</span>' ?>
+        </td>
+        <td class="num"><?= $q['ideal_per_day'] !== null ? e(fmt_num($q['ideal_per_day'], 2)) : '—' ?></td>
+        <td class="small">
+          <?php if ($over === null): ?>
+            <?php // Whatever stopped the pace being worked out: no deadline, no
+                  // people, a deadline before the start. Said as the quota says it,
+                  // not as one guess that was only right for the first of those. ?>
+            <span class="muted"><?= e((string)($qq['problems'][0] ?? 'There is no pace to compare yet.')) ?></span>
+          <?php elseif ($over > 1.05): ?>
+            <span class="err">Asks for <?= e(fmt_num(($over - 1) * 100, 0)) ?>% more than the ideal.</span>
+          <?php elseif ($over < 0.95): ?>
+            <span class="ok">Comfortable, <?= e(fmt_num((1 - $over) * 100, 0)) ?>% under the ideal.</span>
+          <?php else: ?>
+            <span class="muted">Right at the ideal.</span>
+          <?php endif; ?>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+
+  <p class="muted small">
+    The minimum here is the one on
+    <a href="wizard.php?project=<?= $projectId ?>&amp;step=6">Dates &amp; headcount</a>, over each
+    department's own dates, so the two cannot disagree. The
+    <a href="dashboard.php?project=<?= $projectId ?>">production dashboard</a> asks the other
+    question, what the work still left needs from today, and on a department that is running late that
+    is the number that goes red first.
+  </p>
+
 <?php endif; ?>
 
 <?php endif; ?>
