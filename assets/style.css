@@ -1686,6 +1686,8 @@ button:focus-visible, a.button:focus-visible, .row-btn:focus-visible {
 .info-tip-body::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
 .info-tip:hover .info-tip-body, .info-tip:focus .info-tip-body,
 .info-tip:focus-within .info-tip-body { display: block; }
+/* Opens leftwards, for an "i" near the right edge of a table. */
+.info-tip-left .info-tip-body { left: auto; right: 0; }
 /* The project Overview's title with its three exports at the right. */
 .project-head { align-items: center; margin: 4px 0 14px; }
 .project-head .export-row { margin: 0; }
