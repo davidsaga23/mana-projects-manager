@@ -1064,11 +1064,11 @@ require __DIR__ . '/includes/header.php';
     </table>
   <?php endif; ?>
 
+  <?php // PRODUCTION TASKS ONLY WHEN THERE ARE SOME (David, 2026-12-01, pointing at the empty
+        // "Production tasks · 0" heading: "let's delete the production tasks here"). An artist
+        // with work assigned still gets the list; nobody gets an empty heading and its paragraph. ?>
+  <?php if ($tasks): ?>
   <h3>Production tasks <span class="muted">· <?= count($tasks) ?></span></h3>
-  <?php if (!$tasks): ?>
-    <p class="muted">Nothing unfinished is assigned to you. Tasks appear here when somebody is
-       named on a department, from a Plaky import, the tracking grid or an item page.</p>
-  <?php else: ?>
     <table class="mywork-table">
       <thead>
         <tr><th>What</th><th>Project</th><th>Status</th><th>Due</th>

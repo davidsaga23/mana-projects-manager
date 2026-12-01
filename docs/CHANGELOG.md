@@ -14,6 +14,11 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-01 — My tasks: no empty Production tasks section *(no migration)*
+
+- **Production tasks** only appears on My tasks when something is assigned to you; the empty heading and its
+  explanation are gone.
+
 ## 2026-12-01 — "Studio fixed cost" on a show's finance page *(no migration)*
 
 - On a show's finance page the studio days' cost is now called **Studio fixed cost** (the block, the row
