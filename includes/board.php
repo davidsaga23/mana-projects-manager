@@ -1411,6 +1411,16 @@ function board_comments_html(PDO $pdo, int $projectId, int $stepId, string $item
             board_task_path($cProject, $cStep, $cItem, 'comments', 'bc' . $cid),
             'this comment', true
         );
+        // EDIT, for whoever wrote it and nobody else (David, 2026-12-02: "an
+        // edit button for the comments for the people that send that comment").
+        // Not admins: changing somebody else's words under their name is not
+        // tidying up. The text rides along so the box opens with it, exactly as
+        // saved; board_comment.php checks authorship again.
+        if ($mayPost && $myUserId > 0 && (int)($c['user_id'] ?? 0) === $myUserId) {
+            $raw = (string)$c['body'] === '(attachment)' ? '' : (string)$c['body'];
+            $h .= '<button type="button" class="comment-reply-btn board-comment-edit" data-comment="' . $cid . '"'
+                . ' data-body="' . e($raw) . '" title="Change what this ' . ($depth > 0 ? 'reply' : 'comment') . ' says">Edit</button>';
+        }
         // DELETE, for whoever wrote it and for admins (David, 2026-10-29: "only
         // who posted and admin can delete those"). board_comment.php checks the
         // same rule again; this only decides whether the button is drawn.

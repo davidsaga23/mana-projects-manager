@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-02 — Edit your own comment *(no migration)*
+
+Each comment and reply on a task in Spell now has an **Edit** button, shown only to the person who wrote it (David: "an edit button for the comments for the people that send that comment"). The text turns into a box with Save and Cancel. Admins can still delete anybody's comment but cannot edit it. Anybody @named for the first time in the new text gets their bell; people already named are not rung again. `board_comment.php` (edit_comment, also on the artist allow-list in `includes/auth.php`), `includes/board.php`, `assets/board-screen.js`.
+
 ## 2026-12-02 — The bell opens the comment, not the task's Details *(no migration)*
 
 Clicking a mention, review-note or comment notification now opens the task on its Comments tab, scrolled to that comment and highlighted for a moment, instead of the Details tab (David: "it just takes me to the details page instead of the comments where I was mentioned"). The same link is used by the bell, its pop-up and the email digest. `includes/notify.php` `notify_link()`.
