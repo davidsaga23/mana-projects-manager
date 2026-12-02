@@ -171,7 +171,8 @@ if ($progressId && $myCrewId > 0 && ticket_mentions_available($pdo)
   </label>
   <label class="panel-field">
     <span>Link</span>
-    <?= board_text_cell($t, 'link', $projectId, $mayEdit && $linkReady, 'https://…') ?>
+    <?php // Your own task's link is yours to set (David, 2026-12-02: "let's allow artists to edit the link column in both context"). ?>
+    <?= board_text_cell($t, 'link', $projectId, ($mayEdit || $mine) && $linkReady, 'https://…') ?>
     <?php if (!$linkReady): ?><small class="warn-text">Needs database update 057.</small><?php endif; ?>
   </label>
   <?php // ⚠ READ, NOT TYPED, SINCE 2026-10-22. David: "Version should not be
