@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-02 — Read a transcript: a progress bar while it reads *(no migration)*
+
+After **Read it →**, a bar under the button fills while Anthropic reads the meeting, with roughly how many seconds are left (David: "is it possible to add a progress bar when processing the transcripts?"). It is an estimate from the file's size, and says so: the page waits on one answer that reports no progress of its own. It slows near the end instead of claiming to be done; the list of action items replacing the page is the finish. `transcript.php`.
+
 ## 2026-12-02 — Edit your own comment *(no migration)*
 
 Each comment and reply on a task in Spell now has an **Edit** button, shown only to the person who wrote it (David: "an edit button for the comments for the people that send that comment"). The text turns into a box with Save and Cancel. Admins can still delete anybody's comment but cannot edit it. Anybody @named for the first time in the new text gets their bell; people already named are not rung again. `board_comment.php` (edit_comment, also on the artist allow-list in `includes/auth.php`), `includes/board.php`, `assets/board-screen.js`.
