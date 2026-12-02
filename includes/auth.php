@@ -522,7 +522,9 @@ function artist_may_post(): bool {
         // is worse than no × at all.
         // delete_comment (2026-10-29): their own comment; board_comment.php
         // checks it is theirs, and refuses one somebody else has replied to.
-        'board_comment.php' => ['add_comment', 'delete_attachment', 'delete_comment'],
+        // edit_comment (2026-12-02): rewording their own comment; board_comment.php
+        // checks it is theirs (not even an admin edits somebody else's words).
+        'board_comment.php' => ['add_comment', 'delete_attachment', 'delete_comment', 'edit_comment'],
         // add_version / delete_version: putting work up for review, and taking
         // back the one you just put up (2026-10-22). ⚠ ALSO WIDER THAN "your
         // own row", and for the same reason comments are: the artist doing the

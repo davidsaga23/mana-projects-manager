@@ -5546,3 +5546,7 @@ html.rq-app { touch-action: pan-x pan-y; }
 .version-reply-say { margin-right: auto; color: var(--muted); }
 .version-reply-say.err { color: var(--danger); }
 .version-reply-actions button { min-height: 28px; padding: 3px 12px; font-size: 12.5px; }
+
+/* Editing your own comment in place (2026-12-02): the box sits where the text was. */
+.comment-edit-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.comment-edit-box textarea { flex: 1 1 100%; width: 100%; }
