@@ -1451,16 +1451,33 @@ function board_comments_html(PDO $pdo, int $projectId, int $stepId, string $item
         return $h;
     };
 
-    $out = '';
+    // NEWEST AT THE TOP (David, 2026-12-02: "show the newest comments on the top
+    // of the bar and the older ones at the bottom"). A conversation is placed by
+    // its LATEST word, so a fresh reply to an old comment brings that thread back
+    // up rather than leaving it buried; inside a thread the replies still read
+    // oldest first, under the comment they answer. The box to write in sits
+    // above the list, next to where the new comment will land.
+    $latest = function (array $c): string {
+        $t = (string)$c['created_at'] . sprintf('%012d', (int)$c['id']);
+        foreach (($c['replies'] ?? []) as $r) {
+            $rt = (string)$r['created_at'] . sprintf('%012d', (int)$r['id']);
+            if ($rt > $t) $t = $rt;
+        }
+        return $t;
+    };
+    usort($threaded, fn($a, $b) => strcmp($latest($b), $latest($a)));
+
+    $list = '';
     foreach ($threaded as $c) {
-        $out .= $one($c, 0);
-        foreach (($c['replies'] ?? []) as $r) $out .= $one($r, 1);
+        $list .= $one($c, 0);
+        foreach (($c['replies'] ?? []) as $r) $list .= $one($r, 1);
     }
-    if ($out === '') {
-        $out = '<p class="muted small">Nothing said about this task yet. Anything written here is the '
-             . 'same conversation that shows on My tasks, so naming somebody reaches them there too.</p>';
+    if ($list === '') {
+        $list = '<p class="muted small">Nothing said about this task yet. Anything written here is the '
+              . 'same conversation that shows on My tasks, so naming somebody reaches them there too.</p>';
     }
 
+    $out = '';
     if ($mayPost) {
         $out .= '<form class="comment-form board-comment-form" method="post"'
               . ' enctype="multipart/form-data"'
@@ -1493,7 +1510,7 @@ function board_comments_html(PDO $pdo, int $projectId, int $stepId, string $item
                             JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
               . '</script>';
     }
-    return $out;
+    return $out . $list;
 }
 
 /* ---------------------------------------------------------------------------
