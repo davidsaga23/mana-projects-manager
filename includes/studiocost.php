@@ -222,6 +222,8 @@ function studio_projection_line(PDO $pdo, array $project): ?array {
         // "Dec 2026, Jan 2027" for the warning, or ''.
         'unpriced_text' => implode(', ', array_map(fn($m) => date('M Y', strtotime($m . '-01')),
                                                    $s['unpriced_months'] ?? [])),
+        'logged_unpriced_text' => implode(', ', array_map(fn($m) => date('M Y', strtotime($m . '-01')),
+                                                          $s['logged_unpriced_months'] ?? [])),
     ];
 }
 

@@ -1682,6 +1682,12 @@ if ($retakePct <= 0):
           <?= e($sd['unpriced_text']) ?>, when <a href="finance.php#studio-costs">Studio finances</a> has no fixed
           costs, so they are not priced and the cost leaves them out.</span><br>
       <?php endif; ?>
+      <?php if (($sd['logged_unpriced_days'] ?? 0) > 0.05): ?>
+        <span class="warn-text"><?= e(fmt_num($sd['logged_unpriced_days'], 1)) ?> logged days fall in
+          <?= e($sd['logged_unpriced_text']) ?>, when <a href="finance.php#studio-costs">Studio finances</a> has no
+          fixed costs, so they are priced at this show's studio day rate. Add the costs for those months to price
+          them at their own rate.</span><br>
+      <?php endif; ?>
       The days booked, spread over the show's working days at each month's rate. Once leadership has logged more
       than that, the extra days count too. Logged time is every hour
       <?= $sd['member_names'] ? e(implode(', ', $sd['member_names'])) : 'leadership' ?> log on this show, on any task
