@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-02 — Task comments: newest at the top *(no migration)*
+
+A task's Comments panel in Spell now lists the newest conversation first and the oldest at the bottom, with the box to write in above the list (David: "show the newest comments on the top of the bar"). A conversation is placed by its latest word, so a new reply brings an old thread back to the top; the replies inside a thread still read oldest first. `includes/board.php` `board_comments_html()`.
+
 ## 2026-12-02 — Studio fixed cost: every salaried person's time, at one rate *(no migration)*
 
 - **Logged × rate** on the Studio fixed cost is now the logged days × the show's studio day rate, whatever month
