@@ -1526,17 +1526,35 @@ if ($retakePct <= 0):
       <tr>
         <?php // Named "Studio fixed cost", with the days booked on Dates & headcount
               // in the Days and Months columns (David, 2026-12-01). ?>
-        <?php $sdDays = (float)($proj['studio']['planned_days'] ?? 0); ?>
+        <?php $sdDays = (float)($proj['studio']['planned_days'] ?? 0);
+              // Actual days, Logged × rate and Actual too (David, 2026-12-01: "make
+              // sure we're reflecting the logged x rate and actual expense"). The
+              // studio has no invoices: what is charged is the time leadership logs
+              // (2026-11-24), so its Actual IS logged days × the studio day rate.
+              $sdLoggedDays = (float)($proj['studio']['logged_days'] ?? 0);
+              $sdActual     = (float)($proj['studio']['logged_value'] ?? 0);
+              $allActual    = (float)$proj['actual_total'] + $sdActual;
+              $allTotal     = (float)$proj['total'] + (float)$proj['studio_total']; ?>
         <th colspan="3" class="muted">+ Studio fixed cost <a href="#studio-days" class="small">(below)</a></th>
         <th class="num"><?= $sdDays > 0 ? e(fmt_num($sdDays, 1)) : '—' ?></th>
         <th class="num"><?= $sdDays > 0 ? e(fmt_num($sdDays / DAYS_PER_MONTH, 2)) : '—' ?></th>
         <th class="num"><?= e(fmt_money_plain($proj['studio_total'], 'USD')) ?></th>
-        <th colspan="6"></th>
+        <th></th>
+        <th class="num"><?= $sdLoggedDays > 0 ? e(fmt_num($sdLoggedDays, 1)) : '—' ?></th>
+        <th class="num muted"><?= $sdActual > 0 ? e(number_format($sdActual, 2)) : '—' ?></th>
+        <th class="num"><?= $sdActual > 0 ? e(number_format($sdActual, 2)) : '—' ?></th>
+        <th class="num"><?= $sdActual > 0 ? e(number_format((float)$proj['studio_total'] - $sdActual, 2)) : '—' ?></th>
+        <th></th>
       </tr>
       <tr>
         <th colspan="5">Total projected, people and studio fixed cost</th>
-        <th class="num"><?= e(fmt_money_plain($proj['total'] + $proj['studio_total'], $proj['currency'])) ?></th>
-        <th colspan="6"></th>
+        <th class="num"><?= e(fmt_money_plain($allTotal, $proj['currency'])) ?></th>
+        <th></th><th></th>
+        <th class="num muted"><?php $allLogged = (float)($proj['logged_total'] ?? 0) + $sdActual; ?>
+          <?= $allLogged > 0 ? e(number_format($allLogged, 2)) : '—' ?></th>
+        <th class="num"><?= $allActual > 0 ? e(number_format($allActual, 2)) : '—' ?></th>
+        <th class="num"><?= $allActual > 0 ? e(number_format($allTotal - $allActual, 2)) : '—' ?></th>
+        <th></th>
       </tr>
       <?php endif; ?>
     </tfoot>
