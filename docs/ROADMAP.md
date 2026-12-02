@@ -730,6 +730,10 @@ version; Kick-off vs now compares with the latest and lists the earlier ones (DE
 Later the same day: a re-plan sent for sign-off again (not frozen) and an approved budget request each
 make the next version, and a dropdown compares the original with any later version.
 
+**2026-12-01: a Sign-off status after all (migration 111).** Finish in the wizard no longer sends a show for
+sign-off; it stays in Setup until David chooses **Sign-off** on the projects list, which opens the same pop-up
+and, once sent, holds the show in `signoff` until everybody approves (DECISIONS 2026-12-01).
+
 > *"A project should have a planning status until we get a sign off from the CEO and COO, once that
 > happens, everything from that project will have to be stored as a first entry. Things like overall
 > starting/end dates, pipeline steps, asset and shot count, head count, start/end dates per pipeline

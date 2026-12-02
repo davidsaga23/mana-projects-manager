@@ -48,7 +48,7 @@ function invoice_moves_available(): bool {
 function invoice_move_projects(PDO $pdo, int $exceptId): array {
     $q = $pdo->prepare("SELECT p.id, p.name, p.code, p.status FROM projects p WHERE p.id <> ?"
         . studio_exclude_sql($pdo, 'p')
-        . " ORDER BY FIELD(p.status, 'active','setup','on_hold','wrapped','postmortem','archived'), p.name");
+        . " ORDER BY FIELD(p.status, 'active','setup','signoff','on_hold','wrapped','postmortem','archived'), p.name");
     $q->execute([$exceptId]);
     return $q->fetchAll();
 }

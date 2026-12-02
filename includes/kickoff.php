@@ -37,6 +37,29 @@ function kickoff_ready(PDO $pdo): bool {
 }
 
 /**
+ * Has migration 111 run, so a project can be in the Sign-off status?
+ *
+ * David, 2026-12-01: "Let's just avoid this entirely and add a sign off status,
+ * once I changed it from setup to signoff then we see the same pop up." Before
+ * 111 a project waiting for its first sign-off simply stays in setup, as it did.
+ */
+function kickoff_signoff_status_ready(PDO $pdo): bool {
+    return kickoff_ready($pdo) && enum_has_value($pdo, 'projects', 'status', 'signoff');
+}
+
+/**
+ * Move a project between Setup and Sign-off, never touching any other status.
+ * A no-op before migration 111. Used when the first sign-off is sent (setup ->
+ * signoff) and when it is withdrawn, reopened or sent back for changes
+ * (signoff -> setup), so the pill always says whether the project is frozen.
+ */
+function kickoff_set_prelaunch_status(PDO $pdo, int $projectId, string $to): void {
+    if (!kickoff_signoff_status_ready($pdo)) return;
+    $from = $to === 'signoff' ? 'setup' : 'signoff';
+    $pdo->prepare('UPDATE projects SET status = ? WHERE id = ? AND status = ?')->execute([$to, $projectId, $from]);
+}
+
+/**
  * Is the finance side of the snapshot possible for the person asking?
  *
  * Returns null when it is, or the sentence saying why not. "Finance is not set
@@ -111,9 +134,13 @@ function kickoff_candidates(PDO $pdo): array {
  * "how it started" stays one record. Only the pre-launch statuses count:
  * reactivating a wrapped, postmortem or archived show is not a fresh kick-off.
  * Before migration 049 this is always false, so the old one-click change stands.
+ *
+ * David, 2026-12-01: the move INTO Sign-off opens it too, and is now the
+ * normal way in (Finish in the wizard no longer does). Picking Active on a
+ * project never signed off still opens it, so nothing skips the sign-off.
  */
 function kickoff_should_prompt(PDO $pdo, array $project, string $newStatus): bool {
-    if ($newStatus !== 'active') return false;
+    if (!in_array($newStatus, ['active', 'signoff'], true)) return false;
     $was = (string)($project['status'] ?? '');
     if (!in_array($was, ['setup', 'on_hold'], true)) return false;
     if (!kickoff_ready($pdo)) return false;
@@ -855,7 +882,7 @@ function kickoff_request(PDO $pdo, array $project, array $signerIds): array {
     // re-plan"). A project that is already signed off can be sent again; it
     // keeps its status and is NOT frozen while it waits (his choice that day:
     // "Stays active, not frozen"). Approval makes it the next kick-off version.
-    $replan = $project['status'] !== 'setup';
+    $replan = !project_prelaunch($project);
     if ($replan && kickoff_approved($pdo, $pid) === null) {
         throw new RuntimeException('Only a project in setup, or one already signed off, is sent for sign-off.');
     }
@@ -911,6 +938,10 @@ function kickoff_request(PDO $pdo, array $project, array $signerIds): array {
         $ins = $pdo->prepare('INSERT INTO project_kickoff_signoffs (kickoff_id, user_id, signer_name, signer_email)
                               VALUES (?, ?, ?, ?)');
         foreach ($signers as $s) $ins->execute([$kid, (int)$s['id'], mb_substr($s['name'], 0, 100), $s['email']]);
+        // A first sign-off puts the project in Sign-off (David, 2026-12-01), in
+        // the same transaction, so the status and the open request never
+        // disagree. A re-plan keeps its status, as before.
+        if (!$replan) kickoff_set_prelaunch_status($pdo, $pid, 'signoff');
 
         // The money goes to the other database. Inside this transaction's try
         // so a failure there undoes the request: a kick-off approved without
@@ -997,6 +1028,8 @@ function kickoff_decide(PDO $pdo, array $project, array $kickoff, string $decisi
         if ($decision === 'changes') {
             $pdo->prepare("UPDATE project_kickoffs SET state = 'changes_requested', decided_at = ? WHERE id = ?")
                 ->execute([$now, $kid]);
+            // Asking for changes unfreezes it, so it goes back to Setup.
+            if (!$replan) kickoff_set_prelaunch_status($pdo, $pid, 'setup');
         } else {
             $left = $pdo->prepare("SELECT COUNT(*) FROM project_kickoff_signoffs
                                     WHERE kickoff_id = ? AND (decision IS NULL OR decision <> 'approved')");
@@ -1004,10 +1037,10 @@ function kickoff_decide(PDO $pdo, array $project, array $kickoff, string $decisi
             if ((int)$left->fetchColumn() === 0) {
                 $pdo->prepare("UPDATE project_kickoffs SET state = 'approved', decided_at = ? WHERE id = ?")
                     ->execute([$now, $kid]);
-                // Only from setup: if somebody moved the project on by another
-                // route meanwhile, the approval is recorded and the status is
-                // left as they set it.
-                $st = $pdo->prepare("UPDATE projects SET status = 'active' WHERE id = ? AND status = 'setup'");
+                // Only from setup or sign-off: if somebody moved the project on
+                // by another route meanwhile, the approval is recorded and the
+                // status is left as they set it.
+                $st = $pdo->prepare("UPDATE projects SET status = 'active' WHERE id = ? AND status IN ('setup', 'signoff')");
                 $st->execute([$pid]);
                 $activated = $st->rowCount() > 0;
                 $pdo->prepare('DELETE FROM project_settings WHERE project_id = ? AND setting_key = ?')
@@ -1027,7 +1060,7 @@ function kickoff_decide(PDO $pdo, array $project, array $kickoff, string $decisi
 
     if ($decision === 'changes') {
         $msgs[] = $replan ? 'Sent back for changes. The project carries on with its current kick-off version.'
-                          : 'Sent back for changes. The project stays in setup.';
+                          : 'Sent back for changes. The project is back in setup, unfrozen, so the changes can be made.';
         if ($to) {
             [, $res] = kickoff_mail($to,
                 sprintf('[%s] Changes asked for before kick-off: %s', $project['code'], $project['name']),
@@ -1114,7 +1147,7 @@ function kickoff_override(PDO $pdo, array $project, array $kickoff, string $reas
             ->execute([$now, mb_substr($who, 0, 100), 'Approved by ' . $who . ' on their behalf: ' . $reason, $kid]);
         // Same ending as a normal last approval: active, baseline, emails.
         $pdo->prepare("UPDATE project_kickoffs SET state = 'approved', decided_at = ? WHERE id = ?")->execute([$now, $kid]);
-        $st = $pdo->prepare("UPDATE projects SET status = 'active' WHERE id = ? AND status = 'setup'");
+        $st = $pdo->prepare("UPDATE projects SET status = 'active' WHERE id = ? AND status IN ('setup', 'signoff')");
         $st->execute([(int)$project['id']]);
         $pdo->prepare('DELETE FROM project_settings WHERE project_id = ? AND setting_key = ?')
             ->execute([(int)$project['id'], 'wizard_step']);
@@ -1159,13 +1192,14 @@ function kickoff_override(PDO $pdo, array $project, array $kickoff, string $reas
     return $msgs;
 }
 
-/** Take back an open request. The project stays in setup. */
+/** Take back an open request. The project goes back to (or stays in) setup. */
 function kickoff_withdraw(PDO $pdo, array $kickoff): void {
     if (!in_array($kickoff['state'], ['pending', 'changes_requested'], true)) {
         throw new RuntimeException('There is nothing open to withdraw.');
     }
     $pdo->prepare("UPDATE project_kickoffs SET state = 'withdrawn', decided_at = ? WHERE id = ?")
         ->execute([date('Y-m-d H:i:s'), (int)$kickoff['id']]);
+    kickoff_set_prelaunch_status($pdo, (int)$kickoff['project_id'], 'setup');
 }
 
 /**
@@ -1188,6 +1222,7 @@ function kickoff_reopen(PDO $pdo, array $project, array $kickoff): array {
     $signers = kickoff_signoffs($pdo, $kid);   // read the list before voiding it
     $pdo->prepare("UPDATE project_kickoffs SET state = 'withdrawn', decided_at = ? WHERE id = ?")
         ->execute([date('Y-m-d H:i:s'), $kid]);
+    kickoff_set_prelaunch_status($pdo, (int)$project['id'], 'setup');
 
     $who  = current_user_display();
     $url  = kickoff_url((int)$project['id']);

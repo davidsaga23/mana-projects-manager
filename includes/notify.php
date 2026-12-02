@@ -335,7 +335,7 @@ function notify_thumbs(PDO $pdo, array $items): array {
                JOIN projects p ON p.id = pr.project_id
                JOIN progress_versions v ON v.progress_id = pr.id
               WHERE (" . implode(' OR ', $where) . ")
-                AND p.status IN ('setup', 'active', 'on_hold')" . $studio
+                AND p.status IN ('setup', 'signoff', 'active', 'on_hold')" . $studio
                 . ($scope !== '' ? ' AND ' . $scope : '') . "
                 AND v.version_no = (SELECT MAX(v2.version_no) FROM progress_versions v2
                                      WHERE v2.progress_id = pr.id)"

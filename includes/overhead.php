@@ -226,8 +226,8 @@ function show_desk_projects(PDO $pdo): array {
     try {
         $q = $pdo->query(
             "SELECT p.id, p.code, p.name FROM projects p
-              WHERE p.status IN ('active', 'setup')" . studio_exclude_sql($pdo) . "
-              ORDER BY FIELD(p.status, 'active', 'setup'), p.name"
+              WHERE p.status IN ('active', 'setup', 'signoff')" . studio_exclude_sql($pdo) . "
+              ORDER BY FIELD(p.status, 'active', 'setup', 'signoff'), p.name"
         );
         foreach ($q as $r) {
             $out[(int)$r['id']] = trim((string)$r['code'] . ' · ' . (string)$r['name'], ' ·');

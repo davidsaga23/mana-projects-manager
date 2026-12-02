@@ -68,7 +68,7 @@ $boardUrl = $projectId ? 'tasks.php?project=' . $projectId : 'alltasks.php';
 // omitting it would put these shows above the active ones.
 $projects = $pdo->query(
     "SELECT id, code, name FROM projects WHERE status <> 'archived'
-      ORDER BY FIELD(status, 'active','setup','on_hold','wrapped','postmortem'), name"
+      ORDER BY FIELD(status, 'active','setup','signoff','on_hold','wrapped','postmortem'), name"
 )->fetchAll();
 $userId    = (int)($_SESSION['user_id'] ?? 0);
 $ready     = column_exists($pdo, 'tickets', 'id');

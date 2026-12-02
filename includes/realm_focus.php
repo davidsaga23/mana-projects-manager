@@ -94,7 +94,7 @@ function realm_focus_tasks(PDO $pdo, int $crewId): array {
                     s.episode, s.shot_code, a.name AS asset_name, sc.end_date,
                     st.name AS status_name, st.color AS status_color, st.is_blocked
                FROM progress pr
-               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup')
+               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff')
                JOIN pipeline_steps ps ON ps.id = pr.step_id
                LEFT JOIN shots  s ON s.id = pr.shot_id
                LEFT JOIN assets a ON a.id = pr.asset_id

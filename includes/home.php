@@ -104,7 +104,7 @@ function home_projects(PDO $pdo, int $crewId): array {
     $out = [];
     try {
         foreach ($pdo->query("SELECT * FROM projects p
-                               WHERE p.id IN ($in) AND p.status IN ('setup','active','on_hold')"
+                               WHERE p.id IN ($in) AND p.status IN ('setup','signoff','active','on_hold')"
                              . studio_exclude_sql($pdo, 'p') . ' ORDER BY p.name') as $p) {
             $out[(int)$p['id']] = $p;
         }
@@ -534,7 +534,7 @@ function home_notes_waiting(PDO $pdo, int $crewId, array $userIds): array {
                    s.episode, s.shot_code, a.name AS asset_name, st.name AS status_name
               FROM ticket_comments c
               JOIN progress pr ON pr.id = c.progress_id
-              JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','on_hold')
+              JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff','on_hold')
               JOIN pipeline_steps ps ON ps.id = pr.step_id
               LEFT JOIN shots s ON s.id = pr.shot_id
               LEFT JOIN assets a ON a.id = pr.asset_id
@@ -579,7 +579,7 @@ function home_notes_waiting(PDO $pdo, int $crewId, array $userIds): array {
                     p.name AS project_name, ps.name AS step_name,
                     s.episode, s.shot_code, a.name AS asset_name, st.name AS status_name
                FROM progress pr
-               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','on_hold')
+               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff','on_hold')
                JOIN pipeline_steps ps ON ps.id = pr.step_id
                JOIN statuses st ON st.id = pr.status_id
                LEFT JOIN shots s ON s.id = pr.shot_id
@@ -625,7 +625,7 @@ function home_tasks(PDO $pdo, int $crewId): array {
                     st.name AS status_name, st.color AS status_color,
                     sc.end_date
                FROM progress pr
-               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup')
+               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff')
                JOIN pipeline_steps ps ON ps.id = pr.step_id
                LEFT JOIN shots  s ON s.id = pr.shot_id
                LEFT JOIN assets a ON a.id = pr.asset_id

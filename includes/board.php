@@ -120,9 +120,9 @@ function board_tint(string $hex, float $alpha = 0.15): string {
 function board_projects(PDO $pdo): array {
     $rows = $pdo->query(
         "SELECT id, code, name, status FROM projects
-          WHERE status IN ('setup', 'active', 'on_hold')"
+          WHERE status IN ('setup', 'signoff', 'active', 'on_hold')"
         . studio_exclude_sql($pdo, '')
-        . " ORDER BY FIELD(status, 'active', 'setup', 'on_hold'), name"
+        . " ORDER BY FIELD(status, 'active', 'setup', 'signoff', 'on_hold'), name"
     )->fetchAll();
 
     // visible_project_ids() is the per-user scope added with PR #26; it returns
