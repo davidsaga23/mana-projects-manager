@@ -93,25 +93,42 @@ function studio_day_rate(string $ym): ?float {
 }
 
 /**
- * crew ids whose logged time draws a show's studio days down: the people ticked
- * on Studio finances, or, while nobody is ticked, everyone with the Salaried tick
- * and an administrator login (David, 2026-12-01: he logged 8 hours of Desk time
- * and it did not count, because nobody had been ticked yet).
+ * crew ids whose logged time draws a show's studio days down: EVERY salaried
+ * person (the Salaried tick on Users) except Junior (David, 2026-12-02: "it is
+ * important it has all the time from all the salaried people except for
+ * Junior"). This replaced the tick list on Studio finances, which had left
+ * time out when the wrong people, or nobody, were ticked.
+ *
+ * Junior is told apart by his own monthly salary on his person page
+ * (crew_terms.monthly_salary, finance_install_17): a salaried person with a
+ * salary of their own is priced on the department rows they work, at salary
+ * ÷ 21, so counting them here as well would cost them twice. Leadership keeps
+ * no salary of its own (it is the payroll line on Studio finances).
  */
 function studio_counting_ids(PDO $pdo): array {
-    $ids = studio_member_ids();
-    if ($ids) return $ids;
-    return studio_default_member_ids($pdo);
-}
-
-/** Salaried people with an administrator login: who counts while nobody is ticked. */
-function studio_default_member_ids(PDO $pdo): array {
     if (!column_exists($pdo, 'users', 'is_salaried')) return [];
     try {
-        $q = $pdo->query("SELECT DISTINCT crew_id FROM users
-                           WHERE is_salaried = 1 AND role = 'admin' AND crew_id IS NOT NULL");
-        return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+        $ids = array_map('intval', $pdo->query(
+            "SELECT DISTINCT crew_id FROM users WHERE is_salaried = 1 AND crew_id IS NOT NULL"
+        )->fetchAll(PDO::FETCH_COLUMN));
     } catch (PDOException $e) {
+        return [];
+    }
+    if (!$ids) return [];
+    $own = studio_own_salary_ids($ids);
+    return array_values(array_diff($ids, $own));
+}
+
+/** Of these crew ids, the ones with their own monthly salary (Junior). */
+function studio_own_salary_ids(array $ids): array {
+    if (!$ids || !function_exists('salary_available')) return [];
+    try {
+        if (!salary_available()) return [];
+        $in = implode(',', array_map('intval', $ids));
+        return array_map('intval', finance_db()->query(
+            "SELECT crew_id FROM crew_terms WHERE crew_id IN ({$in}) AND monthly_salary > 0"
+        )->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Throwable $e) {
         return [];
     }
 }
@@ -186,7 +203,7 @@ function studio_logged_by_month(PDO $pdo, int $projectId, array $memberIds): arr
  * The planned days are spread over the show's working days (the studio calendar,
  * the same count Dates & headcount uses) and priced at each month's rate, so a
  * change of payroll from a date moves only the months after it. Logged days are
- * priced at their own month's rate. See sc_show_studio_days().
+ * all priced at the show's one rate. See sc_show_studio_days().
  */
 function studio_projection_line(PDO $pdo, array $project): ?array {
     $days = project_studio_days($pdo, (int)$project['id']);
@@ -213,7 +230,6 @@ function studio_projection_line(PDO $pdo, array $project): ?array {
         'priced'        => $priced,
         'members'       => count($members),
         'member_names'  => studio_member_names($pdo, $members),
-        'members_default' => $available && !studio_member_ids(),
         'dated'         => (bool)$wd,
         'cost'          => $priced ? round($s['forecast_cost'], 2) : null,
         'planned_cost'  => $priced ? round($s['planned_cost'], 2) : null,
@@ -222,8 +238,6 @@ function studio_projection_line(PDO $pdo, array $project): ?array {
         // "Dec 2026, Jan 2027" for the warning, or ''.
         'unpriced_text' => implode(', ', array_map(fn($m) => date('M Y', strtotime($m . '-01')),
                                                    $s['unpriced_months'] ?? [])),
-        'logged_unpriced_text' => implode(', ', array_map(fn($m) => date('M Y', strtotime($m . '-01')),
-                                                          $s['logged_unpriced_months'] ?? [])),
     ];
 }
 

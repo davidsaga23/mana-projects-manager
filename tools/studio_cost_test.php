@@ -105,11 +105,13 @@ check('forecast = plan + 10 days', round($overShow['forecast_cost'], 2), round(1
 check('a second show changes nothing on the first',
       round(sc_show_studio_days(86.4, $wd, [], $rate, '2026-12')['forecast_cost'], 2), 19200.00);
 
-echo "Logged days in a month with no costs are priced at the show's rate, never zero\n";
+echo "Every logged day is priced at the show's one rate, whatever the month\n";
 $gap = fn($ym) => $ym === '2027-02' ? null : $rate($ym);
 $gapShow = sc_show_studio_days(86.4, $wd, ['2026-12' => 0.6, '2027-02' => 1.7], $gap, '2026-12');
-check('2.3 days all priced', round($gapShow['logged_cost'], 2), round(2.3 * $rate('2026-12'), 2));
-check('the unpriced logged days are named', $gapShow['logged_unpriced_months'], ['2027-02']);
+check('2.3 days at the show rate', round($gapShow['logged_cost'], 2), round(2.3 * $gapShow['rate'], 2));
+$flat = fn($ym) => 168.25;
+$flatShow = sc_show_studio_days(10, ['2026-11' => 21], ['2026-11' => 0.6, '2026-12' => 1.7], $flat, '2026-12');
+check('2.3 × 168.25 = 386.98', round($flatShow['logged_cost'], 2), 386.98);
 
 echo "\n$passes passed, $fails failed\n";
 exit($fails ? 1 : 0);

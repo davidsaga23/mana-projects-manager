@@ -14,6 +14,14 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-02 — Studio fixed cost: every salaried person's time, at one rate *(no migration)*
+
+- **Logged × rate** on the Studio fixed cost is now the logged days × the show's studio day rate, whatever month
+  the time was logged in (2.3 days × 168.25 = 386.98).
+- The time counted is **every salaried person's** (the Salaried tick on Users) on any task of the show, **except
+  Junior**, who is told apart by his own monthly salary on his person page and is costed on his departments.
+- The "whose logged time counts" ticks on Studio finances are gone; the section now lists who counts.
+
 ## 2026-12-02 — Studio fixed cost: logged days are never priced at zero *(no migration)*
 
 - Logged days that fall in a month with no fixed costs on Studio finances were priced at nothing, so
