@@ -209,9 +209,19 @@ function sc_show_studio_days(float $plannedDays, array $wdByMonth, array $logged
                  'unpriced_months' => $r === null ? [$latestYm] : [], 'rate' => $r];
     }
     $log = sc_cost($loggedByMonth, $rateFor);
-    $over = max(0.0, $log['days'] - $plannedDays);
     $latest = $rateFor($latestYm);
-    $forecast = $plan['cost'] + ($latest === null ? 0.0 : $over * $latest);
+    // Logged days in a month with no fixed costs are priced at the show's rate,
+    // never at zero (David, 2026-12-02: 2.3 days × 168.25 read 99.55, because
+    // most of the days fell in a month Studio finances had no costs for). The
+    // screen says which months, so the costs can be added for them.
+    $fallback = $plan['rate'] ?? $latest;
+    $logUnpriced = $log['unpriced_days'];
+    if ($logUnpriced > 0 && $fallback !== null) {
+        $log['cost'] += $logUnpriced * $fallback;
+    }
+    $over = max(0.0, $log['days'] - $plannedDays);
+    $overRate = $latest ?? $fallback;
+    $forecast = $plan['cost'] + ($overRate === null ? 0.0 : $over * $overRate);
     return [
         'planned_days'  => $plannedDays,
         'planned_cost'  => $plan['cost'],
@@ -226,6 +236,9 @@ function sc_show_studio_days(float $plannedDays, array $wdByMonth, array $logged
         // priced at zero quietly: every screen that shows the cost says so.
         'unpriced_days' => $plan['unpriced_days'],
         'unpriced_months' => $plan['unpriced_months'],
+        // Logged days priced at the show's rate because their month had no costs.
+        'logged_unpriced_days'   => $fallback !== null ? $logUnpriced : 0.0,
+        'logged_unpriced_months' => $fallback !== null ? $log['unpriced_months'] : [],
     ];
 }
 

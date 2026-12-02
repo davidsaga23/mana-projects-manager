@@ -14,6 +14,12 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-02 — Studio fixed cost: logged days are never priced at zero *(no migration)*
+
+- Logged days that fall in a month with no fixed costs on Studio finances were priced at nothing, so
+  2.3 days read 99.55 instead of about 387. They are now priced at the show's studio day rate, and the
+  Studio fixed cost block names the months, so the costs can be added for them.
+
 ## 2026-12-01 — A Sign-off status; finishing setup no longer sends a show for sign-off *(migration 111)*
 
 - **Finish setup** in the wizard now just saves: the project stays in **Setup**, fully editable, so people can
