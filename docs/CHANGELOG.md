@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-02 — The bell opens the comment, not the task's Details *(no migration)*
+
+Clicking a mention, review-note or comment notification now opens the task on its Comments tab, scrolled to that comment and highlighted for a moment, instead of the Details tab (David: "it just takes me to the details page instead of the comments where I was mentioned"). The same link is used by the bell, its pop-up and the email digest. `includes/notify.php` `notify_link()`.
+
 ## 2026-12-02 — Task comments: newest at the top *(no migration)*
 
 A task's Comments panel in Spell now lists the newest conversation first and the oldest at the bottom, with the box to write in above the list (David: "show the newest comments on the top of the bar"). A conversation is placed by its latest word, so a new reply brings an old thread back to the top; the replies inside a thread still read oldest first. `includes/board.php` `board_comments_html()`.

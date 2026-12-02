@@ -404,8 +404,16 @@ function notify_link(array $n): string {
         // screen was still called the Board when this was written; board.php
         // is now a 301 that keeps the query string, so old bells still work —
         // but a new one should not spend a redirect.)
+        // AT THE COMMENT, not on the task's Details (David, 2026-12-02: "when I
+        // click on the comment it just takes me to the details page instead of
+        // the comments where I was mentioned"). The same tab + anchor the
+        // comment's own Copy URL uses (board_task_path()), and spell.php scrolls
+        // to "bc<id>" and marks it. Always the Comments tab, review notes too:
+        // they are listed there as well ("review of v01"), while on Versions an
+        // older version's notes sit folded away where the scroll cannot reach.
         return 'spell.php?project=' . (int)$n['project_id']
-             . '&open=' . rawurlencode($n['step_id'] . ':' . $n['item_key']);
+             . '&open=' . rawurlencode($n['step_id'] . ':' . $n['item_key'])
+             . (!empty($n['comment_id']) ? '&tab=comments#bc' . (int)$n['comment_id'] : '');
     }
     return 'mytasks.php';
 }
