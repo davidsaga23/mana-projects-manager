@@ -6742,3 +6742,14 @@ once a show is signed off only Jorik can change its budget, so freezing it at Fi
 - Shows already waiting for sign-off when this shipped keep `setup`; choosing Sign-off for one moves it there
   without sending anything again. No data is changed by the migration.
 
+## 2026-12-02 — Studio fixed cost counts every salaried person except Junior, at one rate
+
+**Asked by David:** "it doesn't matter which month the time was logged, it is important it has all the time
+from all the salaried people except for Junior".
+
+**Decided:**
+- Logged studio days are all priced at the show's one studio day rate (the plan's rate), not month by month.
+- Who counts is worked out, no longer ticked on Studio finances: everyone with `users.is_salaried`, minus anyone
+  with their own `crew_terms.monthly_salary` (Junior, priced on his department rows at salary ÷ 21, so counting
+  him here would cost him twice). If a leader ever stores a salary of their own, they drop out of the list, which
+  Studio finances and the show's page both name.

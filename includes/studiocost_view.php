@@ -179,25 +179,14 @@ function studio_costs_render(PDO $pdo): void {
           <label class="small">Hours in a day (for logged time) <input name="hours_per_day" inputmode="decimal" value="<?= e(fmt_num($pool['hours_per_day'], 1)) ?>" style="width:70px"></label>
           <button type="submit" class="secondary">Save</button>
         </form>
-        <?php
-        $members = array_flip(studio_member_ids());
-        $people = $pdo->query('SELECT id, name FROM crew WHERE active = 1 AND is_placeholder = 0 ORDER BY name')->fetchAll();
-        ?>
-        <form method="post">
-          <input type="hidden" name="studio_cost_action" value="members">
-          <p class="muted small">Time these people log on a show, on any task (Desk time on the show, cards,
-            departments), draws down that show's studio days. Names only: no salary or rate is kept for any of them.
-            <?php if (!$members): $def = studio_member_names($pdo, studio_default_member_ids($pdo)); ?>
-              <br><span class="warn-text">Nobody is ticked, so salaried administrators count:
-              <?= e($def ? implode(', ', $def) : 'none found') ?>.</span>
-            <?php endif; ?></p>
-          <div style="display:flex;flex-wrap:wrap;gap:6px 16px;max-height:220px;overflow:auto">
-            <?php foreach ($people as $p): ?>
-              <label class="small"><input type="checkbox" name="members[]" value="<?= (int)$p['id'] ?>"<?= isset($members[(int)$p['id']]) ? ' checked' : '' ?>> <?= e($p['name']) ?></label>
-            <?php endforeach; ?>
-          </div>
-          <button type="submit" class="secondary">Save who counts</button>
-        </form>
+        <?php // Who counts is worked out, not ticked (David, 2026-12-02: every salaried
+              // person except Junior). See studio_counting_ids(). ?>
+        <?php $counting = studio_member_names($pdo, studio_counting_ids($pdo)); ?>
+        <p class="muted small">Time these people log on a show, on any task (Desk time on the show, cards,
+          departments), draws down that show's studio days:
+          <strong><?= e($counting ? implode(', ', $counting) : 'nobody yet') ?></strong>.
+          It is everyone with the Salaried tick on Users, except anyone with their own monthly salary on their
+          person page (Junior), who is costed on the departments he works.</p>
       </details>
     </section>
     <?php
