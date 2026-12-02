@@ -433,7 +433,8 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
               <?= board_crew_cell($self, $crew, $projectId, $mayEdit) ?>
               <?= board_due_cell($self, $projectId, $mayEdit) ?>
               <div class="board-cell num muted">—</div>
-              <?= board_text_cell($self, 'link', $projectId, $mayEdit && $linkReady, 'https://…') ?>
+              <?php $selfMine = $self['crew_id'] !== null && (int)$self['crew_id'] === (int)$myCrewId; ?>
+              <?= board_text_cell($self, 'link', $projectId, ($mayEdit || $selfMine) && $linkReady, 'https://…') ?>
               <?= board_text_cell($self, 'notes', $projectId, $mayEdit, 'Notes') ?>
             <?php else: ?>
               <?php // A shot is not a task and has no task URL. Its own page is
@@ -522,7 +523,8 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
               <?= board_crew_cell($t, $crew, $projectId, $mayEdit) ?>
               <?= board_due_cell($t, $projectId, $mayEdit) ?>
               <div class="board-cell num muted">—</div>
-              <?= board_text_cell($t, 'link', $projectId, $mayEdit && $linkReady, 'https://…') ?>
+              <?php // Your own task's link is yours to set (David, 2026-12-02: "let's allow artists to edit the link column in both context"). ?>
+              <?= board_text_cell($t, 'link', $projectId, ($mayEdit || $mine) && $linkReady, 'https://…') ?>
               <?= board_text_cell($t, 'notes', $projectId, $mayEdit, 'Notes') ?>
             </div>
           <?php endforeach; ?>

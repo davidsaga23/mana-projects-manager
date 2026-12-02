@@ -325,7 +325,17 @@ try {
     // Everything past here is Production's. require_login_json() has already
     // refused the POST for anybody else; this is the second lock, so the reason
     // sits beside the code it protects.
-    if (!can_edit()) throw new RuntimeException('Your account cannot change this.');
+    //
+    // ONE EXCEPTION: THE LINK, ON YOUR OWN TASK (David, 2026-12-02: "let's allow artists to edit the link column in both context").
+    // The artist is the one holding the file, so pointing the task at where it
+    // lives is theirs to do. Only `field=link`, and only on a task they are on
+    // ($isMine(), the same lock their status uses); a note, a date or an
+    // assignee is still Production's.
+    $artistLink = isset($_POST['set_text']) && (string)($_POST['field'] ?? '') === 'link';
+    if (!can_edit()) {
+        if (!$artistLink) throw new RuntimeException('Your account cannot change this.');
+        if (!$isMine()) throw new RuntimeException('That task is not assigned to you.');
+    }
 
     // ---- who it belongs to -------------------------------------------------
     if (isset($_POST['set_crew'])) {

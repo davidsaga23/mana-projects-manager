@@ -506,7 +506,10 @@ function artist_may_post(): bool {
         // on Spell, one or many. ⚠ NO ID TO FORGE: board_api.php subscribes
         // effective_crew_id() and nobody else, and refuses a show board_projects()
         // does not give this account, so it reaches only what they already see.
-        'board_api.php' => ['set_status', 'follow_tasks'],
+        // set_text (2026-12-02): the Link of a task that is theirs, and nothing
+        // else. board_api.php refuses any other field from an artist, and any
+        // task $isMine() says is not theirs.
+        'board_api.php' => ['set_status', 'follow_tasks', 'set_text'],
         // add_comment: saying something about a task on the Board (2026-10-22).
         // ⚠ WIDER THAN THE REST OF THIS LIST ON PURPOSE, and the only entry
         // here that is not about the asker's OWN row. An artist may comment on

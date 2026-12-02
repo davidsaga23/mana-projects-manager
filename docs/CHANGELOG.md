@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-02 — Artists can set the Link on their own tasks *(no migration)*
+
+On Spell's Link column and in the task's side panel, an artist can now type or change the link of a task they are assigned to (David: "let's allow artists to edit the link column in both context, this and the side bar"). The same rule as their status: only their own tasks, and only the link; notes, dates and assignees stay Production's. `board_api.php` checks both again (`set_text` with `field=link`, plus the task-is-yours check). `spell.php`, `board_task.php`, `includes/auth.php`.
+
 ## 2026-12-02 — Read a transcript: a progress bar while it reads *(no migration)*
 
 After **Read it →**, a bar under the button fills while Anthropic reads the meeting, with roughly how many seconds are left (David: "is it possible to add a progress bar when processing the transcripts?"). It is an estimate from the file's size, and says so: the page waits on one answer that reports no progress of its own. It slows near the end instead of claiming to be done; the list of action items replacing the page is the finish. `transcript.php`.
