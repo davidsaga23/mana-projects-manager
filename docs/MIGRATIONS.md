@@ -174,6 +174,7 @@ Applied status is "✅ applied" up to and including 046 (confirmed live), and "�
 | 108 | task_subscriptions | ⏳ **Subscribing to tasks on Spell** (`task_subscriptions`, and `update` added to `notifications.kind`). Until it runs Spell draws no tick boxes, the task panel no Subscribe bell, and the bell works exactly as before. Safe to re-run. |
 | 109 | shot_thumbnails | ⏳ **A picture per shot** (`shot_thumbnails`). Until it runs the breakdown shows the versions' pictures but offers no **+ Picture** button. Safe to re-run. |
 | 110 | studio_days | ⏳ **Studio days and Supervision days** (`projects.studio_days`, `supervision_positions.days`). Until it runs Dates & headcount says so and Supervision counts its dates as before. Run once; a second run stops with "Duplicate column name", which is harmless. |
+| 111 | project_signoff_status | ⏳ **A Sign-off project status** (`projects.status` gains `signoff`, between setup and active). Until it runs the projects list does not offer Sign-off, and a project waiting for sign-off stays in Setup; Finish in the wizard already leaves it in Setup. Changes no rows. Safe to re-run. |
 | 057 | progress_link | ⏳ **The Board's Link column** (`progress.link`) — a Replay or LucidLink address per task. The Board itself works without it; only that one column is switched off. |
 | 060 | notifications | ⏳ **The bell** beside your name (shares the number 060 with crew_absences; both run, they are recorded by filename). |
 | 061 | comment_files | ⏳ **Files on a Board comment.** |

@@ -14,6 +14,21 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-01 — A Sign-off status; finishing setup no longer sends a show for sign-off *(migration 111)*
+
+- **Finish setup** in the wizard now just saves: the project stays in **Setup**, fully editable, so people can
+  be lined up, rates set and the expense projection checked first. It no longer opens the "Who should sign
+  off?" pop-up or shows the "One more step before … goes active" banner.
+- A new status, **Sign-off**, sits between Setup and Active on the projects list. Choosing it opens the same
+  pop-up as before (who signs off, "I've checked the setup", **Freeze and send**). Sending it freezes the
+  project and moves it to Sign-off; **Cancel** leaves it in Setup. It turns **Active by itself** once everybody
+  has approved, as before.
+- Withdrawing, **Reopen edits**, choosing Setup again, or a signer asking for changes puts it back in Setup,
+  unfrozen. A Sign-off project can't be set Active by hand; it stays on the projects list and on every list
+  a Setup project appears on.
+- Until **migration 111** runs, Sign-off is not offered and a project waiting for sign-off stays in Setup;
+  the project page's **Ask for sign-off** button opens the pop-up.
+
 ## 2026-12-01 — Studio fixed cost counts leadership's time on every task *(no migration)*
 
 - Logged time on a show's **Studio fixed cost** now counts every hour David, Tim and Renata log on that show,

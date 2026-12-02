@@ -6722,3 +6722,23 @@ Leadership is never priced on a department row, so the money is counted once. Wh
 Studio finances, the salaried administrators count (`studio_counting_ids()`), and the screens say who.
 ⚠ In the Budget pool's DAYS, a leader's hours on a department task now show on both that department's card
 and the Studio days card.
+
+## 2026-12-01 — Finishing setup does not send for sign-off; a Sign-off status does
+
+**Asked by David**, on Hamieverse, when Finish took him straight to the freeze-and-send pop-up: "Let's just
+avoid this entirely and add a sign off status, once I changed it from setup to signoff then we see the same
+pop up." After setup he still lines people up, sets the daily rates and checks the expense projection, and
+once a show is signed off only Jorik can change its budget, so freezing it at Finish was too early.
+
+**Decided:**
+- Finish leaves the project in `setup`, editable. Nothing opens by itself.
+- New status `signoff` (migration 111), between `setup` and `active`, meaning "frozen, waiting for the first
+  kick-off approval". It is only ever entered by sending the pop-up (`kickoff_request()`), never as a plain
+  save, so the status and an open request cannot disagree; Cancel leaves it in Setup.
+- Leaving it: everybody approves → `active` (as before); withdraw, Reopen edits, choosing Setup on the list
+  (which reopens and emails the signers), or "Ask for changes" → back to `setup`, unfrozen. It cannot be set
+  Active by hand while it waits. A re-plan never uses it: a signed-off show keeps its status.
+- Picking Active on a never-signed-off project still opens the pop-up, so nothing skips the sign-off.
+- Shows already waiting for sign-off when this shipped keep `setup`; choosing Sign-off for one moves it there
+  without sending anything again. No data is changed by the migration.
+
