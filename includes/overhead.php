@@ -186,10 +186,11 @@ function overhead_exclude_sql(PDO $pdo, string $alias = 't'): string {
 // OVERHEAD_CATEGORIES), so the Studio's own "Desk time" is untouched.
 //
 // ⚠ WHAT IT COSTS: time logged here is on the show with no Department, which is
-// exactly what the Budget pool counts against Studio days (David, Tim, Renata)
-// and against a Supervision position (includes/budgetpool.php,
-// pool_logged_off_step()). So a leader's desk time on a show draws that show's
-// studio days down with nothing else to wire. Junior is salaried but not one of
+// counted against Studio days for the studio members (studio_logged_by_month(),
+// which since 2026-12-01 counts their time on ANY task of the show) and against
+// a Supervision position (includes/budgetpool.php, pool_logged_off_step()). So a
+// leader's desk time on a show draws that show's studio days down with nothing
+// else to wire. Junior is salaried but not one of
 // the studio members, so his is recorded on the show and costed nowhere new.
 
 const SHOW_DESK_PREFIX = 'desk:';

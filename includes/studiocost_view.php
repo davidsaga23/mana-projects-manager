@@ -185,8 +185,12 @@ function studio_costs_render(PDO $pdo): void {
         ?>
         <form method="post">
           <input type="hidden" name="studio_cost_action" value="members">
-          <p class="muted small">Time these people log on a show, outside any department, draws down that show's studio
-            days. Names only: no salary or rate is kept for any of them.</p>
+          <p class="muted small">Time these people log on a show, on any task (Desk time on the show, cards,
+            departments), draws down that show's studio days. Names only: no salary or rate is kept for any of them.
+            <?php if (!$members): $def = studio_member_names($pdo, studio_default_member_ids($pdo)); ?>
+              <br><span class="warn-text">Nobody is ticked, so salaried administrators count:
+              <?= e($def ? implode(', ', $def) : 'none found') ?>.</span>
+            <?php endif; ?></p>
           <div style="display:flex;flex-wrap:wrap;gap:6px 16px;max-height:220px;overflow:auto">
             <?php foreach ($people as $p): ?>
               <label class="small"><input type="checkbox" name="members[]" value="<?= (int)$p['id'] ?>"<?= isset($members[(int)$p['id']]) ? ' checked' : '' ?>> <?= e($p['name']) ?></label>

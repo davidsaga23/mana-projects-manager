@@ -14,6 +14,16 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-01 — Studio fixed cost counts leadership's time on every task *(no migration)*
+
+- Logged time on a show's **Studio fixed cost** now counts every hour David, Tim and Renata log on that show,
+  on **any task**: Desk time on the show, cards and department tasks. Before, only time outside a department
+  counted.
+- **Who counts** is still ticked on Studio finances ("whose logged time counts"). While nobody is ticked,
+  everyone with the Salaried tick and an administrator login counts, and both Studio finances and the show's
+  Studio fixed cost block name who that is. Before, nobody counted until someone was ticked, which is why 8
+  hours of Desk time showed nothing.
+
 ## 2026-12-01 — Studio fixed cost row: logged and actual *(no migration)*
 
 - The **Studio fixed cost** row at the foot of the people table now fills **Actual days** (leadership's logged
