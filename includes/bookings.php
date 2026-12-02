@@ -37,9 +37,9 @@ function bookings_projects(PDO $pdo): array {
     return $pdo->query(
         // Nobody is booked onto the Studio. (includes/studio.php)
         "SELECT id, code, name, status, delivery_date FROM projects
-          WHERE status IN ('setup', 'active', 'on_hold')"
+          WHERE status IN ('setup', 'signoff', 'active', 'on_hold')"
         . studio_exclude_sql($pdo, '')
-        . " ORDER BY FIELD(status, 'active', 'setup', 'on_hold'), name"
+        . " ORDER BY FIELD(status, 'active', 'setup', 'signoff', 'on_hold'), name"
     )->fetchAll();
 }
 

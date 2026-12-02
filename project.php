@@ -146,7 +146,7 @@ require __DIR__ . '/includes/header.php';
 <div class="page-head project-head">
   <h2 class="wizard-title">
     <?= e($project['name']) ?> <span class="muted">(<?= e($project['code']) ?>)</span>
-    <span class="status status-<?= e($project['status']) ?>"><?= e(str_replace('_', ' ', $project['status'])) ?></span>
+    <span class="status status-<?= e($project['status']) ?>"><?= e(project_status_label($project['status'])) ?></span>
   </h2>
   <?php if (!hidden_from_viewers('export')): ?>
     <div class="export-row">
@@ -167,7 +167,8 @@ require __DIR__ . '/includes/header.php';
 //
 // Setup is finished when it has pipeline steps, the one thing Finish insists
 // on; without them the button sends you back to the wizard instead.
-if ($project['status'] === 'setup' && can_edit()):
+// Also drawn in Sign-off (David, 2026-12-01), where it says it is waiting.
+if (project_prelaunch($project) && can_edit()):
     require_once __DIR__ . '/includes/kickoff.php';
     $kick = kickoff_ready($pdo) ? kickoff_current($pdo, $projectId) : null;
     $kickState = $kick['state'] ?? '';
@@ -186,7 +187,7 @@ if ($project['status'] === 'setup' && can_edit()):
     <?php else: ?>
       <?= $kickState === 'changes_requested'
           ? 'Changes were asked for at sign-off. Once they are made, ask again.'
-          : 'This project is still in set-up. When the set-up is finished, ask for it to be signed off.' ?>
+          : 'This project is still in set-up, and everything on it can be changed. When it is ready (people lined up, rates set, expense projection checked), ask for it to be signed off: this freezes it and moves it to Sign-off.' ?>
       <?php if ($kickState === 'changes_requested'): ?>
         <a href="kickoff.php?project=<?= $projectId ?>">Read the note</a>
       <?php endif; ?>

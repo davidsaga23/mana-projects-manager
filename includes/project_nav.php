@@ -180,7 +180,7 @@ function switchable_projects(PDO $pdo): array {
         "SELECT id, name, code, status FROM projects"
         . studio_where_sql($pdo, '')
         . ($vis !== '' ? (stripos(studio_where_sql($pdo, ''), 'where') !== false ? ' AND ' : ' WHERE ') . $vis : '')
-        . " ORDER BY FIELD(status, 'active','setup','on_hold','wrapped','postmortem','archived'), created_at DESC"
+        . " ORDER BY FIELD(status, 'active','setup','signoff','on_hold','wrapped','postmortem','archived'), created_at DESC"
     )->fetchAll();
     return $cache;
 }
@@ -253,7 +253,7 @@ function project_section_nav(array $project, string $section, string $tab = ''):
           <?php foreach ($others as $o): $oid = (int)$o['id']; ?>
             <option value="<?= $oid === $projectId ? '' : e(project_switch_href($oid, $section, $tab)) ?>"
                     <?= $oid === $projectId ? 'selected' : '' ?>><?= e($o['name']) ?> (<?= e($o['code']) ?>)<?php
-              if ($o['status'] !== 'active') echo ' · ' . e(str_replace('_', ' ', $o['status'])); ?></option>
+              if ($o['status'] !== 'active') echo ' · ' . e(project_status_label($o['status'])); ?></option>
           <?php endforeach; ?>
         </select>
       <?php else: ?>
@@ -261,7 +261,7 @@ function project_section_nav(array $project, string $section, string $tab = ''):
         <span class="muted">(<?= e($project['code']) ?>)</span>
       <?php endif; ?>
       <?php if (isset($project['status'])): ?>
-        <span class="status status-<?= e($project['status']) ?>"><?= e(str_replace('_', ' ', $project['status'])) ?></span>
+        <span class="status status-<?= e($project['status']) ?>"><?= e(project_status_label($project['status'])) ?></span>
       <?php endif; ?>
       <?php if ($section === 'finance'): ?>
         <span class="admin-only-tag">administrators only</span>

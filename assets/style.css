@@ -222,6 +222,10 @@ td.num, th.num { font-variant-numeric: tabular-nums; }
 
 .status { padding: 2px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; }
 .status-setup   { background: var(--chip-indigo-bg); color: var(--chip-indigo-ink); }
+/* Sign-off (migration 111, David 2026-12-01): frozen, waiting for the first
+   kick-off approval. Teal sits between setup's indigo and active's green and no
+   other status chip uses it. */
+.status-signoff { background: var(--chip-teal-bg); color: var(--chip-teal-ink); }
 .status-active  { background: var(--ok-tint); color: var(--ok); }
 .status-on_hold { background: var(--warn-tint); color: var(--warn); }
 .status-wrapped { background: var(--surface-3); color: var(--text-2); }

@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && studio_costs_handle_post(current_us
 $projects = $pdo->query(
     "SELECT * FROM projects"
     . studio_where_sql($pdo, '')
-    . " ORDER BY FIELD(status, 'active','setup','on_hold','wrapped','postmortem','archived'), created_at DESC"
+    . " ORDER BY FIELD(status, 'active','setup','signoff','on_hold','wrapped','postmortem','archived'), created_at DESC"
 )->fetchAll();
 
 $ids = array_map(fn($p) => (int)$p['id'], $projects);
@@ -144,7 +144,7 @@ require __DIR__ . '/includes/header.php';
     <tr>
       <td><a href="finance_project.php?project=<?= $pid ?>"><?= e($p['name']) ?></a>
           <small class="muted"><?= e($p['code']) ?></small></td>
-      <td><span class="status status-<?= e($p['status']) ?>"><?= e(str_replace('_', ' ', $p['status'])) ?></span></td>
+      <td><span class="status status-<?= e($p['status']) ?>"><?= e(project_status_label($p['status'])) ?></span></td>
       <?php // The span the money is being spent across. A cost with no dates
             // beside it cannot be judged: the same figure is comfortable over a
             // year and impossible over a month. ?>

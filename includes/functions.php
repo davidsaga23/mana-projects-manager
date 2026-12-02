@@ -213,6 +213,24 @@ function enum_has_value(PDO $pdo, string $table, string $column, string $value):
     return in_array($value, $cache[$key], true);
 }
 
+/**
+ * How a project status reads on screen: 'on_hold' is "on hold", and 'signoff'
+ * (migration 111, David 2026-12-01) is "sign-off". Every pill and dropdown that
+ * shows a project's status goes through here, so the hyphen is in one place.
+ */
+function project_status_label(string $status): string {
+    return $status === 'signoff' ? 'sign-off' : str_replace('_', ' ', $status);
+}
+
+/**
+ * Not launched yet: still in setup, or frozen and waiting for its first
+ * kick-off sign-off. Both are "before active" for the kick-off, the wizard and
+ * the project list; only Setup can be edited.
+ */
+function project_prelaunch(array $project): bool {
+    return in_array((string)($project['status'] ?? ''), ['setup', 'signoff'], true);
+}
+
 /* ---------------------------------------------------------------------------
  * PROJECT TYPES
  *
