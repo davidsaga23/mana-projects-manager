@@ -14,6 +14,14 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-01 — Studio fixed cost row: logged and actual *(no migration)*
+
+- The **Studio fixed cost** row at the foot of the people table now fills **Actual days** (leadership's logged
+  days on the show), **Logged × rate**, **Actual** and **Difference**. The studio has no invoices: what is
+  charged is the time logged, so its Actual is the logged days at the studio day rate.
+- **Total projected, people and studio fixed cost** adds them in, so its Logged × rate, Actual and
+  Difference cover both.
+
 ## 2026-12-01 — My tasks: no empty Production tasks section *(no migration)*
 
 - **Production tasks** only appears on My tasks when something is assigned to you; the empty heading and its
