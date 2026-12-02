@@ -1683,8 +1683,14 @@ if ($retakePct <= 0):
           costs, so they are not priced and the cost leaves them out.</span><br>
       <?php endif; ?>
       The days booked, spread over the show's working days at each month's rate. Once leadership has logged more
-      than that, the extra days count too. Logged time is the time David, Tim and Renata log on this show outside
-      any department<?= $sd['members'] ? '' : ' <span class="warn-text">(nobody is set yet on Studio finances, so none counts)</span>' ?>.
+      than that, the extra days count too. Logged time is every hour
+      <?= $sd['member_names'] ? e(implode(', ', $sd['member_names'])) : 'leadership' ?> log on this show, on any task
+      (Desk time on the show, cards, departments).
+      <?php if (!$sd['members']): ?>
+        <span class="warn-text">Nobody counts yet: tick who does on <a href="finance.php#studio-costs">Studio finances</a>.</span>
+      <?php elseif (!empty($sd['members_default'])): ?>
+        <span class="muted">(Salaried administrators, since nobody is ticked on <a href="finance.php#studio-costs">Studio finances</a>.)</span>
+      <?php endif; ?>
     <?php endif; ?>
   </p>
 <?php endif; ?>

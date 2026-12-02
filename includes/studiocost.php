@@ -92,7 +92,42 @@ function studio_day_rate(string $ym): ?float {
     return sc_day_rate(studio_cost_items(), (int)$p['headcount'], (float)$p['working_days_per_month'], $ym);
 }
 
-/** crew ids whose logged time draws a show's studio days down. */
+/**
+ * crew ids whose logged time draws a show's studio days down: the people ticked
+ * on Studio finances, or, while nobody is ticked, everyone with the Salaried tick
+ * and an administrator login (David, 2026-12-01: he logged 8 hours of Desk time
+ * and it did not count, because nobody had been ticked yet).
+ */
+function studio_counting_ids(PDO $pdo): array {
+    $ids = studio_member_ids();
+    if ($ids) return $ids;
+    return studio_default_member_ids($pdo);
+}
+
+/** Salaried people with an administrator login: who counts while nobody is ticked. */
+function studio_default_member_ids(PDO $pdo): array {
+    if (!column_exists($pdo, 'users', 'is_salaried')) return [];
+    try {
+        $q = $pdo->query("SELECT DISTINCT crew_id FROM users
+                           WHERE is_salaried = 1 AND role = 'admin' AND crew_id IS NOT NULL");
+        return array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+    } catch (PDOException $e) {
+        return [];
+    }
+}
+
+/** Names for a list of crew ids, in name order. */
+function studio_member_names(PDO $pdo, array $ids): array {
+    if (!$ids) return [];
+    $in = implode(',', array_map('intval', $ids));
+    try {
+        return $pdo->query("SELECT name FROM crew WHERE id IN ({$in}) ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) {
+        return [];
+    }
+}
+
+/** crew ids ticked on Studio finances (may be empty). */
 function studio_member_ids(): array {
     if (!studio_costs_available()) return [];
     try {
@@ -116,21 +151,21 @@ function project_studio_days(PDO $pdo, int $projectId): ?float {
 /**
  * Leadership's logged days on a show, per month: ['Y-m' => days].
  *
- * Only time NOT on a department (a ticket, a task with no step): time logged on
- * a department draws down that department, and counting it here too would charge
- * it twice. Hours become days at the Studio group's hours per day.
+ * EVERY task on the show counts: Desk time on the show, cards, and department
+ * tasks (David, 2026-12-01: "that should include default tasks and any other
+ * task related to that project"). Leadership is never priced on a department
+ * row, so their time is costed here and only here. Hours become days at the
+ * Studio group's hours per day.
  */
 function studio_logged_by_month(PDO $pdo, int $projectId, array $memberIds): array {
     if (!$memberIds || !function_exists('time_logs_available') || !time_logs_available($pdo)) return [];
     $hpd = (float)studio_pool()['hours_per_day'] ?: 8.0;
     $in = implode(',', array_map('intval', $memberIds));
     try {
-        $sx = tl_step_expr($pdo);
         $q = $pdo->prepare(
             "SELECT DATE_FORMAT(tl.log_date, '%Y-%m') AS ym, COALESCE(SUM(tl.minutes), 0) AS mins
                FROM time_logs tl
-               LEFT JOIN progress pr ON pr.id = tl.progress_id
-              WHERE tl.project_id = ? AND tl.crew_id IN ({$in}) AND {$sx} IS NULL
+              WHERE tl.project_id = ? AND tl.crew_id IN ({$in})
               GROUP BY ym"
         );
         $q->execute([$projectId]);
@@ -163,7 +198,7 @@ function studio_projection_line(PDO $pdo, array $project): ?array {
     $wd = ($start !== '' && $end !== '') ? sc_working_days_by_month($start, $end, $holidays) : [];
 
     $available = studio_costs_available();
-    $members = $available ? studio_member_ids() : [];
+    $members = $available ? studio_counting_ids($pdo) : [];
     $logged = studio_logged_by_month($pdo, (int)$project['id'], $members);
     $rates = [];
     $rateFor = function (string $ym) use (&$rates, $available) {
@@ -177,6 +212,8 @@ function studio_projection_line(PDO $pdo, array $project): ?array {
         'set_up'        => $available,
         'priced'        => $priced,
         'members'       => count($members),
+        'member_names'  => studio_member_names($pdo, $members),
+        'members_default' => $available && !studio_member_ids(),
         'dated'         => (bool)$wd,
         'cost'          => $priced ? round($s['forecast_cost'], 2) : null,
         'planned_cost'  => $priced ? round($s['planned_cost'], 2) : null,

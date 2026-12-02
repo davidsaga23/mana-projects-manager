@@ -6710,3 +6710,15 @@ project and subtract per project, let's call it desk time and it's different fro
   else had to change for it to "subtract per project".
 - **Junior's** desk time on a show is recorded but not costed: his cost is on the Departments he works.
 - The Studio's "Desk time" category stays as it was, for time that belongs to no single show.
+
+## 2026-12-01 — Leadership's time on any task of a show counts against its Studio fixed cost
+
+**Asked by David**, after 8 hours of Desk time on FCM showed nothing: "not just me should be able to log time
+for that project and that should include default tasks and any other task related to that project".
+
+**Decided:** `studio_logged_by_month()` counts every hour the studio members log on the show, whatever the
+task (Desk time on the show, cards, department tasks), replacing "outside any department" of 2026-11-24.
+Leadership is never priced on a department row, so the money is counted once. While nobody is ticked on
+Studio finances, the salaried administrators count (`studio_counting_ids()`), and the screens say who.
+⚠ In the Budget pool's DAYS, a leader's hours on a department task now show on both that department's card
+and the Studio days card.
