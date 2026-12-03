@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-03 — Edit and delete a review note *(no migration)*
+
+A review note now has **Edit** and **Delete** buttons, in the viewer's side bar and on the Versions tab (David: "please add an edit and delete button for the review notes"). Edit is for whoever wrote the note and changes only its text; the drawing, pin and frame stay. Delete is for the writer or an admin and takes the note's drawing, files and replies with it; a note somebody else has replied to can only be deleted by an admin. Anybody newly @named in an edit gets their bell. `board_version.php` (edit_review, delete_review, also on the allow-list in `includes/auth.php`), `includes/board.php`, `assets/review-viewer.js`.
+
 ## 2026-12-02 — Artists can set the Link on their own tasks *(no migration)*
 
 On Spell's Link column and in the task's side panel, an artist can now type or change the link of a task they are assigned to (David: "let's allow artists to edit the link column in both context, this and the side bar"). The same rule as their status: only their own tasks, and only the link; notes, dates and assignees stay Production's. `board_api.php` checks both again (`set_text` with `field=link`, plus the task-is-yours check). `spell.php`, `board_task.php`, `includes/auth.php`.

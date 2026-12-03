@@ -544,7 +544,10 @@ function artist_may_post(): bool {
         // reason: the artist answering the note is who it is for. board_version.php
         // checks the note is a review note on THIS task, and that a reply being
         // deleted is the asker's own unless they are an admin.
-        'board_version.php' => ['add_version', 'delete_version', 'add_review', 'add_reply', 'delete_reply'],
+        // edit_review / delete_review (2026-12-03): a review note the asker wrote;
+        // board_version.php checks it is theirs (delete: or an admin's).
+        'board_version.php' => ['add_version', 'delete_version', 'add_review', 'add_reply', 'delete_reply',
+                                'edit_review', 'delete_review'],
         // report_bug: the Bug button on every screen (migration 062, 2026-10-22).
         // About the APPLICATION, not anyone's work, so it writes nothing an
         // artist could not otherwise touch: one new row in bug_reports, filed
