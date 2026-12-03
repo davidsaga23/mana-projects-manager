@@ -1068,8 +1068,37 @@ require __DIR__ . '/includes/header.php';
         // "Production tasks · 0" heading: "let's delete the production tasks here"). An artist
         // with work assigned still gets the list; nobody gets an empty heading and its paragraph. ?>
   <?php if ($tasks): ?>
-  <h3>Production tasks <span class="muted">· <?= count($tasks) ?></span></h3>
-    <table class="mywork-table">
+  <?php // A STATUS FILTER (David, 2026-12-03: "can you add a filter for the status there in
+        // My tasks?"). Each row carries the NAME of its status, because status rows are per
+        // show and "Retake" on FCM is not the same id as "Retake" on MSF; the list offers
+        // each name once. The shared pick-several control (assets/multi-filter.js, loaded
+        // by the header), so Exclude works too ("everything but Ready for approval"). It
+        // runs in the browser over the rows already here; the choice is remembered on this
+        // computer only. A task with no status reads as Waiting to start, as its dropdown does.
+        $taskStatusName = function (array $row) use ($statusesByProject): string {
+            $all = $statusesByProject[(int)$row['project_id']] ?? [];
+            if ($row['status_id'] !== null && isset($all[(int)$row['status_id']])) {
+                return (string)$all[(int)$row['status_id']]['name'];
+            }
+            $w = status_waiting(array_values($all));
+            return $w ? (string)$w['name'] : 'Waiting to start';
+        };
+        $statusNames = [];
+        foreach ($tasks as $tr) {
+            $n = $taskStatusName($tr);
+            $statusNames[mb_strtolower(trim($n))] = $statusNames[mb_strtolower(trim($n))] ?? $n;
+        }
+        ksort($statusNames); ?>
+  <div class="mytasks-head">
+    <h3>Production tasks <span class="muted" id="mytasks-count">· <?= count($tasks) ?></span></h3>
+    <select id="mytasks-status" data-multi data-multi-label="Status" aria-label="Filter production tasks by status">
+      <option value="">Any status</option>
+      <?php foreach ($statusNames as $key => $label): ?>
+        <option value="<?= e($key) ?>"><?= e($label) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+    <table class="mywork-table" id="mytasks-production">
       <thead>
         <tr><th>What</th><th>Project</th><th>Status</th><th>Due</th>
             <?php if ($canLog): ?><th>Logged</th><th>Log time</th><?php endif; ?>
@@ -1082,7 +1111,7 @@ require __DIR__ . '/includes/header.php';
         $late = !empty($row['end_date']) && $row['end_date'] < $today;
         $pid  = (int)$row['project_id'];
       ?>
-        <tr class="<?= $late ? 'row-overdue' : '' ?>">
+        <tr class="<?= $late ? 'row-overdue' : '' ?>" data-status="<?= e(mb_strtolower(trim($taskStatusName($row)))) ?>">
           <td>
             <?php // OPENS SPELL'S TASK PANEL, here (David, 2026-10-29): "the side
                   // panel should open, the same way it opens in spell, so they can
@@ -1763,4 +1792,41 @@ require __DIR__ . '/includes/header.php';
   }());
 </script>
 <?php endif; ?>
+<script>
+// The status filter over Production tasks (David, 2026-12-03). See the comment above
+// the table. Remembered per computer; a private window simply starts with everything.
+(function () {
+  var sel = document.getElementById('mytasks-status');
+  var table = document.getElementById('mytasks-production');
+  var count = document.getElementById('mytasks-count');
+  if (!sel || !table) return;
+  var KEY = 'anima.mytasks.status';
+  var rows = Array.prototype.slice.call(table.querySelectorAll('tbody > tr[data-status]'));
+  function apply() {
+    var shown = 0;
+    rows.forEach(function (tr) {
+      var ok = window.MultiFilter ? window.MultiFilter.matches(sel, tr.getAttribute('data-status')) : true;
+      tr.hidden = !ok;
+      if (ok) shown++;
+    });
+    if (count) count.textContent = '· ' + (shown === rows.length ? rows.length : shown + ' of ' + rows.length);
+    try {
+      var st = window.MultiFilter ? window.MultiFilter.state(sel) : { values: [], exclude: false };
+      localStorage.setItem(KEY, JSON.stringify(st));
+    } catch (e) {}
+  }
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (saved && window.MultiFilter && Array.isArray(saved.values)) {
+      var known = saved.values.filter(function (v) {
+        return Array.prototype.some.call(sel.options, function (o) { return o.value === v; });
+      });
+      window.MultiFilter.set(sel, known, !!saved.exclude);
+    }
+  } catch (e) {}
+  sel.addEventListener('input', apply);
+  sel.addEventListener('change', apply);
+  apply();
+})();
+</script>
 </body></html>
