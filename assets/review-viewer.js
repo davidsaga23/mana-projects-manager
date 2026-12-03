@@ -1736,7 +1736,7 @@
       // The lightbox over a note's picture closes first.
       if (document.querySelector('.lightbox.is-open')) return;
       // A reply being written closes itself, not the viewer (see replies below).
-      if (e.target && e.target.closest && e.target.closest('.version-reply-form')) return;
+      if (e.target && e.target.closest && e.target.closest('.version-reply-form, .review-note-editbox')) return;
       e.preventDefault();
       close(false);
       return;
@@ -1898,6 +1898,75 @@
     var form = t.closest('.version-reply-form');
     if (form && t.closest('[data-reply-cancel]')) { closeReply(form); return; }
     if (form && t.closest('[data-reply-send]')) { sendReply(form); return; }
+    // A REVIEW NOTE'S OWN EDIT AND DELETE (David, 2026-12-03). The same
+    // replyPost() as a reply, so it works in the viewer's side bar and on the
+    // Versions tab alike, and a refusal keeps what was typed.
+    var nEdit = t.closest('.review-note-edit');
+    if (nEdit) {
+      e.preventDefault();
+      var note = nEdit.closest('.version-review');
+      if (!note || note.querySelector(':scope > .review-note-editbox')) return;
+      var body = note.querySelector(':scope > .comment-body');
+      var box = el('div', 'review-note-editbox comment-edit-box');
+      var ta = document.createElement('textarea');
+      ta.rows = 3;
+      ta.value = nEdit.getAttribute('data-body') || '';
+      ta.setAttribute('aria-label', 'What this note says');
+      var row = el('div', 'version-reply-actions');
+      var say = el('span', 'version-reply-say small', '');
+      var cancel = el('button', 'secondary', 'Cancel');
+      cancel.type = 'button';
+      cancel.setAttribute('data-note-cancel', '1');
+      var save = el('button', '', 'Save');
+      save.type = 'button';
+      save.setAttribute('data-note-save', nEdit.getAttribute('data-note'));
+      row.appendChild(say); row.appendChild(cancel); row.appendChild(save);
+      box.appendChild(ta); box.appendChild(row);
+      var head = note.querySelector(':scope > .comment-head');
+      if (body) body.hidden = true;
+      note.insertBefore(box, head ? head.nextSibling : note.firstChild);
+      var thread = replyThread(nEdit), people = [];
+      try { people = JSON.parse((thread && thread.getAttribute('data-people')) || '[]'); } catch (err) { people = []; }
+      if (window.animaMentions) window.animaMentions.attach(ta, people);
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      return;
+    }
+    var nBox = t.closest('.review-note-editbox');
+    if (nBox && t.closest('[data-note-cancel]')) {
+      var n0 = nBox.closest('.version-review');
+      var b0 = n0 ? n0.querySelector(':scope > .comment-body') : null;
+      if (b0) b0.hidden = false;
+      nBox.remove();
+      return;
+    }
+    if (nBox && t.closest('[data-note-save]')) {
+      var sv = t.closest('[data-note-save]');
+      var nsay = nBox.querySelector('.version-reply-say');
+      if (sv.disabled) return;
+      sv.disabled = true;
+      nsay.textContent = 'Saving…';
+      nsay.classList.remove('err');
+      replyPost(nBox, { edit_review: sv.getAttribute('data-note-save'), body: nBox.querySelector('textarea').value },
+        function (why) {
+          sv.disabled = false;
+          nsay.textContent = why + ' What you typed is still here.';
+          nsay.classList.add('err');
+        });
+      return;
+    }
+    var nDel = t.closest('.review-note-del');
+    if (nDel) {
+      e.preventDefault();
+      if (!window.confirm('Delete this review note? Its drawing, files and replies go with it, and it cannot be undone.')) return;
+      nDel.disabled = true;
+      replyPost(nDel, { delete_review: nDel.getAttribute('data-note') }, function (why) {
+        nDel.disabled = false;
+        window.alert(why);
+      });
+      return;
+    }
+
     var del = t.closest('.version-reply-del');
     if (del) {
       e.preventDefault();

@@ -319,6 +319,118 @@ if (isset($_POST['add_review'])) {
             $bad = $e->getMessage();
         }
     }
+// --- change or take back a review note ---------------------------------------
+//
+// David, 2026-12-03: "please add an edit and delete button for the review
+// notes". A note is a comment with a version (migration 065), so the rules are
+// the ones board_comment.php keeps for every comment:
+//   * EDIT is the writer's alone; an admin may delete a note but never put
+//     words in somebody's mouth. Only the text changes: the drawing, the pin and
+//     the frame stay where they were put. Anybody @named for the first time hears
+//     of it (bell); people already named are not rung again.
+//   * DELETE is the writer's or an admin's. Replies by somebody else stop the
+//     writer, as they do on any comment (deleting a note takes its replies with
+//     it, by the foreign key). Its files leave the server first.
+// The note must hang on THIS task, which the request has already proved is on
+// a show this account can see.
+} elseif (isset($_POST['edit_review']) || isset($_POST['delete_review'])) {
+    $isEdit = isset($_POST['edit_review']);
+    $nid = (int)($isEdit ? $_POST['edit_review'] : $_POST['delete_review']);
+    $pid = (int)board_task_progress_id($pdo, $projectId, $stepId, $itemKey);
+    $note = null;
+    if ($pid && board_reviews_available($pdo)) {
+        $q = $pdo->prepare('SELECT id, user_id, body FROM ticket_comments
+                             WHERE id = ? AND progress_id = ? AND version_id IS NOT NULL');
+        $q->execute([$nid, $pid]);
+        $note = $q->fetch() ?: null;
+    }
+    $files = [];
+    if ($note) {
+        try {
+            $fq = $pdo->prepare('SELECT stored_name FROM ticket_attachments WHERE comment_id = ?');
+            $fq->execute([$nid]);
+            $files = $fq->fetchAll(PDO::FETCH_COLUMN);
+        } catch (Throwable $e) {
+            $files = [];   // no attachments table: no files
+        }
+    }
+    $isWriter = $note && $userId > 0 && (int)$note['user_id'] === $userId;
+
+    if (!$note) {
+        $bad = 'That review note is already gone.';
+    } elseif ($isEdit) {
+        $new = trim(str_replace("\r\n", "\n", (string)($_POST['body'] ?? '')));
+        if (!$isWriter) {
+            $bad = 'You can only edit review notes you wrote yourself.';
+        } elseif ($new === '' && !$files) {
+            $bad = 'A note cannot be empty. Delete it instead if it is no longer needed.';
+        } elseif (mb_strlen($new) > 10000) {
+            $bad = 'That is too long for one note.';
+        } else {
+            $save = $new === '' ? '(attachment)' : $new;
+            $pdo->prepare('UPDATE ticket_comments SET body = ? WHERE id = ?')->execute([$save, $nid]);
+            $before = [];
+            if (ticket_mentions_available($pdo)) {
+                $mq = $pdo->prepare('SELECT crew_id FROM ticket_mentions WHERE comment_id = ?');
+                $mq->execute([$nid]);
+                $before = array_map('intval', $mq->fetchAll(PDO::FETCH_COLUMN));
+            }
+            $mentions = ticket_parse_mentions($save, board_mentionable($pdo, $projectId));
+            ticket_save_mentions($pdo, $nid, $mentions);
+            $me = (int)(effective_crew_id($pdo) ?? 0);
+            $fresh = array_values(array_diff(array_map('intval', array_keys($mentions)), $before, [$me]));
+            if ($fresh) {
+                try {
+                    notify_add($pdo, $fresh, [
+                        'kind'        => 'mention',
+                        'actor'       => current_user_display(),
+                        'summary'     => trim(trim((string)$detail['step']['name']) . ' on '
+                                            . trim((string)$detail['item']['name']), ' on '),
+                        'project_id'  => $projectId,
+                        'step_id'     => $stepId,
+                        'item_key'    => $itemKey,
+                        'progress_id' => $pid,
+                        'comment_id'  => $nid,
+                    ], $me);
+                } catch (Throwable $e) {
+                    error_log('[Anima bell] edited review note: ' . $e->getMessage());
+                }
+            }
+            $said = 'Note updated.' . ($fresh ? ' Anybody newly named has been told (bell).' : '');
+        }
+    } else {
+        if (!$isWriter && !is_admin()) {
+            $bad = 'You can only delete review notes you wrote yourself.';
+        } else {
+            $kids = [];
+            try {
+                $kq = $pdo->prepare('SELECT id, user_id FROM ticket_comments WHERE parent_id = ?');
+                $kq->execute([$nid]);
+                $kids = $kq->fetchAll();
+            } catch (Throwable $e) {
+                $kids = [];   // before migration 039 there are no replies
+            }
+            if (array_filter($kids, fn($k) => (int)$k['user_id'] !== $userId) && !is_admin()) {
+                $bad = 'Somebody has replied to this note, so it can only be deleted by an administrator.';
+            } else {
+                $ids = array_merge([$nid], array_map(fn($k) => (int)$k['id'], $kids));
+                try {
+                    $aq = $pdo->prepare('SELECT stored_name FROM ticket_attachments WHERE comment_id IN ('
+                        . implode(',', array_fill(0, count($ids), '?')) . ')');
+                    $aq->execute($ids);
+                    foreach ($aq->fetchAll(PDO::FETCH_COLUMN) as $stored) {
+                        @unlink(upload_dir_path() . '/' . basename((string)$stored));
+                    }
+                } catch (Throwable $e) {
+                    // no attachments table: no files to remove
+                }
+                $pdo->prepare('DELETE FROM ticket_comments WHERE id = ?')->execute([$nid]);
+                $said = $kids
+                    ? 'Note deleted, with ' . count($kids) . ' repl' . (count($kids) === 1 ? 'y' : 'ies') . '.'
+                    : 'Note deleted.';
+            }
+        }
+    }
 // --- take a reply back --------------------------------------------------------
 //
 // Yours, or an admin's: the rule board_comment.php keeps for every comment, and

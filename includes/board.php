@@ -1644,7 +1644,7 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
     $replies = [];      // note id => [reply rows], oldest first
     if ($reviewsOn && $progressId) {
         $q = $pdo->prepare(
-            'SELECT c.id, c.version_id, c.body, c.created_at, u.display_name'
+            'SELECT c.id, c.version_id, c.user_id, c.body, c.created_at, u.display_name'
             . (board_review_pins_available($pdo) ? ', c.review_frame, c.pin_x, c.pin_y' : '') . '
                FROM ticket_comments c
                LEFT JOIN users u ON u.id = c.user_id
@@ -1824,8 +1824,23 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
                           . board_copy_button(
                                 board_task_path($projectId, $stepId, $itemKey, 'versions', 'bc' . $cid),
                                 'these review notes', true
-                            )
-                          . '</div>';
+                            );
+                    // EDIT AND DELETE (David, 2026-12-03: "please add an edit and
+                    // delete button for the review notes"). Drawn here, so the
+                    // viewer's side bar, which is a copy of this thread, has them
+                    // too. Edit is the writer's alone, as for any comment; delete
+                    // is the writer's or an admin's. board_version.php checks both.
+                    $noteMine = $myUserId > 0 && (int)($r['user_id'] ?? 0) === $myUserId;
+                    if ($mayPost && $noteMine) {
+                        $rawNote = (string)$r['body'] === '(attachment)' ? '' : (string)$r['body'];
+                        $out .= '<button type="button" class="comment-reply-btn review-note-edit" data-note="' . $cid . '"'
+                              . ' data-body="' . e($rawNote) . '" title="Change what this note says">Edit</button>';
+                    }
+                    if ($mayPost && ($noteMine || is_admin())) {
+                        $out .= '<button type="button" class="link-danger review-note-del" data-note="' . $cid . '"'
+                              . ' title="Delete this note, its drawing and its files">Delete</button>';
+                    }
+                    $out .= '</div>';
                     // "(attachment)" is the placeholder for a review that is only
                     // a picture; the picture says it, so the word is not drawn.
                     if ((string)$r['body'] !== '(attachment)') {
