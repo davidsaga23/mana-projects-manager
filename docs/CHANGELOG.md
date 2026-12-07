@@ -14,6 +14,15 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Overall progress and pace cards: clearer labels *(no migration)*
+
+- Wording review W4–W8. Overall progress now reads "145 tasks in total (every shot and asset, in
+  every department)" then "Due today." / "1 working day left" / "3 working days left"; the big
+  figure says "of tasks approved"; the legend says "Waiting for approval" and "Not delivered yet"
+  (now counting what has not been delivered, so the three add up to the total). The cards are
+  "Newly approved" / "Newly delivered" with "since Mon, Dec 7, 12:00 AM Pacific", "Pace needed to
+  finish on time" and "Actual pace, last 7 days". The Department page uses the same pace labels.
+
 ## 2026-12-07 — Dashboard header: today and delivery in words *(no migration)*
 
 - Wording review W1/W2. The dashboard header now reads **"Today: Fri, Nov 20"** (bold, in the

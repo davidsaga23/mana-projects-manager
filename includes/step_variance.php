@@ -611,7 +611,7 @@ function render_step_variance(array $v): void {
     <span class="muted small">invoices paid<?php
       $unpaid = (float)$v['invoiced'] - (float)$v['paid'];
       if ($unpaid > SV_CENT): ?>; <?= e($m($unpaid)) ?> invoiced, not paid yet<?php endif; ?></span></div>
-  <div><span class="muted small">Forecast at the real pace</span>
+  <div><span class="muted small">Forecast at the actual pace</span>
     <strong class="<?= $v['budget'] !== null && $v['forecast'] > $v['budget'] + SV_CENT ? 'err' : '' ?>"><?= e($m($v['forecast'])) ?></strong>
     <?php if ($v['pct_done'] !== null): ?><span class="muted small"><?= e(fmt_num($v['pct_done'] * 100, 0)) ?>% of the work done, weighted by plan</span><?php endif; ?></div>
 </div>
