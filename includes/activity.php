@@ -125,13 +125,21 @@ function activity_for_day(PDO $pdo, int $projectId, string $day): array {
     if (!activity_available($pdo)) return $out;
 
     $stmt = $pdo->prepare(
+        // `current_status_*`: the task's status TODAY, beside the one it was moved
+        // to that day. David, 2026-12-07: "include to the right of the Type column
+        // the actual status so we can easily see what status is counted as
+        // approved". Read live from progress, so a task moved again since shows
+        // where it is now.
         "SELECT pl.*, ps.applies_to, ps.color AS step_color,
                 s.episode, s.shot_code, s.placeholder_seconds,
-                a.name AS asset_name, a.asset_type
+                a.name AS asset_name, a.asset_type,
+                cs.name AS current_status_name, cs.maps_to AS current_maps_to
            FROM progress_log pl
            LEFT JOIN pipeline_steps ps ON ps.id = pl.step_id
            LEFT JOIN shots  s ON s.id = pl.shot_id
            LEFT JOIN assets a ON a.id = pl.asset_id
+           LEFT JOIN progress pr ON pr.step_id = pl.step_id AND pr.item_key = pl.item_key
+           LEFT JOIN statuses cs ON cs.id = pr.status_id
           WHERE pl.project_id = ? AND pl.log_date = ?
           ORDER BY ps.step_order, s.episode, s.shot_code, a.name, pl.created_at"
     );
@@ -146,6 +154,68 @@ function activity_for_day(PDO $pdo, int $projectId, string $day): array {
         $kind = substr((string)$r['item_key'], 0, 1);
         $bucket = $kind === 'a' ? 'asset' : ($kind === 'p' ? 'project' : 'shot');
         $out[$bucket][] = $r;
+    }
+    return $out;
+}
+
+/**
+ * What a day's status changes added up to: how many tasks became approved, how
+ * many became delivered, how many were sent back.
+ *
+ * David, 2026-12-07: "the today should start at 12:01 am PST not when the first
+ * person opens Anima". The old "since" cards compared two daily counts, and a
+ * daily count was taken whenever somebody first opened Anima that day, so a
+ * change made after that waited for tomorrow's count, and a show that stopped
+ * being counted (wrapped) froze on its last date. This reads the status-change
+ * log instead: log_date is written by MySQL in the app's time zone (Pacific,
+ * config.php; includes/db.php sets the session to match), so a day runs from
+ * midnight to midnight Pacific, and it agrees row for row with the Status
+ * changes list on the same screen.
+ *
+ * Counted per TASK (one item through one Department), from where it stood at
+ * the start of the day to where it ended it: a task moved Pending review →
+ * Retake → Approved in one day is one approval; Approved → Final is none,
+ * because it was approved already (both count as approved). Approved counts as
+ * delivered too, as it does everywhere else (is_delivered), so a task going
+ * Pending review → Approved adds an approval and no delivery.
+ *
+ * Returns null when the log is not available (migration 021).
+ */
+function activity_movement(PDO $pdo, int $projectId, string $day): ?array {
+    if (!activity_available($pdo)) return null;
+    $out = ['approved' => 0, 'delivered' => 0, 'sent_back' => 0];
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT step_id, item_key, old_status_id, new_status_id
+               FROM progress_log
+              WHERE project_id = ? AND log_date = ?
+              ORDER BY created_at, id'
+        );
+        $stmt->execute([$projectId, $day]);
+        $rows = $stmt->fetchAll();
+    } catch (PDOException $e) {
+        return null;
+    }
+    if (!$rows) return $out;
+
+    $map = statuses_by_id($pdo, $projectId);
+    $level = function ($id) use ($map): int {
+        // 0 nothing yet, 1 delivered, 2 approved. A status since deleted reads as 0.
+        $m = $id ? ($map[(int)$id]['maps_to'] ?? 'none') : 'none';
+        return $m === 'approved' ? 2 : ($m === 'delivered' ? 1 : 0);
+    };
+
+    $first = []; $last = [];
+    foreach ($rows as $r) {
+        $k = (int)$r['step_id'] . '|' . $r['item_key'];
+        if (!isset($first[$k])) $first[$k] = $level($r['old_status_id']);
+        $last[$k] = $level($r['new_status_id']);
+    }
+    foreach ($first as $k => $from) {
+        $to = $last[$k];
+        if ($from < 2 && $to === 2) $out['approved']++;
+        if ($from < 1 && $to >= 1)  $out['delivered']++;
+        if ($from >= 1 && $to < $from) $out['sent_back']++;
     }
     return $out;
 }

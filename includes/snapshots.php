@@ -105,6 +105,14 @@ function take_snapshot(PDO $pdo, int $projectId, ?string $today = null): int {
     $byStep = [];
     foreach ($stmt as $r) $byStep[(int)$r['step_id']] = $r;
 
+    // ⚠ A DAY'S COUNT IS WHERE THE SHOW STOOD AT MIDNIGHT PACIFIC, the moment
+    // that day began. David, 2026-12-07: "the today should start at 12:01 am PST
+    // not when the first person opens Anima". The count still RUNS on the first
+    // page load of the day (no cron to configure), but anything already changed
+    // since midnight is wound back out of it, from the status-change log, so it
+    // no longer matters whether the first visit was at 7 am or 4 pm.
+    snapshot_unwind_today($pdo, $projectId, $today, $byStep);
+
     $ins = $pdo->prepare(
         'INSERT INTO daily_snapshots
             (project_id, step_id, snapshot_date,
@@ -136,6 +144,67 @@ function take_snapshot(PDO $pdo, int $projectId, ?string $today = null): int {
         $written++;
     }
     return $written;
+}
+
+/**
+ * Wind today's status changes back out of the current counts, leaving where each
+ * Department stood at midnight. See take_snapshot().
+ *
+ * Per task, the status it started the day on (the first change's "was") is put
+ * back in place of the one it is on now (the last change's "now"). Approved
+ * counts as delivered too, as is_delivered does. Statuses are read in SQL rather
+ * than through statuses_by_id(): this file is loaded from functions.php and must
+ * not pull statuses.php in. Without the log (migration 021) it leaves the counts
+ * as they are, which is how every count was taken before.
+ */
+function snapshot_unwind_today(PDO $pdo, int $projectId, string $today, array &$byStep): void {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT pl.step_id, pl.item_key, pl.shot_id,
+                    COALESCE(so.maps_to, 'none') AS old_maps,
+                    COALESCE(sn.maps_to, 'none') AS new_maps,
+                    COALESCE(sh.placeholder_seconds, 0) AS secs
+               FROM progress_log pl
+               LEFT JOIN statuses so ON so.id = pl.old_status_id
+               LEFT JOIN statuses sn ON sn.id = pl.new_status_id
+               LEFT JOIN shots    sh ON sh.id = pl.shot_id
+              WHERE pl.project_id = ? AND pl.log_date = ?
+              ORDER BY pl.created_at, pl.id"
+        );
+        $stmt->execute([$projectId, $today]);
+        $rows = $stmt->fetchAll();
+    } catch (PDOException $e) {
+        return;
+    }
+    $lvl = fn(string $m): int => $m === 'approved' ? 2 : ($m === 'delivered' ? 1 : 0);
+
+    $first = []; $last = []; $meta = [];
+    foreach ($rows as $r) {
+        if ($r['step_id'] === null) continue;
+        $k = (int)$r['step_id'] . '|' . $r['item_key'];
+        if (!isset($first[$k])) {
+            $first[$k] = $lvl($r['old_maps']);
+            $meta[$k]  = [(int)$r['step_id'], $r['shot_id'] !== null, (float)$r['secs']];
+        }
+        $last[$k] = $lvl($r['new_maps']);
+    }
+    foreach ($first as $k => $from) {
+        [$stepId, $isShot, $secs] = $meta[$k];
+        $to = $last[$k];
+        $dA = ($from === 2 ? 1 : 0) - ($to === 2 ? 1 : 0);
+        $dD = ($from >= 1 ? 1 : 0) - ($to >= 1 ? 1 : 0);
+        if (!$dA && !$dD) continue;
+        $r = $byStep[$stepId] ?? [];
+        $r['items_approved']  = max(0, (int)($r['items_approved']  ?? 0) + $dA);
+        $r['items_delivered'] = max(0, (int)($r['items_delivered'] ?? 0) + $dD);
+        if ($isShot) {
+            $r['shots_approved']    = max(0, (int)($r['shots_approved']  ?? 0) + $dA);
+            $r['shots_delivered']   = max(0, (int)($r['shots_delivered'] ?? 0) + $dD);
+            $r['seconds_approved']  = max(0, (float)($r['seconds_approved']  ?? 0) + $dA * $secs);
+            $r['seconds_delivered'] = max(0, (float)($r['seconds_delivered'] ?? 0) + $dD * $secs);
+        }
+        $byStep[$stepId] = $r;
+    }
 }
 
 /**
