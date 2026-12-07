@@ -120,9 +120,30 @@ require __DIR__ . '/includes/header.php';
 <div class="dash-hero">
   <div>
     <h2 class="wizard-title"><?= e($project['name']) ?> <span class="muted">· Dashboard</span></h2>
+    <?php
+    // ⚠ DATES IN WORDS, AND TODAY NEVER LOOKS LIKE A DEADLINE. David's Wording
+    // review, 2026-12-07 (W1, W2): "Fri Nov 20, 2026" sat next to
+    // "Delivery 2026-11-20" and read as two dates of the same kind. Today is
+    // labelled and set apart; delivery is spelled out, and its colour says how
+    // close it is: normal past 7 days, yellow with "5 days left" inside 7, bold
+    // red "DUE TODAY" on the day (and red "N days late" once it has passed).
+    // Counted in calendar days, the way anyone reads "5 days left".
+    $deliveryLeft = $delivery
+        ? (int)round((strtotime($delivery) - strtotime($today)) / 86400) : null;
+    ?>
     <p class="muted">
-      <?= date('D M j, Y', strtotime($today)) ?> ·
-      Delivery <strong><?= e($delivery ?: 'not set') ?></strong>
+      <strong class="dash-today">Today: <?= e(date('D, M j', strtotime($today))) ?></strong> ·
+      <?php if (!$delivery): ?>
+        Delivery: <strong>not set</strong>
+      <?php elseif ($deliveryLeft === 0): ?>
+        <strong class="dash-due-today">Delivery: <?= e(date('l, F j, Y', strtotime($delivery))) ?> · DUE TODAY</strong>
+      <?php elseif ($deliveryLeft < 0): ?>
+        <strong class="dash-due-today">Delivery: <?= e(date('l, F j, Y', strtotime($delivery))) ?> · <?= -$deliveryLeft ?> day<?= $deliveryLeft === -1 ? '' : 's' ?> late</strong>
+      <?php elseif ($deliveryLeft <= 7): ?>
+        <span class="warn-text">Delivery: <strong><?= e(date('l, F j, Y', strtotime($delivery))) ?></strong> · <strong><?= $deliveryLeft ?> day<?= $deliveryLeft === 1 ? '' : 's' ?> left</strong></span>
+      <?php else: ?>
+        Delivery: <strong><?= e(date('l, F j, Y', strtotime($delivery))) ?></strong>
+      <?php endif; ?>
       <?php if ($runtime > 0): ?> · Runtime <strong><?= e(fmt_secs($runtime)) ?></strong><?php endif; ?>
       · <strong><?= $shotCount ?></strong> shots · <strong><?= $assetCount ?></strong> assets
     </p>
