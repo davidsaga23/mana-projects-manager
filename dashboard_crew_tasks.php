@@ -27,7 +27,7 @@ header('Content-Type: text/html; charset=utf-8');
 $projectId = (int)($_GET['project'] ?? 0);
 $crewId    = (int)($_GET['crew'] ?? 0);
 $which     = (string)($_GET['what'] ?? '');
-$labels    = ['tasks' => 'tasks', 'remaining' => 'still to do'];
+$labels    = ['tasks' => 'tasks', 'done' => 'done', 'remaining' => 'open', 'overdue' => 'overdue'];
 
 if (!isset($labels[$which]) || $projectId <= 0 || $crewId <= 0 || !may_see_project($pdo, $projectId)) {
     http_response_code(404);
