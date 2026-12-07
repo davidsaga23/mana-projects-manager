@@ -582,6 +582,8 @@ function dashboard_overall(array $steps, ?string $delivery, ?array $pace, ?strin
         'last_reading'  => $pace['to'] ?? null,
         // The day the movement is counted from: the previous daily count.
         'prev_reading'  => $pace['prev'] ?? null,
+        // For the wording only: "Due today" on the delivery day (W4).
+        'delivery'      => $delivery, 'today' => $today,
     ];
 }
 
@@ -691,12 +693,17 @@ function render_overall_progress(array $overall, bool $compact = false): void {
       <div class="dash-primary-head">
         <div>
           <h3>Overall progress</h3>
+          <?php // Wording review, David 2026-12-07 (W4): the count first, what it
+                // counts in brackets, then the days in plain words: "Due today",
+                // "1 working day left", "3 working days left". ?>
           <p class="muted small">
-            Every shot and asset, through every department,
-            <strong><?= (int)$overall['applicable'] ?></strong> tasks in total.
-            <?php if ($overall['days_left'] !== null): ?>
+            <strong><?= (int)$overall['applicable'] ?></strong> tasks in total
+            (every shot and asset, in every department).
+            <?php if (($overall['delivery'] ?? null) && $overall['delivery'] === ($overall['today'] ?? null)): ?>
+              <strong class="err">Due today.</strong>
+            <?php elseif ($overall['days_left'] !== null): ?>
               <span class="<?= $overall['days_left'] <= 5 ? 'warn-text' : '' ?>">
-                <?= (int)$overall['days_left'] ?> working days to delivery</span>
+                <?= (int)$overall['days_left'] ?> working day<?= (int)$overall['days_left'] === 1 ? '' : 's' ?> left</span>
             <?php elseif ($overall['overdue']): ?>
               <span class="warn-text">the delivery date has passed</span>
             <?php else: ?>
@@ -706,7 +713,7 @@ function render_overall_progress(array $overall, bool $compact = false): void {
         </div>
         <div class="dash-big">
           <div class="big-pct"><?= $overall['pct'] === null ? '—' : $overall['pct'] . '%' ?></div>
-          <div class="muted small">of all work approved</div>
+          <div class="muted small">of tasks approved</div>
         </div>
       </div>
 
@@ -716,8 +723,13 @@ function render_overall_progress(array $overall, bool $compact = false): void {
       </div>
       <div class="dash-legend">
         <span><i class="sw sw-approved"></i>Approved <?= (int)$overall['approved'] ?></span>
-        <span><i class="sw sw-delivered"></i>Delivered pending <?= (int)max(0, $overall['delivered'] - $overall['approved']) ?></span>
-        <span class="muted">Remaining <?= (int)$overall['remaining'] ?></span>
+        <?php // W6 (David, 2026-12-07): "Delivered pending" and "Remaining" became
+              // "Waiting for approval" and "Not delivered yet". The second one now
+              // counts what has not been DELIVERED (total less delivered), so the
+              // three numbers add up to the total and the label stays true; the
+              // old "Remaining" also counted the work waiting for approval. ?>
+        <span><i class="sw sw-delivered"></i>Waiting for approval <?= (int)max(0, $overall['delivered'] - $overall['approved']) ?></span>
+        <span class="muted">Not delivered yet <?= (int)max(0, $overall['applicable'] - max($overall['delivered'], $overall['approved'])) ?></span>
         <?php if ($overall['blocked']): ?>
           <span class="warn-text"><?= (int)$overall['blocked'] ?> blocked</span>
         <?php endif; ?>
@@ -736,31 +748,35 @@ function render_overall_progress(array $overall, bool $compact = false): void {
           $mt = $overall['moved_today'] ?? null;
           $mp = $overall['moved_prev']  ?? null;
           $pd = $overall['prev_day']    ?? null;
-          $pdLabel = $pd ? date('D j M', strtotime($pd)) : '';
+          $pdLabel = $pd ? date('D, M j', strtotime($pd)) : '';
+          // W7 (David, 2026-12-07): "Newly approved" / "Newly delivered", with
+          // the real window written out, "since Mon, Dec 7, 12:00 AM Pacific".
+          $sinceLabel = 'since ' . date('D, M j', strtotime($overall['today'] ?? date('Y-m-d'))) . ', 12:00 AM Pacific';
         ?>
         <?php if ($mt !== null): ?>
-        <div><div class="kpi-label">Approved today</div>
+        <div><div class="kpi-label">Newly approved</div>
           <div class="kpi-value ok">+<?= (int)$mt['approved'] ?></div>
-          <div class="muted small">since 12 am Pacific<?php if ($mp !== null): ?> · <?= e($pdLabel) ?>: +<?= (int)$mp['approved'] ?><?php endif; ?>
+          <div class="muted small"><?= e($sinceLabel) ?><?php if ($mp !== null): ?> · <?= e($pdLabel) ?>: +<?= (int)$mp['approved'] ?><?php endif; ?>
             <?php if ($mt['sent_back']): ?><br><span class="err"><?= (int)$mt['sent_back'] ?> sent back today</span><?php endif; ?></div></div>
-        <div><div class="kpi-label">Delivered today</div>
+        <div><div class="kpi-label">Newly delivered</div>
           <div class="kpi-value info">+<?= (int)$mt['delivered'] ?></div>
-          <div class="muted small">since 12 am Pacific<?php if ($mp !== null): ?> · <?= e($pdLabel) ?>: +<?= (int)$mp['delivered'] ?><?php endif; ?></div></div>
+          <div class="muted small"><?= e($sinceLabel) ?><?php if ($mp !== null): ?> · <?= e($pdLabel) ?>: +<?= (int)$mp['delivered'] ?><?php endif; ?></div></div>
         <?php else: ?>
-        <?php $since = $overall['prev_reading'] ? 'since ' . $overall['prev_reading'] : 'since the previous day'; ?>
-        <div><div class="kpi-label">Approved <?= e($since) ?></div>
+        <?php $since = $overall['prev_reading'] ? 'since ' . date('D, M j', strtotime($overall['prev_reading'])) : 'since the previous day'; ?>
+        <div><div class="kpi-label">Newly approved</div>
           <div class="kpi-value ok"><?= $overall['delta_approved'] === null ? '—'
                 : '+' . (int)$overall['delta_approved'] ?></div>
-          <div class="muted small"><?= $overall['last_reading'] ? 'as of ' . e($overall['last_reading']) : 'not enough days counted yet' ?></div></div>
-        <div><div class="kpi-label">Delivered <?= e($since) ?></div>
+          <div class="muted small"><?= $overall['last_reading'] ? e($since) : 'not enough days counted yet' ?></div></div>
+        <div><div class="kpi-label">Newly delivered</div>
           <div class="kpi-value info"><?= $overall['delta_delivered'] === null ? '—'
-                : '+' . (int)$overall['delta_delivered'] ?></div></div>
+                : '+' . (int)$overall['delta_delivered'] ?></div>
+          <div class="muted small"><?= $overall['last_reading'] ? e($since) : '' ?></div></div>
         <?php endif; ?>
-        <div><div class="kpi-label">Required pace</div>
+        <div><div class="kpi-label">Pace needed to finish on time</div>
           <div class="kpi-value warn"><?= e(pace_text($overall['required_pace'], 'items')) ?>
             <span class="unit">tasks/day</span></div>
           <div class="muted small">across the whole team</div></div>
-        <div><div class="kpi-label">Real pace, last 7 days</div>
+        <div><div class="kpi-label">Actual pace, last 7 days</div>
           <div class="kpi-value status-<?= e($overall['status']) ?>">
             <?= $overall['actual_pace'] === null ? '—' : e(fmt_rate((float)$overall['actual_pace'])) ?>
             <span class="unit">tasks/day</span>

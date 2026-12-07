@@ -169,7 +169,7 @@ require __DIR__ . '/includes/header.php';
   <div><div class="kpi-label">Approved</div>
     <div class="kpi-value ok"><?= e(fmt_unit($s['approved_v'], $unit)) ?></div>
     <div class="muted small">of <?= e(fmt_unit($s['target'], $unit)) ?></div></div>
-  <div><div class="kpi-label">Delivered, awaiting approval</div>
+  <div><div class="kpi-label">Waiting for approval</div>
     <div class="kpi-value info"><?= e(fmt_unit(max(0, $s['delivered_v'] - $s['approved_v']), $unit)) ?></div></div>
   <div><div class="kpi-label">Remaining</div>
     <div class="kpi-value"><?= e(fmt_unit($s['remaining'], $unit)) ?></div>
@@ -178,10 +178,10 @@ require __DIR__ . '/includes/header.php';
     <div class="kpi-value <?= ($s['days_left'] !== null && $s['days_left'] <= 5) ? 'warn' : '' ?>">
       <?= $s['overdue'] ? 'overdue' : ($s['days_left'] === null ? '—' : (int)$s['days_left']) ?></div>
     <div class="muted small">to <?= e($s['deadline'] ?: 'no deadline') ?></div></div>
-  <div><div class="kpi-label">Required pace</div>
+  <div><div class="kpi-label">Pace needed to finish on time</div>
     <div class="kpi-value warn"><?= e(pace_text($s['required_pace'], $unit)) ?></div>
     <div class="muted small">across the team</div></div>
-  <div><div class="kpi-label">Real pace, last 7 days</div>
+  <div><div class="kpi-label">Actual pace, last 7 days</div>
     <div class="kpi-value status-<?= e($s['status']) ?>">
       <?= $s['actual_pace'] === null ? '—' : e(fmt_unit((float)$s['actual_pace'], $unit)) ?></div>
     <div class="muted small">
@@ -263,7 +263,7 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
       </form>
     <?php endif; ?>
     <p class="muted small">
-      The <strong>deadline</strong> recalculates the required pace and every figure on this page
+      The <strong>deadline</strong> recalculates the pace needed to finish on time and every figure on this page
       straight away. The <strong>start date</strong> changes nothing here — the pace is measured
       from today — but it is what the timeline bar and the scheduler are drawn from. Clearing
       either box empties that date.
