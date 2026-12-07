@@ -580,6 +580,8 @@ function dashboard_overall(array $steps, ?string $delivery, ?array $pace, ?strin
         'delta_approved'  => $pace['delta_approved']  ?? null,
         'delta_delivered' => $pace['delta_delivered'] ?? null,
         'last_reading'  => $pace['to'] ?? null,
+        // The day the movement is counted from: the previous daily count.
+        'prev_reading'  => $pace['prev'] ?? null,
     ];
 }
 
@@ -724,11 +726,18 @@ function render_overall_progress(array $overall, bool $compact = false): void {
       <?php // The overview shows the shape; the dashboard shows the arithmetic. ?>
       <?php if (!$compact): ?>
       <div class="kpi-grid">
-        <div><div class="kpi-label">Approved since last reading</div>
+        <?php
+          // "Since last reading" dated from the Plaky days, when the numbers came
+          // from a sheet read in by hand. Everything is live from Spell now (David,
+          // 2026-12-07), and the count is taken automatically once a day, so the
+          // cards name the day they compare against instead.
+          $since = $overall['prev_reading'] ? 'since ' . $overall['prev_reading'] : 'since the previous day';
+        ?>
+        <div><div class="kpi-label">Approved <?= e($since) ?></div>
           <div class="kpi-value ok"><?= $overall['delta_approved'] === null ? '—'
                 : '+' . (int)$overall['delta_approved'] ?></div>
-          <div class="muted small"><?= $overall['last_reading'] ? 'as of ' . e($overall['last_reading']) : 'no readings yet' ?></div></div>
-        <div><div class="kpi-label">Delivered since last reading</div>
+          <div class="muted small"><?= $overall['last_reading'] ? 'as of ' . e($overall['last_reading']) : 'not enough days counted yet' ?></div></div>
+        <div><div class="kpi-label">Delivered <?= e($since) ?></div>
           <div class="kpi-value info"><?= $overall['delta_delivered'] === null ? '—'
                 : '+' . (int)$overall['delta_delivered'] ?></div></div>
         <div><div class="kpi-label">Required pace</div>
@@ -803,6 +812,7 @@ function dashboard_pace(PDO $pdo, int $projectId, ?string $deliveryDate, ?string
 
     return [
         'from' => $first['snapshot_date'], 'to' => $last['snapshot_date'],
+        'prev' => $prev['snapshot_date'],
         'delta_approved'  => max(0, (int)$last['approved']  - (int)$prev['approved']),
         'delta_delivered' => max(0, (int)$last['delivered'] - (int)$prev['delivered']),
         'span_days' => $span, 'done_in_span' => $doneSoFar,

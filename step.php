@@ -361,7 +361,7 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
 <?php if (count($trendRows) < 2): ?>
   <p class="muted">
     A trend needs at least two days of history, and snapshots only began on 13 August 2026,
-    the day the writer was added. This fills in on its own from here, one reading per day, and
+    the day the writer was added. This fills in on its own from here, one count per day, and
     <strong>cannot be backfilled</strong>: a day nobody opened the app is a day that was never
     recorded. That is why the snapshot work jumped the queue.
   </p>

@@ -14,6 +14,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Overall progress: no more "since last reading" *(no migration)*
+
+- The two Overall progress cards that read "Approved since last reading" and "Delivered since last
+  reading" now name the day they compare against ("Approved since 2026-12-04"). "Reading" came from
+  the Plaky days; everything is live from Spell now and Anima counts once a day on its own. The
+  matching "readings" wording on the dashboard chart note and the step page went too.
+
 ## 2026-12-03 — My tasks: a status filter on Production tasks *(no migration)*
 
 Beside the Production tasks heading, a Status filter: pick one or more statuses, or switch to Exclude ("everything but Ready for approval"). The count says how many are showing, and the choice is remembered on that computer. Statuses are matched by name, so the same status on two shows is one choice. `mytasks.php`.
