@@ -5550,3 +5550,7 @@ html.rq-app { touch-action: pan-x pan-y; }
 /* Editing your own comment in place (2026-12-02): the box sits where the text was. */
 .comment-edit-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
 .comment-edit-box textarea { flex: 1 1 100%; width: 100%; }
+
+/* My tasks: the Production tasks heading with its status filter beside it (2026-12-03). */
+.mytasks-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.mytasks-head h3 { margin-right: 4px; }
