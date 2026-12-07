@@ -181,7 +181,7 @@ require __DIR__ . '/includes/header.php';
   <div><div class="kpi-label">Pace needed to finish on time</div>
     <div class="kpi-value warn"><?= e(pace_text($s['required_pace'], $unit)) ?></div>
     <div class="muted small">across the team</div></div>
-  <div><div class="kpi-label">Actual pace, last 7 days</div>
+  <div><div class="kpi-label">Actual pace, last 5 working days</div>
     <div class="kpi-value status-<?= e($s['status']) ?>">
       <?= $s['actual_pace'] === null ? '—' : e(fmt_unit((float)$s['actual_pace'], $unit)) ?></div>
     <div class="muted small">
@@ -296,7 +296,7 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
     <div><span class="muted small">Being finished</span>
       <strong class="status-<?= e($s['status']) ?>">
         <?= $s['actual_pace'] === null ? '—' : e(fmt_unit((float)$s['actual_pace'], $unit)) ?></strong>
-      <span class="muted small">per day, measured over the last 7 days</span></div>
+      <span class="muted small">per working day, measured over the last 5 working days</span></div>
     <?php if ($idealPerDay !== null): ?>
       <div><span class="muted small">This project's ideal is</span>
         <strong><?= e(fmt_unit($idealPerDay, $unit)) ?></strong>
