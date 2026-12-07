@@ -954,14 +954,17 @@ function dashboard_workload(PDO $pdo, int $projectId, ?string $today = null): ar
                 COUNT(sc.id) AS tasks,
                 MIN(sc.start_date) AS first_start,
                 MAX(sc.end_date)   AS last_end,
-                COALESCE(SUM(' . workload_remaining_sql() . '), 0) AS remaining
+                COALESCE(SUM(' . workload_remaining_sql() . '), 0) AS remaining,
+                -- W22 (David, 2026-12-07): Overdue = still open AND its last
+                -- scheduled day is before today. Same open test as the column beside it.
+                COALESCE(SUM(' . workload_remaining_sql() . ' AND sc.end_date < ?), 0) AS overdue
            FROM schedule sc
            JOIN crew c ON c.id = sc.crew_id
           WHERE sc.project_id = ?
           GROUP BY c.id, c.name, c.is_placeholder
           ORDER BY remaining DESC, c.name'
     );
-    $stmt->execute([$projectId]);
+    $stmt->execute([$today, $projectId]);
     return $stmt->fetchAll();
 }
 
@@ -980,7 +983,13 @@ function dashboard_workload(PDO $pdo, int $projectId, ?string $today = null): ar
  */
 function crew_workload_items(PDO $pdo, int $projectId, int $crewId, string $which, ?string $today = null): array {
     $today  = $today ?: date('Y-m-d');
-    $filter = $which === 'remaining' ? ' AND ' . workload_remaining_sql() : '';
+    // 'done' and 'overdue' added with the Artist workload columns (W22, 2026-12-07):
+    // each list is exactly the rows its number counts.
+    $params = [$projectId, $crewId];
+    if ($which === 'remaining')    $filter = ' AND ' . workload_remaining_sql();
+    elseif ($which === 'done')     $filter = ' AND NOT ' . workload_remaining_sql();
+    elseif ($which === 'overdue') { $filter = ' AND ' . workload_remaining_sql() . ' AND sc.end_date < ?'; $params[] = $today; }
+    else                           $filter = '';
     $stmt = $pdo->prepare(
         'SELECT sc.step_id, sc.item_key, sc.shot_id, sc.asset_id, sc.start_date, sc.end_date,
                 ps.name AS step_name, ps.color AS step_color,
@@ -995,7 +1004,7 @@ function crew_workload_items(PDO $pdo, int $projectId, int $crewId, string $whic
           WHERE sc.project_id = ? AND sc.crew_id = ?' . $filter . '
           ORDER BY sc.end_date, ps.step_order, sh.episode, sh.shot_code, a.name'
     );
-    $stmt->execute([$projectId, $crewId]);
+    $stmt->execute($params);
     $out = [];
     foreach ($stmt as $r) {
         if ($r['shot_id'] !== null) {

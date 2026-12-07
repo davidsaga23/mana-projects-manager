@@ -401,7 +401,9 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
     <a href="crew.php?project=<?= $projectId ?>">crew screen</a>.</p>
 <?php else: ?>
   <table class="review-table">
-    <tr><th>Who</th><th class="num">Tasks</th><th class="num">Still to do</th><th>Runs</th></tr>
+    <?php // W22 (David, 2026-12-07): Artist, Total, Done, Open, Overdue, Due dates. ?>
+    <tr><th>Artist</th><th class="num">Total</th><th class="num">Done</th><th class="num">Open</th>
+        <th class="num">Overdue</th><th>Due dates</th></tr>
     <?php foreach ($workload as $w):
       // A number that opens the tasks behind it (David, 2026-11-16: "if you click
       // the number you can see the list of those tasks missing"), from
@@ -418,8 +420,16 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
       <td><strong><?= e($w['name']) ?></strong>
         <?php if ((int)$w['is_placeholder'] === 1): ?><span class="est-tag">slot</span><?php endif; ?></td>
       <td class="num"><?= $wlCell((int)$w['tasks'], 'tasks', 'tasks') ?></td>
-      <td class="num"><?= $wlCell((int)$w['remaining'], 'remaining', 'still to do', true) ?></td>
-      <td class="muted small"><?= e($w['first_start']) ?> → <?= e($w['last_end']) ?></td>
+      <td class="num"><?= $wlCell(max(0, (int)$w['tasks'] - (int)$w['remaining']), 'done', 'done') ?></td>
+      <td class="num"><?= $wlCell((int)$w['remaining'], 'remaining', 'open', true) ?></td>
+      <td class="num<?= (int)$w['overdue'] > 0 ? ' err' : '' ?>"><?= $wlCell((int)$w['overdue'], 'overdue', 'overdue') ?></td>
+      <?php // Dates in words (David, 2026-12-07): "Oct 29 → Nov 19", the year only
+            // when it is not this one. ?>
+      <?php $wlDay = function ($d) use ($today) {
+                if (!$d) return '—';
+                return date(substr($d, 0, 4) === substr($today, 0, 4) ? 'M j' : 'M j, Y', strtotime($d));
+            }; ?>
+      <td class="muted small"><?= e($wlDay($w['first_start'])) ?> → <?= e($wlDay($w['last_end'])) ?></td>
     </tr>
     <?php endforeach; ?>
   </table>

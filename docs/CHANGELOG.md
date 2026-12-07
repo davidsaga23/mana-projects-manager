@@ -14,6 +14,14 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Artist workload: Total, Done, Open, Overdue, Due dates *(no migration)*
+
+- Wording review W21, W22. The dashboard table (already titled "Artist workload") now has the
+  columns Artist, Total, Done, Open, Overdue and Due dates. Done and Overdue are new: Done is total
+  less open; Overdue is open with its last scheduled day before today (red when above zero). Every
+  number above zero opens its list of tasks, like Total and Open already did. Due dates read
+  "Oct 29 → Nov 19".
+
 ## 2026-12-07 — Dashboard: "Activity log" *(no migration)*
 
 - Wording review W16–W20. "Status changes" is now "Activity log · 10 changes today" (or "on Fri,
