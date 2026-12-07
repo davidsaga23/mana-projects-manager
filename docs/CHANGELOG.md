@@ -14,6 +14,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Dashboard header: today and delivery in words *(no migration)*
+
+- Wording review W1/W2. The dashboard header now reads **"Today: Fri, Nov 20"** (bold, in the
+  page's own ink, so it is never mixed up with a deadline) and **"Delivery: Friday, November 20,
+  2026"**. Delivery is normal more than 7 days out, yellow with "5 days left" within 7 days, bold
+  red "DUE TODAY" on the day, and red "N days late" after it.
+
 ## 2026-12-07 — Status changes: no Who column *(no migration)*
 
 - The Who column (the task's assignee) is gone from the dashboard's Status changes list. Source still

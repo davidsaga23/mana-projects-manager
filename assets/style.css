@@ -1294,6 +1294,9 @@ code.proj-chip { font-weight: 700; padding: 1px 7px; border-radius: 5px;
 /* Dashboard — hero, primary step, KPI tiles, step cards, breakdown grid */
 .dash-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
 .dash-hero .wizard-title { margin-bottom: 4px; }
+/* Today in the page's own ink, so it never reads as one more deadline (W1). */
+.dash-hero .dash-today { color: var(--text); }
+.dash-hero .dash-due-today { color: var(--danger); }
 
 .dash-primary {
   background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius-lg);
