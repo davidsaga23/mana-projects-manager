@@ -66,6 +66,26 @@ $overall['moved_today'] = activity_movement($pdo, $projectId, $today);
 $overall['moved_prev']  = activity_movement($pdo, $projectId, $prevDay);
 $overall['prev_day']    = $prevDay;
 
+// ⚠ THE CHART'S LAST DOT IS THE LIVE COUNT, the same one Overall progress
+// shows. David's Numbers review, 2026-12-07 (F5): the chart ended at 129 while
+// Overall progress said 132, because the chart only drew the once-a-day counts
+// and three tasks were approved after that day's count. Today's dot is replaced
+// (or added) with the live figures, so the line always ends where the headline
+// is. Only while the show is still counted (active, on hold): a wrapped show's
+// line ends on its last day, not stretched to today.
+if ($pace && in_array($project['status'] ?? '', ['active', 'on_hold'], true)) {
+    $livePoint = ['snapshot_date' => $today,
+                  'approved'  => (int)$overall['approved'],
+                  'delivered' => (int)$overall['delivered'],
+                  'total'     => (int)$overall['applicable']];
+    $lastIdx = count($pace['points']) - 1;
+    if ($pace['points'][$lastIdx]['snapshot_date'] === $today) {
+        $pace['points'][$lastIdx] = $livePoint;
+    } elseif ($pace['points'][$lastIdx]['snapshot_date'] < $today) {
+        $pace['points'][] = $livePoint;
+    }
+}
+
 $shotCount  = (int)$pdo->query("SELECT COUNT(*) FROM shots  WHERE project_id = $projectId")->fetchColumn();
 $assetCount = (int)$pdo->query("SELECT COUNT(*) FROM assets WHERE project_id = $projectId")->fetchColumn();
 $runtime    = (float)$pdo->query("SELECT COALESCE(SUM(placeholder_seconds),0) FROM shots WHERE project_id = $projectId")->fetchColumn();
