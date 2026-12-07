@@ -14,6 +14,11 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Status changes: no Who column *(no migration)*
+
+- The Who column (the task's assignee) is gone from the dashboard's Status changes list. Source still
+  names who changed the status.
+
 ## 2026-12-07 — Dashboard: the chart, the headline and the 7-day pace agree *(no migration)*
 
 - **Approved over time** ends on the live count, the same figure Overall progress shows (it ended
