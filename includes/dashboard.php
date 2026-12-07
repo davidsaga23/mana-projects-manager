@@ -311,6 +311,20 @@ function fmt_unit(float $v, string $unit): string {
 }
 
 /**
+ * A COUNT in a step's own unit: how many are approved, how many in total, how
+ * many to go. David's Wording review, 2026-12-07 (W12): "don't show decimals on
+ * whole counts": "18 of 18, 0 to go", not "18/18, 0.00 to go". fmt_unit() goes
+ * through fmt_rate(), which is right for a pace ("6.5/day") but printed a count
+ * of 1 as "1.0" and 0 as "0.00". Seconds keep their running time ("0:41.79"),
+ * and a count that really is fractional still shows its decimals.
+ */
+function fmt_count(float $v, string $unit): string {
+    if ($unit === 'sec') return fmt_secs($v);
+    if (abs($v - round($v)) < 0.0001) return number_format(round($v), 0);
+    return fmt_rate($v);
+}
+
+/**
  * A required pace, or the plain truth when there isn't one.
  *
  * INF is printed as "overdue", never as a number: a pace of infinity is not a

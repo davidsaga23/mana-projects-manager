@@ -167,12 +167,12 @@ require __DIR__ . '/includes/header.php';
 
 <div class="kpi-grid kpi-grid-6">
   <div><div class="kpi-label">Approved</div>
-    <div class="kpi-value ok"><?= e(fmt_unit($s['approved_v'], $unit)) ?></div>
-    <div class="muted small">of <?= e(fmt_unit($s['target'], $unit)) ?></div></div>
+    <div class="kpi-value ok"><?= e(fmt_count($s['approved_v'], $unit)) ?></div>
+    <div class="muted small">of <?= e(fmt_count($s['target'], $unit)) ?></div></div>
   <div><div class="kpi-label">Waiting for approval</div>
-    <div class="kpi-value info"><?= e(fmt_unit(max(0, $s['delivered_v'] - $s['approved_v']), $unit)) ?></div></div>
+    <div class="kpi-value info"><?= e(fmt_count(max(0, $s['delivered_v'] - $s['approved_v']), $unit)) ?></div></div>
   <div><div class="kpi-label">Remaining</div>
-    <div class="kpi-value"><?= e(fmt_unit($s['remaining'], $unit)) ?></div>
+    <div class="kpi-value"><?= e(fmt_count($s['remaining'], $unit)) ?></div>
     <?php if ($s['blocked']): ?><div class="warn-text small"><?= (int)$s['blocked'] ?> blocked</div><?php endif; ?></div>
   <div><div class="kpi-label">Working days left</div>
     <div class="kpi-value <?= ($s['days_left'] !== null && $s['days_left'] <= 5) ? 'warn' : '' ?>">

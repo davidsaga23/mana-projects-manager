@@ -14,6 +14,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Department cards: "Department progress", "Project" tag, whole counts *(no migration)*
+
+- Wording review W9, W10, W12. The dashboard section is titled "Department progress"; a card for a
+  department that covers the whole show is tagged "Project"; counts read "18 of 18" and "0 to go"
+  (no "1.0" or "0.00" on whole counts). Seconds keep their running time, and the pace figures keep
+  their decimals. The Department page's Approved / Waiting / Remaining counts follow the same rule.
+
 ## 2026-12-07 — Actual pace measured over the last 5 working days *(no migration)*
 
 - David: "5 working days (past week)". The Actual pace figures (Overall progress card, every
