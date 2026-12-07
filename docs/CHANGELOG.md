@@ -14,6 +14,16 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Dashboard: the chart, the headline and the 7-day pace agree *(no migration)*
+
+- **Approved over time** ends on the live count, the same figure Overall progress shows (it ended
+  on that morning's count before: 129 against 132 on MSD). Only while the show is active or on hold.
+- The once-a-day count now uses Overall progress's own rule: only tasks a Department covers, and
+  never more approved than a Department has tasks. Counts already stored are unchanged, so the line
+  may step once on the first day of the new count.
+- **Real pace, last 7 days** on Overall progress really is the last 7 days (it averaged over the
+  whole show), the same window the Department cards use.
+
 ## 2026-12-07 — Dashboard: "today" runs midnight to midnight Pacific; Status changes shows the status today *(no migration)*
 
 - Overall progress: **Approved today** and **Delivered today** are counted from the status-change log,

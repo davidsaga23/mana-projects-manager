@@ -810,9 +810,20 @@ function dashboard_pace(PDO $pdo, int $projectId, ?string $deliveryDate, ?string
 
     $first = $days[0];
     $last  = $days[count($days) - 1];
-    $span  = max(1, working_days_between($first['snapshot_date'], $last['snapshot_date']) - 1);
 
-    $doneSoFar = (int)$last['approved'] - (int)$first['approved'];
+    // ⚠ "REAL PACE, LAST 7 DAYS" MEANS THE LAST 7 DAYS. Until 2026-12-07 this
+    // measured from the show's FIRST count, so on MSD it averaged back to
+    // mid-September under a label promising a week (found in David's Numbers
+    // review). Same window as step_actual_pace(), which the Department cards and
+    // pages use: the latest count against the last one at least 7 days older,
+    // falling back to the first count when the show is younger than that.
+    $windowStart = date('Y-m-d', strtotime($last['snapshot_date'] . ' -7 days'));
+    $from = $first;
+    foreach ($days as $d) {
+        if ($d['snapshot_date'] <= $windowStart) $from = $d; else break;
+    }
+    $span      = max(1, working_days_between($from['snapshot_date'], $last['snapshot_date']) - 1);
+    $doneSoFar = (int)$last['approved'] - (int)$from['approved'];
     $actual    = $doneSoFar / $span;
 
     $remaining = max(0, (int)$last['total'] - (int)$last['approved']);
