@@ -2235,7 +2235,7 @@ function board_timeline_html(PDO $pdo, int $projectId, int $stepId, string $item
                 $pop = '<p class="tl-pop-change">' . ($from !== '' ? e($from) : '<span class="muted">Not started</span>')
                      . ' <span class="panel-sep">→</span> <strong>' . e($to) . '</strong></p>'
                      . '<p class="muted small">By ' . $who
-                     . (($r['source'] ?? '') === 'import' ? ', from the Plaky import' : '')
+                     . (($r['source'] ?? '') === 'import' ? ', from a bulk import' : '')
                      . (($r['change_type'] ?? '') === 'retake' ? '. This sent it back: a retake.' : '.') . '</p>';
                 break;
 
