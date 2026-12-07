@@ -1352,6 +1352,8 @@ code.proj-chip { font-weight: 700; padding: 1px 7px; border-radius: 5px;
 .mini-bar span { display: block; height: 100%; border-radius: 3px; }
 .mini-num { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mini-total { font-size: 13px; color: var(--muted); font-weight: 400; }
+/* The Total row under several episodes (W14): a rule above it, and bold. */
+.grid-table tr.grid-total td { border-top: 2px solid var(--border); font-weight: 600; }
 .mini-pace { margin-top: 8px; font-size: 12.5px; color: var(--text-2); border-top: 1px solid var(--border-soft); padding-top: 7px; }
 
 /* A wide table gets its own scroll box. overflow-x: auto forces overflow-y to

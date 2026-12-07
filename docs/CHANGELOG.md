@@ -14,6 +14,14 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Shots table: "Whole project", Total row, status names *(no migration)*
+
+- Wording review W14, W15. A show without episodes has a single "Whole project" row (was "No
+  episode"); with several episodes a "Total" row sums them. The status names are now On track / At
+  risk / Behind (plus Finished) on the shots table legend, the overall pace card and the Department
+  page (they said On target / At risk / Critical, or on track / behind / critical). Legend: "Status
+  compares progress to how much of the department's scheduled time has passed."
+
 ## 2026-12-07 — Department cards: "Department progress", "Project" tag, whole counts *(no migration)*
 
 - Wording review W9, W10, W12. The dashboard section is titled "Department progress"; a card for a

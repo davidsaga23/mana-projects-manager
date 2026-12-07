@@ -381,6 +381,21 @@ function dashboard_breakdown(PDO $pdo, int $projectId, array $steps, bool $episo
                         $st['tracks_seconds'] ? (float)$r['ap_secs'] : (float)$r['ap'];
                 }
             }
+            // W14 (David, 2026-12-07): a show without episodes has one row, and
+            // "No episode" read like something missing; it is the whole project.
+            // With several episodes, a Total row under them. Only the label and
+            // the sum: the 'No episode' grouping key above stays as it is.
+            if (count($groups) === 1 && isset($groups['No episode'])) {
+                $groups['No episode']['name'] = 'Whole project';
+            } elseif (count($groups) > 1) {
+                $sum = ['name' => 'Total', 'count' => 0, 'secs' => 0.0, 'cells' => [], 'is_total' => true];
+                foreach ($groups as $g) {
+                    $sum['count'] += $g['count'];
+                    $sum['secs']  += $g['secs'];
+                    foreach ($g['cells'] as $sid => $v) $sum['cells'][$sid] = ($sum['cells'][$sid] ?? 0) + $v;
+                }
+                $groups['__total'] = $sum;
+            }
             $tables[] = ['title' => $episodic ? 'Shots by episode' : 'Shots',
                          'unit_label' => 'Shots', 'steps' => $shotSteps,
                          'groups' => array_values($groups), 'kind' => 'shot'];
@@ -813,8 +828,8 @@ function render_overall_progress(array $overall, bool $compact = false): void {
             <?= $overall['actual_pace'] === null ? '—' : e(fmt_rate((float)$overall['actual_pace'])) ?>
             <span class="unit">tasks/day</span>
             <?php if ($overall['status'] === 'ontrack'): ?><span class="trend up">▲ on track</span>
-            <?php elseif ($overall['status'] === 'behind'): ?><span class="trend down">▼ behind</span>
-            <?php elseif ($overall['status'] === 'critical'): ?><span class="trend down">▼ critical</span>
+            <?php elseif ($overall['status'] === 'behind'): ?><span class="trend down">▼ at risk</span>
+            <?php elseif ($overall['status'] === 'critical'): ?><span class="trend down">▼ behind</span>
             <?php else: ?><span class="muted small">no history yet</span><?php endif; ?>
           </div></div>
       </div>

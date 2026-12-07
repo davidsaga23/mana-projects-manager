@@ -186,8 +186,8 @@ require __DIR__ . '/includes/header.php';
       <?= $s['actual_pace'] === null ? '—' : e(fmt_unit((float)$s['actual_pace'], $unit)) ?></div>
     <div class="muted small">
       <?php if ($s['status'] === 'ontrack'): ?>on track
-      <?php elseif ($s['status'] === 'behind'): ?>behind
-      <?php elseif ($s['status'] === 'critical'): ?>critical
+      <?php elseif ($s['status'] === 'behind'): ?>at risk
+      <?php elseif ($s['status'] === 'critical'): ?>behind
       <?php else: ?>not enough history yet<?php endif; ?>
     </div></div>
 </div>
