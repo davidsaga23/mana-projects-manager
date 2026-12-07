@@ -272,7 +272,7 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
         <?php endforeach; ?>
       </tr>
       <?php foreach ($t['groups'] as $g): ?>
-      <tr>
+      <tr<?= !empty($g['is_total']) ? ' class="grid-total"' : '' ?>>
         <td><strong><?= e($g['name']) ?></strong></td>
         <td class="num muted"><?= (int)$g['count'] ?></td>
         <?php foreach ($t['steps'] as $st):
@@ -292,10 +292,12 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
   </div>
 <?php endforeach; ?>
 <p class="muted small legend-key">
-  <span class="hdot green"></span> On target ·
+  <?php // W15 (David, 2026-12-07): the same three names everywhere, plus
+        // "Finished": On track, At risk, Behind. ?>
+  <span class="hdot green"></span> On track ·
   <span class="hdot amber"></span> At risk ·
-  <span class="hdot red"></span> Critical,
-  judged against how much of the department's time has elapsed, not a flat percentage.
+  <span class="hdot red"></span> Behind.
+  Status compares progress to how much of the department's scheduled time has passed.
 </p>
 
 <?php // --- trend + workload -------------------------------------------------- ?>
