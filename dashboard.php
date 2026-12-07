@@ -184,7 +184,7 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
 <?php render_overall_progress($overall); ?>
 
 <?php // --- a card per step, each carrying its quota ------------------------ ?>
-<h3>Every department, and what it needs per day</h3>
+<h3>Department progress</h3>
 <div class="step-cards">
   <?php foreach ($others as $s): ?>
     <?php
@@ -200,17 +200,20 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
     <article class="step-card <?= $done ? 'done' : ($s['overdue'] ? 'overdue' : '') ?>">
       <div class="step-card-head">
         <h4><a href="step.php?project=<?= $projectId ?>&step=<?= (int)$s['step']['id'] ?>"><?= e($s['step']['name']) ?></a></h4>
-        <span class="unit-badge"><?= e(applies_to_phrase($s['step']['applies_to'], $s['step']['applies_to_asset_type'] ?? null)) ?></span>
+        <?php // W10 (David, 2026-12-07): the tag says "Project", not "The whole
+              // project"; applies_to_phrase() keeps its wording for sentences. ?>
+        <span class="unit-badge"><?= e($s['step']['applies_to'] === 'project' ? 'Project'
+            : applies_to_phrase($s['step']['applies_to'], $s['step']['applies_to_asset_type'] ?? null)) ?></span>
       </div>
       <?php // The bar carries the step's own colour, as it does on the timeline,
             // until the step is finished: then it is green like everything else
             // that means done here. ?>
       <div class="mini-bar"><span style="width:<?= (float)($s['pct'] ?? 0) ?>%;background:<?= $done ? 'var(--ok)' : e($s['step']['color'] ?: 'var(--step-default)') ?>"></span></div>
       <div class="mini-num">
-        <?= e(fmt_unit($s['approved_v'], $s['unit'])) ?><span class="mini-total">/<?= e(fmt_unit($s['target'], $s['unit'])) ?></span>
+        <?= e(fmt_count($s['approved_v'], $s['unit'])) ?><span class="mini-total"> of <?= e(fmt_count($s['target'], $s['unit'])) ?></span>
       </div>
       <div class="muted small">
-        <?= e(fmt_unit($s['remaining'], $s['unit'])) ?> to go<?php if ($s['blocked']): ?>
+        <?= e(fmt_count($s['remaining'], $s['unit'])) ?> to go<?php if ($s['blocked']): ?>
           · <span class="warn-text"><?= (int)$s['blocked'] ?> blocked</span><?php endif; ?>
       </div>
       <?php if (!empty($s['seconds_missing'])): ?>
