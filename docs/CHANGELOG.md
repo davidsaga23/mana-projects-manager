@@ -14,6 +14,12 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Actual pace measured over the last 5 working days *(no migration)*
+
+- David: "5 working days (past week)". The Actual pace figures (Overall progress card, every
+  Department card and page) now compare against the count from 5 working days back, instead of 7
+  calendar days back. Labelled "Actual pace, last 5 working days".
+
 ## 2026-12-07 — Overall progress and pace cards: clearer labels *(no migration)*
 
 - Wording review W4–W8. Overall progress now reads "145 tasks in total (every shot and asset, in

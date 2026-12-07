@@ -435,15 +435,33 @@ function breakdown_cell_total(array $st, array $group, string $kind): ?float {
 // round. Callers are unchanged.
 
 /**
+ * The working day $n working days before $date (weekends and studio holidays
+ * skipped). The window the "Actual pace" figures measure over.
+ */
+function working_days_back(string $date, int $n): string {
+    $holidays = non_working_days();
+    $d = new DateTime($date);
+    $counted = 0;
+    // Capped like next_working_day(): a calendar of nothing but holidays must not spin.
+    for ($i = 0; $counted < $n && $i < 400; $i++) {
+        $d->modify('-1 day');
+        $day = $d->format('Y-m-d');
+        if ((int)$d->format('N') < 6 && !isset($holidays[$day])) $counted++;
+    }
+    return $d->format('Y-m-d');
+}
+
+/**
  * What a step has actually been finishing per working day, from the snapshots.
  *
- * Reads the last seven days where possible and falls back to the whole recorded
+ * Reads the last five working days (David, 2026-12-07: "5 working days (past
+ * week)") where possible and falls back to the whole recorded
  * history when there isn't that much yet. Returns null rather than 0 when there
  * is nothing to measure — zero means "nothing got done", which is a completely
  * different statement from "we don't know yet", and showing one as the other is
  * how a dashboard starts lying.
  */
-function step_actual_pace(PDO $pdo, int $stepId, bool $tracksSeconds, int $windowDays = 7): ?float {
+function step_actual_pace(PDO $pdo, int $stepId, bool $tracksSeconds, int $windowWorkingDays = 5): ?float {
     $col = $tracksSeconds ? 'seconds_approved_cum' : 'items_approved_cum';
     try {
         $s = $pdo->prepare("SELECT snapshot_date, $col AS v FROM daily_snapshots
@@ -453,9 +471,9 @@ function step_actual_pace(PDO $pdo, int $stepId, bool $tracksSeconds, int $windo
         if (!$latest) return null;
 
         $s2 = $pdo->prepare("SELECT snapshot_date, $col AS v FROM daily_snapshots
-                              WHERE step_id = ? AND snapshot_date <= DATE_SUB(?, INTERVAL $windowDays DAY)
+                              WHERE step_id = ? AND snapshot_date <= ?
                               ORDER BY snapshot_date DESC LIMIT 1");
-        $s2->execute([$stepId, $latest['snapshot_date']]);
+        $s2->execute([$stepId, working_days_back($latest['snapshot_date'], $windowWorkingDays)]);
         $prior = $s2->fetch();
 
         if (!$prior) {
@@ -776,7 +794,7 @@ function render_overall_progress(array $overall, bool $compact = false): void {
           <div class="kpi-value warn"><?= e(pace_text($overall['required_pace'], 'items')) ?>
             <span class="unit">tasks/day</span></div>
           <div class="muted small">across the whole team</div></div>
-        <div><div class="kpi-label">Actual pace, last 7 days</div>
+        <div><div class="kpi-label">Actual pace, last 5 working days</div>
           <div class="kpi-value status-<?= e($overall['status']) ?>">
             <?= $overall['actual_pace'] === null ? '—' : e(fmt_rate((float)$overall['actual_pace'])) ?>
             <span class="unit">tasks/day</span>
@@ -827,13 +845,16 @@ function dashboard_pace(PDO $pdo, int $projectId, ?string $deliveryDate, ?string
     $first = $days[0];
     $last  = $days[count($days) - 1];
 
-    // ⚠ "REAL PACE, LAST 7 DAYS" MEANS THE LAST 7 DAYS. Until 2026-12-07 this
+    // ⚠ "ACTUAL PACE, LAST 5 WORKING DAYS" MEANS EXACTLY THAT. David, 2026-12-07:
+    // "let's change to 5 working days (past week)"; it was 7 calendar days, which
+    // the label could not honestly call working days. Before that:
+    // "REAL PACE, LAST 7 DAYS" MEANS THE LAST 7 DAYS. Until 2026-12-07 this
     // measured from the show's FIRST count, so on MSD it averaged back to
     // mid-September under a label promising a week (found in David's Numbers
     // review). Same window as step_actual_pace(), which the Department cards and
-    // pages use: the latest count against the last one at least 7 days older,
+    // pages use: the latest count against the last one at least 5 working days older,
     // falling back to the first count when the show is younger than that.
-    $windowStart = date('Y-m-d', strtotime($last['snapshot_date'] . ' -7 days'));
+    $windowStart = working_days_back($last['snapshot_date'], 5);
     $from = $first;
     foreach ($days as $d) {
         if ($d['snapshot_date'] <= $windowStart) $from = $d; else break;
