@@ -250,7 +250,7 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
   <?= dashboard_burnup_svg($pace['points'], $delivery, (int)$overall['applicable'], $today) ?>
   <script defer src="assets/chart-hover.js<?= asset_ver('chart-hover.js') ?>"></script>
   <?php if (!$pace['confident']): ?>
-    <p class="muted small">Two readings is arithmetic, not a trend, this firms up over a few days.</p>
+    <p class="muted small">Two days counted is arithmetic, not a trend, this firms up over a few days.</p>
   <?php endif; ?>
 <?php endif; ?>
 
