@@ -315,7 +315,10 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
       // the import no longer reads that column, and David chose to hide the old figures
       // rather than show numbers that will never move again. ?>
 
-<h3>Status changes<?= $activityTotal ? ' · ' . $activityTotal : '' ?></h3>
+<?php // W16 (David, 2026-12-07): "Activity log", with the count said once:
+      // "Activity log · 10 changes today" (or "on Fri, Nov 20" for another day). ?>
+<h3>Activity log<?php if ($activityTotal): ?> <span class="muted small">· <?= $activityTotal ?> change<?= $activityTotal === 1 ? '' : 's' ?>
+  <?= $activityDay === $today ? 'today' : 'on ' . e(date('D, M j', strtotime($activityDay))) ?></span><?php endif; ?></h3>
 
 <?php if (!activity_available($pdo)): ?>
   <p class="muted">
@@ -343,15 +346,20 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
   </form>
 
   <?php if (!$activityTotal): ?>
-    <p class="muted">Nothing changed status on <?= e($activityDay) ?>.</p>
+    <p class="muted">Nothing changed status on <?= e(date('D, M j', strtotime($activityDay))) ?>.</p>
   <?php else: ?>
+    <?php // The phase headings only when the day has more than one phase in it (W16):
+          // a day of nothing but shots needs no "Production · 10" under the title. ?>
+    <?php $bucketsUsed = count(array_filter([$activity['asset'], $activity['shot'], $activity['project']])); ?>
     <?php foreach (['asset' => 'Pre-production', 'shot' => 'Production', 'project' => 'Post-production'] as $bucket => $label): ?>
       <?php $rowsA = $activity[$bucket]; if (!$rowsA) continue; ?>
+      <?php if ($bucketsUsed > 1): ?>
       <h4 class="phase-head"><?= e($label) ?> <span class="muted small">· <?= count($rowsA) ?></span></h4>
+      <?php endif; ?>
       <table class="activity-table">
         <thead>
           <tr><th><?= $bucket === 'shot' ? 'Shot' : ($bucket === 'asset' ? 'Asset' : 'Deliverable') ?></th>
-              <th>Department</th><th>Was</th><th></th><th>Now</th><th>Type</th><th>Status today</th><th>Source</th></tr>
+              <th>Department</th><th>From</th><th></th><th>To</th><th>Type</th><th>Status today</th><th>Source</th></tr>
         </thead>
         <tbody>
         <?php foreach ($rowsA as $a): ?>
@@ -361,27 +369,28 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
             <td class="muted"><?= e($a['old_status_name'] ?: 'nothing recorded') ?></td>
             <td class="muted">&rarr;</td>
             <td><strong><?= e($a['new_status_name'] ?: 'cleared') ?></strong></td>
-            <td class="<?= e(change_type_class($a['change_type'])) ?>"><?= e(ucfirst($a['change_type'])) ?></td>
+            <?php // W18: Approved, Delivered, Retake, or a dash for everything else. ?>
+            <td class="<?= e(change_type_class($a['change_type'])) ?>"><?= e($a['change_type'] === 'other' ? '—' : ucfirst($a['change_type'])) ?></td>
             <td><?php if ($a['current_status_name'] !== null): ?>
                   <span class="<?= e(change_type_class((string)$a['current_maps_to'])) ?>"><?= e($a['current_status_name']) ?></span>
                 <?php else: ?><span class="muted">—</span><?php endif; ?></td>
             <?php // "Who" (the task's assignee) removed, David 2026-12-07: Source already names who changed it. ?>
             <?php // David, 2026-12-07: "keep 'Spell' and the people who changed the
                   // status". Every screen that moves a status today is part of Spell;
-                  // only the old Plaky imports keep their own name, since they were not. ?>
-            <td class="muted small"><?= e($a['source'] === 'import' ? 'Plaky import' : 'Spell') ?><?php
-              if (!empty($a['changed_by'])): ?> · <?= e($a['changed_by']) ?><?php endif; ?></td>
+                  // only imports keep their own name, since they were not.
+                  // W20 (David, 2026-12-07): "Spell · Renata Ruiz", and "Bulk import"
+                  // for imports. ?>
+            <td class="muted small"><?php if ($a['source'] === 'import'): ?>Bulk import<?php else: ?>Spell<?php
+              if (!empty($a['changed_by'])): ?> · <?= e($a['changed_by']) ?><?php endif; endif; ?></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
       </table>
     <?php endforeach; ?>
     <p class="muted small">
-      <strong>Type</strong> is worked out from your own status vocabulary, not from the words in
-      a name: <em>approved</em> and <em>delivered</em> follow <code>maps_to</code>, and
-      <em>retake</em> means the work had reached delivered or approved and is now neither,
-      so it is caught whatever the show happens to call that state.
-      <strong>Source</strong> separates an import moving 140 rows from a person moving one.
+      <?php // W18 (David, 2026-12-07): the exact wording. ?>
+      Type shows what each change means for progress. Approved: signed off. Delivered: handed in,
+      waiting for review. Retake: sent back for changes. A dash: still being worked on.
     </p>
   <?php endif; ?>
 <?php endif; ?>

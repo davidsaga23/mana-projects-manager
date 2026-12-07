@@ -14,6 +14,14 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Dashboard: "Activity log" *(no migration)*
+
+- Wording review W16–W20. "Status changes" is now "Activity log · 10 changes today" (or "on Fri,
+  Nov 20"); the Pre-production / Production / Post-production sub-headings only show when the day
+  has more than one of them. Columns From → To. Type reads Approved, Delivered, Retake or a dash,
+  and the note under the table explains them in plain words. Source reads "Spell · Renata Ruiz", or
+  "Bulk import" (also in a task's history, which said "from the Plaky import").
+
 ## 2026-12-07 — Shots table: "Whole project", Total row, status names *(no migration)*
 
 - Wording review W14, W15. A show without episodes has a single "Whole project" row (was "No
