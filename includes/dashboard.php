@@ -727,12 +727,27 @@ function render_overall_progress(array $overall, bool $compact = false): void {
       <?php if (!$compact): ?>
       <div class="kpi-grid">
         <?php
-          // "Since last reading" dated from the Plaky days, when the numbers came
-          // from a sheet read in by hand. Everything is live from Spell now (David,
-          // 2026-12-07), and the count is taken automatically once a day, so the
-          // cards name the day they compare against instead.
-          $since = $overall['prev_reading'] ? 'since ' . $overall['prev_reading'] : 'since the previous day';
+          // Today's movement, from the status-change log: a day runs midnight to
+          // midnight Pacific (David, 2026-12-07; activity_movement() in
+          // includes/activity.php), not from whenever somebody first opened Anima.
+          // "Since last reading" before that dated from the Plaky days.
+          // The old comparison of two daily counts stays as the fallback for a
+          // database without the log (migration 021).
+          $mt = $overall['moved_today'] ?? null;
+          $mp = $overall['moved_prev']  ?? null;
+          $pd = $overall['prev_day']    ?? null;
+          $pdLabel = $pd ? date('D j M', strtotime($pd)) : '';
         ?>
+        <?php if ($mt !== null): ?>
+        <div><div class="kpi-label">Approved today</div>
+          <div class="kpi-value ok">+<?= (int)$mt['approved'] ?></div>
+          <div class="muted small">since 12 am Pacific<?php if ($mp !== null): ?> · <?= e($pdLabel) ?>: +<?= (int)$mp['approved'] ?><?php endif; ?>
+            <?php if ($mt['sent_back']): ?><br><span class="err"><?= (int)$mt['sent_back'] ?> sent back today</span><?php endif; ?></div></div>
+        <div><div class="kpi-label">Delivered today</div>
+          <div class="kpi-value info">+<?= (int)$mt['delivered'] ?></div>
+          <div class="muted small">since 12 am Pacific<?php if ($mp !== null): ?> · <?= e($pdLabel) ?>: +<?= (int)$mp['delivered'] ?><?php endif; ?></div></div>
+        <?php else: ?>
+        <?php $since = $overall['prev_reading'] ? 'since ' . $overall['prev_reading'] : 'since the previous day'; ?>
         <div><div class="kpi-label">Approved <?= e($since) ?></div>
           <div class="kpi-value ok"><?= $overall['delta_approved'] === null ? '—'
                 : '+' . (int)$overall['delta_approved'] ?></div>
@@ -740,6 +755,7 @@ function render_overall_progress(array $overall, bool $compact = false): void {
         <div><div class="kpi-label">Delivered <?= e($since) ?></div>
           <div class="kpi-value info"><?= $overall['delta_delivered'] === null ? '—'
                 : '+' . (int)$overall['delta_delivered'] ?></div></div>
+        <?php endif; ?>
         <div><div class="kpi-label">Required pace</div>
           <div class="kpi-value warn"><?= e(pace_text($overall['required_pace'], 'items')) ?>
             <span class="unit">tasks/day</span></div>

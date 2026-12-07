@@ -55,6 +55,17 @@ $pace     = dashboard_pace($pdo, $projectId, $delivery, $today);
 $others = $visible;
 $overall = dashboard_overall($steps, $delivery, $pace, $today);
 
+// "Approved today" / "Delivered today", from the status-change log, Pacific
+// midnight to midnight (David, 2026-12-07; activity_movement()). Beside today,
+// the working day before it, so a quiet morning still shows what moved.
+$prevDay = date('Y-m-d', strtotime($today . ' -1 day'));
+for ($i = 0; $i < 10 && !is_working_day($prevDay); $i++) {
+    $prevDay = date('Y-m-d', strtotime($prevDay . ' -1 day'));
+}
+$overall['moved_today'] = activity_movement($pdo, $projectId, $today);
+$overall['moved_prev']  = activity_movement($pdo, $projectId, $prevDay);
+$overall['prev_day']    = $prevDay;
+
 $shotCount  = (int)$pdo->query("SELECT COUNT(*) FROM shots  WHERE project_id = $projectId")->fetchColumn();
 $assetCount = (int)$pdo->query("SELECT COUNT(*) FROM assets WHERE project_id = $projectId")->fetchColumn();
 $runtime    = (float)$pdo->query("SELECT COALESCE(SUM(placeholder_seconds),0) FROM shots WHERE project_id = $projectId")->fetchColumn();
@@ -294,7 +305,7 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
       <table class="activity-table">
         <thead>
           <tr><th><?= $bucket === 'shot' ? 'Shot' : ($bucket === 'asset' ? 'Asset' : 'Deliverable') ?></th>
-              <th>Department</th><th>Was</th><th></th><th>Now</th><th>Type</th><th>Who</th><th>Source</th></tr>
+              <th>Department</th><th>Was</th><th></th><th>Now</th><th>Type</th><th>Status today</th><th>Who</th><th>Source</th></tr>
         </thead>
         <tbody>
         <?php foreach ($rowsA as $a): ?>
@@ -305,8 +316,14 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
             <td class="muted">&rarr;</td>
             <td><strong><?= e($a['new_status_name'] ?: 'cleared') ?></strong></td>
             <td class="<?= e(change_type_class($a['change_type'])) ?>"><?= e(ucfirst($a['change_type'])) ?></td>
+            <td><?php if ($a['current_status_name'] !== null): ?>
+                  <span class="<?= e(change_type_class((string)$a['current_maps_to'])) ?>"><?= e($a['current_status_name']) ?></span>
+                <?php else: ?><span class="muted">—</span><?php endif; ?></td>
             <td class="muted"><?= e($a['crew_name'] ?: '—') ?></td>
-            <td class="muted small"><?= e($a['source'] === 'import' ? 'Plaky import' : ($a['source'] === 'grid' ? 'Tracking grid' : 'Item page')) ?><?php
+            <?php // David, 2026-12-07: "keep 'Spell' and the people who changed the
+                  // status". Every screen that moves a status today is part of Spell;
+                  // only the old Plaky imports keep their own name, since they were not. ?>
+            <td class="muted small"><?= e($a['source'] === 'import' ? 'Plaky import' : 'Spell') ?><?php
               if (!empty($a['changed_by'])): ?> · <?= e($a['changed_by']) ?><?php endif; ?></td>
           </tr>
         <?php endforeach; ?>

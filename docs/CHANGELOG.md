@@ -14,6 +14,18 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-07 — Dashboard: "today" runs midnight to midnight Pacific; Status changes shows the status today *(no migration)*
+
+- Overall progress: **Approved today** and **Delivered today** are counted from the status-change log,
+  from 12 am Pacific, with the previous working day beside them and any task sent back today. They
+  agree row for row with the Status changes list. A task already approved (Approved → Final) is not
+  counted again.
+- The once-a-day count behind the chart and the 7-day pace is now where each show stood at midnight
+  Pacific: it still runs on the first visit of the day, but winds out whatever changed since
+  midnight.
+- Status changes: a **Status today** column right of Type (the task's current status), and the Source
+  reads **Spell · who changed it** (old Plaky imports still say Plaky import).
+
 ## 2026-12-07 — Overall progress: no more "since last reading" *(no migration)*
 
 - The two Overall progress cards that read "Approved since last reading" and "Delivered since last
