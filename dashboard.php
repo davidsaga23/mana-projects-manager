@@ -325,7 +325,7 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
       <table class="activity-table">
         <thead>
           <tr><th><?= $bucket === 'shot' ? 'Shot' : ($bucket === 'asset' ? 'Asset' : 'Deliverable') ?></th>
-              <th>Department</th><th>Was</th><th></th><th>Now</th><th>Type</th><th>Status today</th><th>Who</th><th>Source</th></tr>
+              <th>Department</th><th>Was</th><th></th><th>Now</th><th>Type</th><th>Status today</th><th>Source</th></tr>
         </thead>
         <tbody>
         <?php foreach ($rowsA as $a): ?>
@@ -339,7 +339,7 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
             <td><?php if ($a['current_status_name'] !== null): ?>
                   <span class="<?= e(change_type_class((string)$a['current_maps_to'])) ?>"><?= e($a['current_status_name']) ?></span>
                 <?php else: ?><span class="muted">—</span><?php endif; ?></td>
-            <td class="muted"><?= e($a['crew_name'] ?: '—') ?></td>
+            <?php // "Who" (the task's assignee) removed, David 2026-12-07: Source already names who changed it. ?>
             <?php // David, 2026-12-07: "keep 'Spell' and the people who changed the
                   // status". Every screen that moves a status today is part of Spell;
                   // only the old Plaky imports keep their own name, since they were not. ?>
