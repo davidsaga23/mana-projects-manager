@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-09 — Reviews: note chips open their version; department filter and sort on every tab *(no migration)*
+
+The "Notes on earlier versions" chips on a Reviews card (v02 💬 1) are now buttons: each opens that version in the review viewer with its notes, scrolled to the newest (David: "make these comments/notes clickable"). And the department chips and the Sort from the Approved tab are now on Supervisor approvals and Pending approvals too (David: "let's add the same filters from the approved tab"). Newest first stays the default, so nothing moves until somebody picks something. `review.php`.
+
 ## 2026-12-09 — Finance Overview: bars you can open, a forecast bar, a reserve bar that tells the truth *(no migration)*
 
 - **The money:** hover any piece of a bar to see what it is (amount, share, count); click a row to open

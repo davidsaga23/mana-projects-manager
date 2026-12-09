@@ -104,7 +104,11 @@ $sorts = [
     'dept'  => 'Department',
     'show'  => 'Show',
 ];
-if ($onApproved) {
+// ON EVERY TAB since 2026-12-09 (David: "let's add the same filters from the approved
+// tab (Reviews) to the supervisor approvals and pending approvals"). The queues were
+// already newest first, so "Newest first" stays the default everywhere and nothing
+// moves until somebody picks something.
+{   // a block only to keep the departments' helpers together
     // IN PIPELINE ORDER, NOT A → Z (David, 2026-11-20: "let's put these in the
     // pipeline/workflow order instead of alphabetically"). Each show sets its own
     // order (pipeline_steps.step_order), so a name shared by two shows takes the
@@ -339,10 +343,9 @@ require __DIR__ . '/includes/header.php';
     New versions in <strong>Pending review</strong>, waiting for a supervisor. <strong>Approve</strong> moves it to
     <strong>Ready for approval</strong>, <strong>Retake</strong> to <strong>Retake</strong>.
   <?php else: ?>
-    Everything <strong>Approved</strong> or <strong>Final</strong> on the shows you can see. Pick departments and
-    a sort below.
+    Everything <strong>Approved</strong> or <strong>Final</strong> on the shows you can see.
   <?php endif; ?>
-  Click a picture to open it in the review viewer.
+  Pick departments and a sort below. Click a picture to open it in the review viewer.
 </p>
 
 <?php
@@ -377,7 +380,7 @@ foreach ($warnings as [$missing, $named, $button]):
   </form>
 <?php endif; ?>
 
-<?php if ($onApproved && $depts): ?>
+<?php if ($depts): ?>
   <?php // DEPARTMENTS, any number of them: a chip toggles itself in or out of the
         // list; "All departments" clears it. Then the sort. Plain links and a plain
         // form, so it all works before any script and the address keeps the choice. ?>
@@ -392,7 +395,7 @@ foreach ($warnings as [$missing, $named, $button]):
       <?php endforeach; ?>
     </p>
     <form method="get" class="rq-sort">
-      <input type="hidden" name="tab" value="approved">
+      <input type="hidden" name="tab" value="<?= e($tab) ?>">
       <?php foreach ($only['in'] as $op): ?><input type="hidden" name="project[]" value="<?= e($op) ?>"><?php endforeach; ?>
       <?php if ($only['not']): ?><input type="hidden" name="project_not" value="1"><?php endif; ?>
       <?php foreach ($pickedDepts as $d): ?><input type="hidden" name="dept[]" value="<?= e($d) ?>"><?php endforeach; ?>
@@ -410,9 +413,9 @@ foreach ($warnings as [$missing, $named, $button]):
 
 <?php if (!$shown): ?>
   <div class="empty-state"><p>
-    <?php if ($tab === 'final'): ?>Nothing is waiting for the last sign-off. Tasks arrive here when a supervisor approves them (<strong>Ready for approval</strong>).
+    <?php if ($pickedDepts): ?>Nothing in those departments here. <a href="<?= e($here(['dept' => null])) ?>">Show every department</a>.
+    <?php elseif ($tab === 'final'): ?>Nothing is waiting for the last sign-off. Tasks arrive here when a supervisor approves them (<strong>Ready for approval</strong>).
     <?php elseif ($tab === 'supervisor'): ?>Nothing is waiting for a supervisor. Tasks arrive here when an artist puts a version up (<strong>Pending review</strong>).
-    <?php elseif ($pickedDepts): ?>Nothing approved in those departments. <a href="<?= e($here(['dept' => null])) ?>">Show every department</a>.
     <?php else: ?>Nothing is Approved or Final yet on the shows you can see.<?php endif; ?>
   </p></div>
 <?php else: ?>
@@ -442,12 +445,19 @@ foreach ($warnings as [$missing, $named, $button]):
       // The notes on the EARLIER versions, newest first (David, 2026-11-25: "a counter
       // for each version whenever there are notes in those versions"). The one shown
       // is counted on the picture above, so it is left out here.
+      // EACH ONE OPENS THAT VERSION'S NOTES (David, 2026-12-09: "make these comments/notes
+      // clickable ... take you straight to the note and version"). A button the viewer
+      // handler below already answers: data-rq-open is empty and data-rq-label names the
+      // version, which is looked up in the fetched Versions pane. The viewer shows that
+      // version with its notes, scrolled to the newest.
       $olderNotes = [];
       foreach ($t['version_notes'] ?? [] as $no => $cnt) {
           if ($v && (int)$no === (int)$v['version_no']) continue;
-          $olderNotes[] = '<span class="rq-vnote" title="' . (int)$cnt . ' review note' . ($cnt === 1 ? '' : 's')
-                        . ' on ' . e(version_label((int)$no)) . '">' . e(version_label((int)$no))
-                        . ' <span aria-hidden="true">💬</span> ' . (int)$cnt . '</span>';
+          $olderNotes[] = '<button type="button" class="rq-vnote" data-rq-open="" data-rq-label="' . e(version_label((int)$no)) . '"'
+                        . ' data-project="' . $pid . '" data-step="' . (int)$t['step_id'] . '" data-item="' . e((string)$t['item_key']) . '"'
+                        . ' title="Open ' . e(version_label((int)$no)) . ' and its ' . (int)$cnt . ' review note' . ($cnt === 1 ? '' : 's') . '">'
+                        . e(version_label((int)$no))
+                        . ' <span aria-hidden="true">💬</span> ' . (int)$cnt . '</button>';
       }
   ?>
     <li class="rq-card">
@@ -588,7 +598,16 @@ document.addEventListener('click', function (e) {
         actions.push({ label: b.textContent.trim(), cls: b.className, title: b.title,
                        run: function () { b.click(); } });
       });
-      window.animaReviewViewer.open(pane, t.getAttribute('data-rq-open'), { actions: actions });
+      // A note chip names its version by label ("v02"); the picture names it by id.
+      var vid = t.getAttribute('data-rq-open');
+      var label = t.getAttribute('data-rq-label');
+      if (!vid && label) {
+        pane.querySelectorAll('li.version').forEach(function (li) {
+          var no = li.querySelector('.version-no');
+          if (no && no.textContent.trim() === label) vid = li.id.replace(/^v/, '');
+        });
+      }
+      window.animaReviewViewer.open(pane, vid, { actions: actions });
     })
     .catch(function () {
       // Whatever went wrong, the task in Spell still has everything.
