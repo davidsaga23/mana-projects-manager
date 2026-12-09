@@ -91,13 +91,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_digest_pref'])) 
 // deletes only WHERE crew_id is this person's AND the request is still pending
 // (withdraw_day_off_request()). Those are the second lock; the allow-list in
 // includes/auth.php is the first.
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['request_day_off']) || isset($_POST['withdraw_day_off']))) {
+// PTO or Sick day (2026-12-09, migration 112) rides along as `kind`; carrying
+// PTO into next year is the same shape: asked for the asker only, withdrawn
+// only while pending and only their own (includes/pto.php).
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['request_day_off']) || isset($_POST['withdraw_day_off'])
+        || isset($_POST['request_carryover']) || isset($_POST['withdraw_carryover']))) {
     try {
         if (preview_blocks_saving()) throw new RuntimeException('Nothing saves while you are previewing a role.');
-        flash('ok', isset($_POST['withdraw_day_off'])
-            ? withdraw_day_off_request($pdo, $crewId, (int)$_POST['withdraw_day_off'])
-            : request_day_off($pdo, $crewId, (string)($_POST['from_date'] ?? ''), (string)($_POST['to_date'] ?? ''),
-                              (string)($_POST['reason'] ?? ''), current_user_display()));
+        if (isset($_POST['request_carryover'])) {
+            flash('ok', pto_request_carryover($pdo, $crewId, (int)($_POST['days'] ?? 0), current_user_display()));
+        } elseif (isset($_POST['withdraw_carryover'])) {
+            flash('ok', pto_withdraw_carryover($pdo, $crewId, (int)$_POST['withdraw_carryover']));
+        } else {
+            flash('ok', isset($_POST['withdraw_day_off'])
+                ? withdraw_day_off_request($pdo, $crewId, (int)$_POST['withdraw_day_off'])
+                : request_day_off($pdo, $crewId, (string)($_POST['from_date'] ?? ''), (string)($_POST['to_date'] ?? ''),
+                                  (string)($_POST['reason'] ?? ''), current_user_display(), (string)($_POST['kind'] ?? 'pto')));
+        }
     } catch (Throwable $e) {
         flash('err', $e->getMessage());
     }
@@ -233,6 +243,14 @@ $tabUrl = fn(string $t) => 'home.php?tab=' . $t . ($t === 'invoice' && $month !=
   </h2>
 </div>
 
+<?php
+// This year's PTO and Sick days, for salaried people once counting has started
+// (2027; includes/pto.php). Null for everybody else, and nothing is drawn.
+$ptoNow = pto_balance($pdo, $crewId, (int)date('Y'));
+// Salaried and migration 112 has run: they choose PTO or Sick day, even before
+// counting starts (a December 2026 request for days in January 2027 counts).
+$ptoOn = pto_available($pdo) && pto_is_salaried($pdo, $crewId);
+?>
 <?php if (day_off_requests_available($pdo)): ?>
   <?php // The request form, a pop-up so the button works from every tab. ?>
   <link rel="stylesheet" href="assets/days_off.css<?= asset_ver('days_off.css') ?>">
@@ -242,6 +260,12 @@ $tabUrl = fn(string $t) => 'home.php?tab=' . $t . ($t === 'invoice' && $month !=
       <h3 id="dayOffTitle">Request days off</h3>
       <p class="muted small">Production or an administrator will approve or decline it, and you will be told
         in the bell and by email. Until it is approved, the days still count as working days.</p>
+      <?php if ($ptoOn): ?>
+        <div class="do-kind" role="radiogroup" aria-label="Kind">
+          <label><input type="radio" name="kind" value="pto" checked> PTO<?php if ($ptoNow): ?> <span class="muted small"><?= (int)$ptoNow['pto_left'] ?> left</span><?php endif; ?></label>
+          <label><input type="radio" name="kind" value="sick"> Sick day<?php if ($ptoNow): ?> <span class="muted small"><?= (int)$ptoNow['sick_left'] ?> left</span><?php endif; ?></label>
+        </div>
+      <?php endif; ?>
       <div class="row">
         <label>First day <input type="date" name="from_date" required></label>
         <label>Last day <input type="date" name="to_date"></label>
@@ -374,20 +398,90 @@ $tabUrl = fn(string $t) => 'home.php?tab=' . $t . ($t === 'invoice' && $month !=
         // David, 2026-11-16. Approved ones are the real days off (crew_absences);
         // a request is only a question until Production answers it. ?>
   <?php if (day_off_requests_available($pdo)):
+        // David, 2026-12-09: "In my home page you should have a place to see how
+        // many (and when) you requested days off or sick days". So the list
+        // keeps this whole year's approved days off, not only the coming ones,
+        // and a salaried person sees what each counted as.
         $myRequests = day_off_requests_for_crew($pdo, $crewId, 10);
+        $yearStart = date('Y') . '-01-01';
         $myComing = array_values(array_filter(crew_absences($pdo, $crewId),
-            function ($a) { return (string)$a['to_date'] >= date('Y-m-d'); })); ?>
+            function ($a) use ($yearStart) { return (string)$a['to_date'] >= $yearStart; }));
+        $myCarry = $ptoOn ? pto_carryovers_for_crew($pdo, $crewId) : [];
+        $carryWin = $ptoOn ? pto_carry_window($pdo, $crewId) : null;
+        $ptoSet = pto_settings($pdo); ?>
     <h3 id="days-off">Your days off</h3>
+
+    <?php // ---- PTO and Sick days (David, 2026-12-09; includes/pto.php). Salaried only. ?>
+    <?php if ($ptoNow): ?>
+      <div class="pto-balance" aria-label="PTO and Sick days, <?= (int)$ptoNow['year'] ?>">
+        <div class="pto-tile<?= $ptoNow['pto_left'] < 0 ? ' is-over' : '' ?>">
+          <span class="pto-label">PTO <?= (int)$ptoNow['year'] ?></span>
+          <span class="pto-num"><?= (int)$ptoNow['pto_left'] ?></span>
+          <span class="pto-of">left of <?= (int)$ptoNow['pto_total'] ?></span>
+          <span class="muted small"><?= (int)$ptoNow['pto_used'] ?> used<?php
+            if ($ptoNow['pto_waiting']) echo ' · ' . (int)$ptoNow['pto_waiting'] . ' waiting for approval';
+            if ($ptoNow['carried']) echo ' · includes ' . (int)$ptoNow['carried'] . ' carried over from ' . ((int)$ptoNow['year'] - 1); ?></span>
+        </div>
+        <div class="pto-tile<?= $ptoNow['sick_left'] < 0 ? ' is-over' : '' ?>">
+          <span class="pto-label">Sick days <?= (int)$ptoNow['year'] ?></span>
+          <span class="pto-num"><?= (int)$ptoNow['sick_left'] ?></span>
+          <span class="pto-of">left of <?= (int)$ptoNow['sick_allowance'] ?></span>
+          <span class="muted small"><?= (int)$ptoNow['sick_used'] ?> used<?php
+            if ($ptoNow['sick_waiting']) echo ' · ' . (int)$ptoNow['sick_waiting'] . ' waiting for approval'; ?></span>
+        </div>
+      </div>
+      <p class="muted small">Counted in working days: weekends and the studio's public holidays never use PTO.
+        Both reset on 1 January.</p>
+    <?php elseif ($ptoOn): ?>
+      <p class="muted small">PTO and Sick days start counting on <?= e(date('j F Y', strtotime($ptoSet['count_from']))) ?>:
+        <?= (int)$ptoSet['pto'] ?> PTO days and <?= (int)$ptoSet['sick'] ?> sick days a year, reset every 1 January.
+        Days off before then do not count.</p>
+    <?php endif; ?>
+
+    <?php if ($carryWin): ?>
+      <form method="post" class="pto-carry">
+        <input type="hidden" name="request_carryover" value="1">
+        <span>You have <strong><?= (int)$carryWin['left'] ?> PTO day<?= $carryWin['left'] === 1 ? '' : 's' ?></strong> left.
+          Ask to carry</span>
+        <select name="days" aria-label="Days to carry over">
+          <?php for ($i = 1; $i <= $carryWin['max']; $i++): ?>
+            <option value="<?= $i ?>"<?= $i === $carryWin['max'] ? ' selected' : '' ?>><?= $i ?></option>
+          <?php endfor; ?>
+        </select>
+        <span>into <?= (int)$carryWin['year'] + 1 ?></span>
+        <button type="submit" class="secondary">Ask to carry over</button>
+        <span class="muted small">Until 31 December. Production approves it.</span>
+      </form>
+    <?php endif; ?>
+    <?php foreach ($myCarry as $c): if ((int)$c['from_year'] < (int)date('Y') - 1) continue; ?>
+      <p class="small pto-carry-row">Carry <?= (int)$c['days'] ?> PTO day<?= (int)$c['days'] === 1 ? '' : 's' ?>
+        from <?= (int)$c['from_year'] ?> into <?= (int)$c['from_year'] + 1 ?>:
+        <?php if ($c['state'] === 'pending'): ?>
+          <span class="do-state do-state-pending">Waiting for approval</span>
+          <form method="post" style="display:inline" onsubmit="return confirm('Withdraw this request?');">
+            <input type="hidden" name="withdraw_carryover" value="<?= (int)$c['id'] ?>">
+            <button type="submit" class="linkish">Withdraw</button>
+          </form>
+        <?php elseif ($c['state'] === 'approved'): ?>
+          <span class="do-state do-state-approved">Approved</span>
+        <?php else: ?>
+          <span class="do-state do-state-declined">Declined</span>
+          <span class="muted small">by <?= e((string)$c['decided_by']) ?><?= $c['note'] ? ': ' . e((string)$c['note']) : '' ?></span>
+        <?php endif; ?>
+      </p>
+    <?php endforeach; ?>
+
     <?php if (!$myRequests && !$myComing): ?>
-      <p class="muted small">Nothing asked for and nothing coming up. Use <strong>Request days off</strong> at the top.</p>
+      <p class="muted small">Nothing asked for and no days off this year. Use <strong>Request days off</strong> at the top.</p>
     <?php else: ?>
       <table class="review-table home-days-off">
-        <thead><tr><th>Days</th><th class="num">Working days</th><th>Reason</th><th>State</th><th></th></tr></thead>
+        <thead><tr><th>Days</th><th class="num">Working days</th><?php if ($ptoOn): ?><th>Counts as</th><?php endif; ?><th>Reason</th><th>State</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($myRequests as $r): if ($r['state'] === 'approved') continue; ?>
           <tr>
             <td><?= e(day_off_range_phrase((string)$r['from_date'], (string)$r['to_date'])) ?></td>
             <td class="num"><?= working_days_between((string)$r['from_date'], (string)$r['to_date']) ?></td>
+            <?php if ($ptoOn): ?><td><?= e(pto_kind_label(($r['kind'] ?? '') === 'sick' ? 'sick' : 'pto')) ?></td><?php endif; ?>
             <td><?= e((string)($r['reason'] ?? '')) ?: '<span class="muted">—</span>' ?></td>
             <td>
               <?php if ($r['state'] === 'pending'): ?>
@@ -407,12 +501,19 @@ $tabUrl = fn(string $t) => 'home.php?tab=' . $t . ($t === 'invoice' && $month !=
             </td>
           </tr>
         <?php endforeach; ?>
-        <?php foreach ($myComing as $a): ?>
+        <?php foreach ($myComing as $a):
+              $aKind = pto_absence_kind($a['kind'] ?? null, (string)($a['reason'] ?? ''));
+              $aCounted = $ptoOn && (string)$a['to_date'] >= $ptoSet['count_from']; ?>
           <tr>
             <td><?= e(day_off_range_phrase((string)$a['from_date'], (string)$a['to_date'])) ?></td>
             <td class="num"><?= working_days_between((string)$a['from_date'], (string)$a['to_date']) ?></td>
+            <?php if ($ptoOn): ?><td><?= $aCounted ? e(pto_kind_label($aKind)) : '<span class="muted">Not counted</span>' ?></td><?php endif; ?>
             <td><?= e((string)($a['reason'] ?? '')) ?: '<span class="muted">—</span>' ?></td>
-            <td><span class="do-state do-state-approved">Approved</span></td>
+            <td><?php if ((string)$a['to_date'] < date('Y-m-d')): ?>
+                  <span class="do-state">Taken</span>
+                <?php else: ?>
+                  <span class="do-state do-state-approved">Approved</span>
+                <?php endif; ?></td>
             <td></td>
           </tr>
         <?php endforeach; ?>

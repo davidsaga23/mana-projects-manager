@@ -78,6 +78,24 @@ $selfQuery = function (array $over = []) use ($month, $show, $dept): string {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$mayEdit) {
         flash('err', 'Only Production can enter days off. Nothing was saved.');
+    } elseif (in_array((string)($_POST['action'] ?? ''), ['approve_carry', 'decline_carry'], true)) {
+        // Carrying unused PTO into next year (David, 2026-12-09; includes/pto.php).
+        // Like a day-off answer: only the id is posted, the rest is the row's.
+        try {
+            flash('ok', pto_decide_carryover($pdo, (int)($_POST['carry_id'] ?? 0),
+                $_POST['action'] === 'approve_carry', (string)($_POST['note'] ?? ''), current_user_display()));
+        } catch (Throwable $e) {
+            flash('err', $e->getMessage());
+        }
+    } elseif ((string)($_POST['action'] ?? '') === 'pto_settings') {
+        // How many PTO and sick days a year, and how many may be carried over.
+        // Admins only: it is a studio rule, not a booking.
+        try {
+            if (!is_admin()) throw new RuntimeException('Only an administrator can change the PTO and Sick days allowance. Nothing was saved.');
+            flash('ok', pto_settings_save($pdo, $_POST, current_user_display()));
+        } catch (Throwable $e) {
+            flash('err', $e->getMessage());
+        }
     } elseif (in_array((string)($_POST['action'] ?? ''), ['approve', 'decline'], true)) {
         // Answering a request somebody made on Home (David, 2026-11-16). The
         // request id is all that is posted: whose it is, and that it is still
@@ -167,6 +185,11 @@ $absences = $personIds ? absences_between($pdo, $personIds, $monthStart, $monthE
 // An artist sees only their own (they asked on Home), never the list.
 $requestsOn = day_off_requests_available($pdo);
 $pendingRequests = ($requestsOn && $seeAll) ? day_off_requests_pending($pdo) : [];
+// PTO and Sick days (migration 112): the balance beside each request, so the
+// approver sees it before answering, and carry-over requests in the same list.
+$ptoOn = pto_available($pdo);
+$pendingCarry = ($ptoOn && $seeAll) ? pto_carryovers_pending($pdo) : [];
+$ptoSet = pto_settings($pdo);
 $requestsByDay = [];
 if ($requestsOn) {
     $mine = $seeAll ? $pendingRequests

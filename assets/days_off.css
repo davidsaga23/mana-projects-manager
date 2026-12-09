@@ -134,3 +134,23 @@ button.do-chip:hover, button.do-chip.is-on { filter: brightness(1.3); box-shadow
 .do-state-pending  { background: var(--warn-tint); color: var(--warn-strong); border: 1px solid var(--warn-border); }
 .do-state-approved { background: var(--ok-tint); color: var(--ok-strong); border: 1px solid var(--ok-border); }
 .do-state-declined { background: var(--danger-tint); color: var(--danger-strong); border: 1px solid var(--danger-border); }
+.do-state:not([class*="do-state-"]) { background: var(--chip-grey-bg); color: var(--chip-grey-ink); border: 1px solid var(--border); }
+
+/* ---- PTO and Sick days (David, 2026-12-09; includes/pto.php) --------------- */
+.do-kind { display: flex; gap: 16px; }
+.do-kind label { display: flex; align-items: center; gap: 6px; }
+.pto-balance { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 6px; }
+.pto-tile { display: flex; flex-direction: column; gap: 2px; min-width: 190px; padding: 10px 14px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md, 10px); }
+.pto-tile.is-over { border-color: var(--danger-border); }
+.pto-label { font-size: 12px; color: var(--text-muted, var(--muted)); text-transform: uppercase; letter-spacing: .04em; }
+.pto-num { font-size: 26px; font-weight: 600; line-height: 1.1; }
+.pto-tile.is-over .pto-num { color: var(--danger-strong); }
+.pto-of { font-size: 13px; }
+.pto-carry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 14px;
+  background: var(--primary-tint); border: 1px solid var(--border); border-radius: var(--radius-md, 10px); }
+.pto-carry select { width: auto; }
+.pto-carry-row { margin: 4px 0; }
+.do-subhead { margin: 14px 0 6px; font-size: 13px; }
+.do-pto-settings { margin-top: 6px; }
+.do-pto-settings .row { gap: 10px; align-items: flex-end; flex-wrap: wrap; }
