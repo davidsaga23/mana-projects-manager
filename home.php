@@ -250,6 +250,14 @@ $ptoNow = pto_balance($pdo, $crewId, (int)date('Y'));
 // Salaried and migration 112 has run: they choose PTO or Sick day, even before
 // counting starts (a December 2026 request for days in January 2027 counts).
 $ptoOn = pto_available($pdo) && pto_is_salaried($pdo, $crewId);
+// Before counting starts (December 2026), show the FIRST counted year's
+// balances, so the tiles are there from day one (David, 2026-12-09: "I don't
+// see the sick days or the remaining days of each").
+$ptoUpcoming = false;
+if (!$ptoNow && $ptoOn && pto_first_year($pdo) > (int)date('Y')) {
+    $ptoNow = pto_balance($pdo, $crewId, pto_first_year($pdo));
+    $ptoUpcoming = (bool)$ptoNow;
+}
 ?>
 <?php if (day_off_requests_available($pdo)): ?>
   <?php // The request form, a pop-up so the button works from every tab. ?>
@@ -430,8 +438,9 @@ $ptoOn = pto_available($pdo) && pto_is_salaried($pdo, $crewId);
             if ($ptoNow['sick_waiting']) echo ' · ' . (int)$ptoNow['sick_waiting'] . ' waiting for approval'; ?></span>
         </div>
       </div>
-      <p class="muted small">Counted in working days: weekends and the studio's public holidays never use PTO.
-        Both reset on 1 January.</p>
+      <p class="muted small"><?php if ($ptoUpcoming): ?>Counting starts on <?= e(date('j F Y', strtotime($ptoSet['count_from']))) ?>;
+        days off before then do not count. <?php endif; ?>Counted in working days: weekends and the studio's public
+        holidays never use PTO. Both reset on 1 January.</p>
     <?php elseif ($ptoOn): ?>
       <p class="muted small">PTO and Sick days start counting on <?= e(date('j F Y', strtotime($ptoSet['count_from']))) ?>:
         <?= (int)$ptoSet['pto'] ?> PTO days and <?= (int)$ptoSet['sick'] ?> sick days a year, reset every 1 January.

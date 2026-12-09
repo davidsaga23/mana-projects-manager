@@ -21,7 +21,8 @@ counted in working days from **1 January 2027** and reset every 1 January (David
 ones that are as they are, and starting Jan 1st start counting again"). Weekends and the studio
 Calendar's public holidays never count.
 - **Home:** Request days off asks **PTO or Sick day**. Your days off shows the two balances (left,
-  used, waiting, carried over) and every day off this year with what it counted as and when.
+  used, waiting, carried over) and every day off this year with what it counted as and when. Until
+  1 January 2027 the tiles show 2027's balances (15 / 10, less any 2027 days already approved).
 - **Bookings → Days off:** each request shows the person's balance and "over by N" when it goes over.
   Going over is a warning, never a block. Any day off on Bookings counts: "Sick" is a sick day,
   "Course" counts as neither, the rest is PTO. An admin can change the 15 / 10 / 3 there.
