@@ -14,6 +14,26 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-09 — PTO and Sick days for salaried people *(migration 112)*
+
+Every salaried person (the Salaried tick on Users) has **15 PTO days and 10 sick days a year**,
+counted in working days from **1 January 2027** and reset every 1 January (David: "let's leave the
+ones that are as they are, and starting Jan 1st start counting again"). Weekends and the studio
+Calendar's public holidays never count.
+- **Home:** Request days off asks **PTO or Sick day**. Your days off shows the two balances (left,
+  used, waiting, carried over) and every day off this year with what it counted as and when.
+- **Bookings → Days off:** each request shows the person's balance and "over by N" when it goes over.
+  Going over is a warning, never a block. Any day off on Bookings counts: "Sick" is a sick day,
+  "Course" counts as neither, the rest is PTO. An admin can change the 15 / 10 / 3 there.
+- **1 December:** salaried people with PTO left get a bell and an email (once a year, from the
+  15-minute cron run) and can ask on Home, until 31 December, to carry **up to 3 PTO days** into the
+  next year. Production approves it on Bookings. Sick days never carry over. First notice: 1 Dec 2027.
+
+## 2026-12-09 — Approving a day-off request no longer fails *(no migration, PR #368)*
+
+Tim's Approve on Bookings → Days off stopped with a foreign-key error: the new day off's id was read
+after a holiday-calendar query had reset it to 0. `add_crew_absence()` now returns the id itself.
+
 ## 2026-12-09 — Reviews: note chips open their version; department filter and sort on every tab *(no migration)*
 
 The "Notes on earlier versions" chips on a Reviews card (v02 💬 1) are now buttons: each opens that version in the review viewer with its notes, scrolled to the newest (David: "make these comments/notes clickable"). And the department chips and the Sort from the Approved tab are now on Supervisor approvals and Pending approvals too (David: "let's add the same filters from the approved tab"). Newest first stays the default, so nothing moves until somebody picks something. `review.php`.

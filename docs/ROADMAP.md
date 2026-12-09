@@ -317,7 +317,13 @@ entered by Production by dragging across days. `crew_days_off_between()` is the 
 Realm streak reads.
 
 ✅ **2026-11-16: asking for days off** (migration 101): a Request days off button on Home, answered
-on Bookings → Days off; only approved days count anywhere. The original note:
+on Bookings → Days off; only approved days count anywhere.
+
+✅ **2026-12-09: PTO and Sick days** (migration 112, `includes/pto.php`): 15 PTO and 10 sick days a
+year for salaried people, counted from 2027, balances on Home and beside each request, the
+1 December notice and carry-over of up to 3 PTO days. **Not done:** a per-person override (a
+different allowance for one person), and a report of everybody's balances for Production. The
+original note:
 
 
 `working_days_between()` currently counts Mon–Fri and nothing else. If someone
