@@ -717,11 +717,17 @@ if ($configured && $dbError === null) {
 }
 ?>
 
+<?php // IS THE MONEY ON TRACK LEADS THE TAB (David, 2026-12-09: "let's move this bar to
+      // the top", an arrow from the section's heading to just under the tabs). Its
+      // verdict is the one-sentence answer, so it is read first; The money below
+      // shows the figures behind it. ?>
+<?php if ($stepVar) render_step_variance($stepVar); ?>
+
 <?php // THE MONEY FIRST (David, 2026-11-02, of this strip: "let's add this at the top
       // of the screen"). Budget, forecast, invoiced, paid and the two final
-      // balances are what an admin opens this tab for; the step-by-step check and
-      // the show's progress below explain them rather than lead. Moved, not
-      // copied — one strip, so the figures can only ever come out one way. ?>
+      // balances are what an admin opens this tab for. Since 2026-12-09 the
+      // step-by-step check sits above it (see there). Moved, not copied — one
+      // strip, so the figures can only ever come out one way. ?>
 <h3>The money</h3>
 <?php // DRAWN AS BARS, ONE SCALE FOR ALL OF THEM (David, 2026-12-08: shown three
       // mock-ups of this strip drawn like the department table below, "let's go
@@ -1074,12 +1080,10 @@ if ($configured && $dbError === null) {
   </div>
 <?php endif; ?>
 
-<?php if ($stepVar) render_step_variance($stepVar); ?>
-
 <?php // "Where the show is", "Cost to date" (with its notes on contracts, missing rates
       // and flat fees, and the person-by-person arithmetic) and "Cost by phase" were here.
       // Removed from the Overview (David, 2026-11-17: "let's remove all this from the
-      // finance overview"): "Is the money on track" above is the Overview now. ?>
+      // finance overview"): "Is the money on track", now at the top, is the Overview. ?>
 
 
 <h3 id="budget-form">Approved production budget</h3>
