@@ -14,6 +14,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-08 — Finance: "Expense projection" and "Budget vs Expenses" *(no migration)*
+
+- David: "let's call this expense projection and budget variance Budget vs Expenses". "Current
+  forecast cost" is now "Expense projection" and "Budget variance" is now "Budget vs Expenses", on
+  the project's money strip, the Finance list, the help text and the projection spreadsheet. Same
+  figures. The expenses note also says "invoice", not "bill".
+
 ## 2026-12-07 — Artist workload: Total, Done, Open, Overdue, Due dates *(no migration)*
 
 - Wording review W21, W22. The dashboard table (already titled "Artist workload") now has the

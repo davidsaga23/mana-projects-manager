@@ -743,8 +743,10 @@ if ($configured && $dbError === null) {
          // agreed once at the start. It is recomputed on every page load from
          // the current pipeline, staffing and rates, so the name now says which
          // of the two it is. Sentence case, like every other label on this strip.
+         // RENAMED AGAIN 2026-12-08 (David): "Current forecast cost" → "Expense
+         // projection", and "Budget variance" → "Budget vs Expenses". Same figures.
          ?>
-  <div><span class="muted small">Current forecast cost</span>
+  <div><span class="muted small">Expense projection</span>
     <strong><?= $grandTotal > 0 ? e(fmt_money_plain($grandTotal, $proj['currency'])) : '—' ?></strong>
     <?php if (!empty($proj['other_total']) || !empty($proj['studio_total'])): ?>
       <span class="muted small">
@@ -760,7 +762,7 @@ if ($configured && $dbError === null) {
         // against a budget is read at a glance as "2,000 left" by anybody not
         // looking closely, and this is the figure the whole panel exists for.
         // The absolute amount plus the word is unambiguous either way up. ?>
-  <div><span class="muted small">Budget variance</span>
+  <div><span class="muted small">Budget vs Expenses</span>
     <strong class="<?= $variance !== null ? ($variance < 0 ? 'err' : 'ok') : '' ?>">
       <?= $variance === null ? '—' : e(fmt_money_plain(abs($variance), $cur)) ?></strong>
     <?php if ($variance !== null): ?>
@@ -784,7 +786,7 @@ if ($configured && $dbError === null) {
   <div><span class="muted small">Unpaid</span>
     <strong class="<?= $overdue ? 'err' : '' ?>"><?= e(fmt_money_plain($unpaid, $cur)) ?></strong>
     <?php if ($overdue): ?><span class="err small"><?= $overdue ?> overdue</span><?php endif; ?></div>
-  <?php // ⚠ THE SIGN IS SPELLED OUT, exactly as it is on Budget variance and for
+  <?php // ⚠ THE SIGN IS SPELLED OUT, exactly as it is on Budget vs Expenses and for
         // the same reason: a bare minus in front of money is read as "less" by
         // anybody not looking closely, and these two are the figures somebody
         // carries into a meeting.
@@ -848,7 +850,7 @@ if ($configured && $dbError === null) {
       $fxUnfixed = array_values(array_diff(fx_project_currencies($proj, $invoices), array_keys($fxRates)));
       if ($fxUnfixed): ?>, and <strong><?= e(implode(', ', $fxUnfixed)) ?></strong> has no exchange rate
       fixed for this project yet<?php endif; ?>, so these totals simply add the numbers together.
-    <strong>Treat the current forecast cost as indicative until that is resolved</strong>:
+    <strong>Treat the expense projection as indicative until that is resolved</strong>:
     <?= fx_available() ? 'fix a rate under Exchange rates below.'
                        : 'import <code>finance_install_11.sql</code> into the finance database to fix one.' ?>
   </div>
@@ -1700,10 +1702,10 @@ if ($retakePct <= 0):
   Costs with no lane behind them, software seats, render or cloud time, a music licence, stock,
   equipment, travel. The projection above is computed from departments and can only ever contain
   people; <strong>these are the rest of what a show spends</strong>, and they count toward the
-  Current forecast cost and Budget variance at the top of this page.
+  Expense projection and Budget vs Expenses at the top of this page.
   <br>
-  <strong>An invoice is a person billing you; an expense is everything that is not somebody's
-  time.</strong> Put a freelancer's bill in Invoices below and a vendor's in here, and the two can
+  <strong>An invoice is a person charging you for their time; an expense is everything that is
+  not somebody's time.</strong> Put a freelancer's invoice in Invoices below and a vendor's in here, and the two can
   never double-count the same money.
 </p>
 
@@ -1711,7 +1713,7 @@ if ($retakePct <= 0):
   <div class="flash flash-warn">
     Other expenses need <code>finance_install_05.sql</code>, which hasn't been imported into the
     finance database yet. Until it is, this section cannot record anything, and
-    <strong>Current forecast cost and Budget variance above are people only</strong>.
+    <strong>Expense projection and Budget vs Expenses above are people only</strong>.
   </div>
 <?php else: ?>
 
