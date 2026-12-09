@@ -1480,3 +1480,10 @@ Every filter dropdown picks several and can exclude (DECISIONS.md, 2026-11-20). 
 - The old `.rq-filter-toggle` / `.review-shows` phone rules in `assets/style.css` are no longer
   drawn by Reviews and can be removed in a quiet moment.
 
+## Studio cashflow — BUILT 2026-12-09 (finance_install_21)
+
+The Cashflow tab on Studio finances: paid out per month (invoices + studio fixed costs), money in typed
+by David, a running balance from a starting figure, what is coming up and every payment newest first.
+Later, if wanted: the shows' paid other expenses and Junior's salary as money out; editing a money-in
+entry rather than removing and re-adding it; a forecast of the coming months from the expense
+projections.

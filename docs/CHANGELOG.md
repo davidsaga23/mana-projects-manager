@@ -14,6 +14,19 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-09 — Studio finances: a Cashflow tab *(finance_install_21)*
+
+- David: "a new tab in the studio finances with a basic cashflow to see what was paid per month, when a
+  new payment was made and how are we looking with the cash flow". Studio finances now has two tabs,
+  *Shows & studio costs* (the page as it was) and *Cashflow* (`finance.php?tab=cashflow`).
+- At the top: cash now, invoices waiting to be paid, next month's fixed costs, and what is left after
+  paying both. Then month by month (paid invoices, studio fixed costs, total out, money in, net,
+  running balance, a small bar), what is coming up by due date, every payment newest first linking to
+  its invoice, the money-in list with its form, and the starting balance.
+- Money out is read, never stored: paid invoices by their paid date (a monthly invoice once) and the
+  studio fixed costs. Money in and the starting balance are typed, in `cash_receipts` and
+  `cash_opening_balance` (finance_install_21). Until that is applied the tab shows money out only.
+
 ## 2026-12-09 — Finance Overview: The money between the verdict and the department table *(no migration)*
 
 - David: The money "should be in between the card and the department bars". The Overview now reads:

@@ -206,6 +206,7 @@ The ✅/⏳ marks below were kept by hand and may be stale: `migrate.php` now sh
 | finance_install_18 | ⏳ **Invoice details** (`invoice_details`): the legal name, address, tax ID and bank details on a freelancer's invoice template (invoice.php). Apply from migrate.php → Finance database updates. Until it is, the invoice prints its lines without them and the details panel says so. |
 | finance_install_19 | ⏳ **Invoice move log** (`invoice_moves`): who moved an invoice to another project, when, from where to where. Apply from migrate.php → Finance database updates. Optional: until it is, a move still works and is written in the invoice's note. |
 | finance_install_20 | ⏳ **Studio fixed costs and the studio day rate** (`studio_cost_pools` with one "Studio" row: headcount 3, 21 days; `studio_fixed_costs`; `studio_cost_members`). Apply from migrate.php → Finance database updates. Until it is, Studio finances says so and no show's forecast changes. |
+| finance_install_21 | ⏳ **Cashflow: money in and a starting balance** (`cash_receipts`, `cash_opening_balance`). Apply from migrate.php → Finance database updates. Until it is, the Cashflow tab on Studio finances shows money out only and says so. |
 
 ---
 
