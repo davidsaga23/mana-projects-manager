@@ -14,6 +14,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-09 — Finance Overview: the three tiles leave "Is the money on track" *(no migration)*
+
+- David: "let's delete this whole section". Departments over budget, Overrun expected and Reserve
+  left are gone, with the colour key above the department table. What is left: the heading, the
+  verdict box, the amber sign-off note, Plan at sign-off (once signed off) and the department table.
+  The reserve and overrun figures are still worked out, because the verdict's sentence uses them.
+
 ## 2026-12-09 — Finance Overview: "Is the money on track" at the top *(no migration)*
 
 - David: "let's move this bar to the top". The whole "Is the money on track" section (heading,
