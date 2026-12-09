@@ -64,7 +64,7 @@ function absence_dates_check(string $from, string $to): array {
  * A one-day absence is from = to; an empty "to" means exactly that, because the
  * commonest thing typed here is a single day off.
  */
-function add_crew_absence(PDO $pdo, int $crewId, string $from, string $to, string $reason, string $by): string {
+function add_crew_absence(PDO $pdo, int $crewId, string $from, string $to, string $reason, string $by, ?int &$newId = null): string {
     if (!absences_available($pdo)) {
         throw new RuntimeException('The database update for days off (migration 060) has not been applied yet.');
     }
@@ -73,6 +73,12 @@ function add_crew_absence(PDO $pdo, int $crewId, string $from, string $to, strin
     $pdo->prepare(
         'INSERT INTO crew_absences (crew_id, from_date, to_date, reason, created_by) VALUES (?, ?, ?, ?, ?)'
     )->execute([$crewId, $from, $to, $reason !== '' ? $reason : null, $by]);
+    // Read the new row's id NOW, before anything else talks to the database.
+    // MySQL's "last insert id" is reset by the next query on the connection, and
+    // working_days_between() below may run one (the holiday calendar, the first
+    // time it is needed). Reading it afterwards gave 0, and approving a day-off
+    // request then failed on its absence_id foreign key (Tim, 2026-12-09).
+    $newId = (int)$pdo->lastInsertId();
 
     $days = working_days_between($from, $to);
     return sprintf(
