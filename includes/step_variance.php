@@ -523,13 +523,16 @@ function sv_bar_pct(float $amount, float $plan, float $scaleTo): float {
 }
 
 /**
- * Draw the block. Kept here rather than in finance_project.php, which most
- * finance work touches, so the Overview gains one call and not a page of HTML.
+ * Draw the block, in TWO CALLS (David, 2026-12-09: The money "should be in between
+ * the card and the department bars"). render_step_variance_head() draws the
+ * heading and the verdict card at the top of the Overview; The money's bars go
+ * under it; render_step_variance() then draws the rest: the sign-off note, Plan
+ * at sign-off and the department table. Kept here rather than in
+ * finance_project.php, which most finance work touches, so the Overview gains
+ * two calls and not a page of HTML.
  */
-function render_step_variance(array $v): void {
-    $m = fn(?float $x) => fmt_money_plain($x, 'USD');
+function render_step_variance_head(array $v): void {
     [$vClass, $vTitle, $vText] = step_variance_verdict($v);
-    $groups = ['finished' => 'Finished', 'running' => 'Running', 'not_started' => 'Not started'];
     ?>
 <h3>Is the money on track <span class="muted">· every department against its own plan, never netted against another</span></h3>
 
@@ -537,7 +540,14 @@ function render_step_variance(array $v): void {
   <strong><?= e($vTitle) ?></strong>
   <p><?= e($vText) ?></p>
 </div>
+<?php
+}
 
+/** The rest of the block, under The money: see render_step_variance_head(). */
+function render_step_variance(array $v): void {
+    $m = fn(?float $x) => fmt_money_plain($x, 'USD');
+    $groups = ['finished' => 'Finished', 'running' => 'Running', 'not_started' => 'Not started'];
+    ?>
 <?php if ($v['plan_source'] !== 'kickoff'): ?>
   <p class="warn-text small"><?= e($v['plan_why']) ?>, so each department is judged against <strong>today's</strong>
     expense projection, which moves whenever the plan does. Once the show is signed off, every department keeps

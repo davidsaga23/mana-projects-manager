@@ -14,6 +14,12 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-09 — Finance Overview: The money between the verdict and the department table *(no migration)*
+
+- David: The money "should be in between the card and the department bars". The Overview now reads:
+  "Is the money on track" heading and verdict card, then The money (bars, final balances and the
+  note under them), then the sign-off note and the department table.
+
 ## 2026-12-09 — Finance Overview: the three tiles leave "Is the money on track" *(no migration)*
 
 - David: "let's delete this whole section". Departments over budget, Overrun expected and Reserve
