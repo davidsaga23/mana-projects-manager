@@ -127,15 +127,17 @@ function payments_forget(): void {
  * Waiting and expected come oldest-due first (what is late is on top); paid
  * comes newest payment first.
  */
-function payments_rows(string $view): array {
+function payments_rows(string $view, int $paidLimit = PAYMENTS_PAID_LIMIT): array {
     $db = finance_db();
     if (!$db) return [];
     if ($view === 'all') {
-        return array_merge(payments_rows('waiting'), payments_rows('expected'), payments_rows('paid'));
+        return array_merge(payments_rows('waiting'), payments_rows('expected'), payments_rows('paid', $paidLimit));
     }
     if (!isset(PAYMENT_VIEWS[$view])) $view = 'waiting';
     $headers = payments_have_headers();
-    $limit = $view === 'paid' ? ' LIMIT ' . PAYMENTS_PAID_LIMIT : '';
+    // $paidLimit 0 = every paid invoice: the Cashflow tab adds up whole months,
+    // and a month cut off at the 200th payment would be a wrong total.
+    $limit = ($view === 'paid' && $paidLimit > 0) ? ' LIMIT ' . $paidLimit : '';
     $rows = [];
 
     // ---- invoices entered on a project's Invoices tab -----------------------
