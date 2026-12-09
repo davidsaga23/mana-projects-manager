@@ -530,37 +530,6 @@ function render_step_variance(array $v): void {
     $m = fn(?float $x) => fmt_money_plain($x, 'USD');
     [$vClass, $vTitle, $vText] = step_variance_verdict($v);
     $groups = ['finished' => 'Finished', 'running' => 'Running', 'not_started' => 'Not started'];
-    $reserve = (float)($v['reserve'] ?? 0);
-    $left    = (float)($v['left'] ?? 0);
-    // THE OVERRUNS EAT THE RESERVE (David, 2026-12-08: "the overbudgeted departments
-    // should eat up all the reserves and have no green if the overbudgeted have
-    // passed the reserves. This bar should balance savings, overbudget and expected
-    // over"). This replaces the 2026-11-17 bar, which drew the whole reserve green
-    // beside the red, so a show 10,000 over still showed a green slice as if money
-    // were left. Now green is only what is LEFT of the reserve after the red (over
-    // budget) and amber (expected over) have taken theirs:
-    //   — still inside it: the bar is the reserve; red and amber eat in from the
-    //     left and the green is what remains. Even 1 USD left stays visible.
-    //   — past it: no green at all. Red and amber fill the bar, and a white mark
-    //     shows how far the reserve covered before it ran out.
-    //   — a reserve that is itself negative (the budget below the plan with not
-    //     enough saved to cover it) is drawn as a dark red shortfall first.
-    $locked   = max(0.0, (float)$v['locked']);
-    $expected = max(0.0, (float)$v['expected']);
-    $resParts = [
-        ['sv-r-short',  max(0.0, -$reserve), 'Budget below the plan'],
-        ['sv-r-locked', $locked,             'Over budget'],
-        ['sv-r-risk',   $expected,           'Expected over'],
-        ['sv-r-left',   max(0.0, $left),     'Reserve left'],
-    ];
-    $resTotal = array_sum(array_column($resParts, 1));
-    $resPct = function (float $x) use ($resTotal): float {
-        if ($x <= SV_CENT || $resTotal <= SV_CENT) return 0.0;
-        return max(2.0, min(100.0, $x / $resTotal * 100));
-    };
-    // Where the reserve ran out, only when the overruns went past a positive one.
-    $resMark = ($reserve > SV_CENT && $left < -SV_CENT && $resTotal > SV_CENT)
-        ? round($reserve / $resTotal * 100, 2) : null;
     ?>
 <h3>Is the money on track <span class="muted">· every department against its own plan, never netted against another</span></h3>
 
@@ -575,50 +544,12 @@ function render_step_variance(array $v): void {
     the plan it was approved at.</p>
 <?php endif; ?>
 
-<div class="sv-heads">
-  <?php // JUST THE LIST (David, 2026-12-08: "should only say Departments with
-        // overbudget and list the ones as they are, just delete the big red number,
-        // the text below it and make the rest of the text 50% bigger"). The total
-        // is in the sentence above and in the reserve bar; this box names who. ?>
-  <div class="sv-head sv-over-list<?= $v['locked'] > SV_CENT ? ' sv-locked' : '' ?>">
-    <span class="sv-lbl">Departments over budget</span>
-    <?php if ($v['locked_steps']): ?><ul>
-      <?php foreach ($v['locked_steps'] as [$n, $x]): ?><li><?= e($n) ?> +<?= e($m($x)) ?></li><?php endforeach; ?>
-    </ul><?php else: ?><span class="muted">None</span><?php endif; ?>
-  </div>
-  <div class="sv-head<?= $v['expected'] > SV_CENT ? ' sv-risk' : '' ?>">
-    <span class="sv-lbl">Overrun expected</span>
-    <span class="sv-big"><?= e($m($v['expected'])) ?></span>
-    <span class="muted small">running departments, at the pace they are actually going</span>
-    <?php if ($v['expected_steps']): ?><ul>
-      <?php foreach ($v['expected_steps'] as [$n, $x]): ?><li><?= e($n) ?> +<?= e($m($x)) ?></li><?php endforeach; ?>
-    </ul><?php endif; ?>
-  </div>
-  <div class="sv-head<?= $v['left'] !== null && $v['left'] < -SV_CENT ? ' sv-locked' : '' ?>">
-    <span class="sv-lbl">Reserve left</span>
-    <?php if ($v['reserve'] === null): ?>
-      <span class="sv-big">—</span><span class="muted small">no approved budget yet</span>
-    <?php else: ?>
-      <span class="sv-big"><?= $v['left'] < -SV_CENT ? 'over by ' . e($m(-$v['left'])) : e($m($v['left'])) ?></span>
-      <span class="muted small">of <?= e($m($reserve)) ?></span>
-      <?php if ($resTotal > SV_CENT): ?>
-        <div class="sv-reserve"><?php foreach ($resParts as [$cls, $amt, $lbl]):
-          if ($amt <= SV_CENT) continue; ?><i class="<?= $cls ?>" title="<?= e($lbl . ' ' . $m($amt)) ?>"
-             style="width:<?= e(fmt_num($resPct($amt), 1)) ?>%"></i><?php endforeach;
-          if ($resMark !== null): ?><b class="sv-r-mark" style="left:<?= $resMark ?>%" title="<?= e('The reserve, ' . $m($reserve) . ', ran out here') ?>"></b><?php endif; ?></div>
-        <span class="sv-reserve-key muted small">
-          <?php if ($reserve < -SV_CENT): ?><i class="sv-r-short"></i> budget below the plan<?php endif; ?>
-          <?php if ($locked > SV_CENT): ?><i class="sv-r-locked"></i> over budget<?php endif; ?>
-          <?php if ($expected > SV_CENT): ?><i class="sv-r-risk"></i> expected over<?php endif; ?>
-          <?php if ($left > SV_CENT): ?><i class="sv-r-left"></i> reserve left<?php endif; ?>
-          <?php if ($resMark !== null): ?><i class="sv-r-mark-key"></i> where the <?= e($m($reserve)) ?> reserve ran out<?php endif; ?></span>
-      <?php endif; ?>
-      <span class="muted small"><?= e($m($v['reserve_base'])) ?> between the approved budget and the plan<?php
-        if ($v['saved'] > SV_CENT): ?>, + <?= e($m($v['saved'])) ?> that finished departments saved<?php endif; ?>.</span>
-    <?php endif; ?>
-  </div>
-</div>
-
+<?php // THE THREE TILES WENT (David, 2026-12-09, crossing out Departments over budget,
+      // Overrun expected and Reserve left: "let's delete this whole section"). The
+      // verdict above still names every department over budget and says whether the
+      // show is over; the department table below gives each one's figures. The
+      // reserve, overrun and saving are still WORKED OUT in step_variance(), because
+      // the verdict's sentence is built from them; they are just not drawn as tiles. ?>
 <?php // TRIMMED (David, 2026-12-08, crossing them out on a screenshot: "let's also
       // delete these as they're the same numbers as above"). The bars of The money
       // at the top of the Overview already show the approved budget, the expense
@@ -642,15 +573,8 @@ function render_step_variance(array $v): void {
 </div>
 <?php endif; ?>
 
-<?php // THE KEY ABOVE THE TABLE (David, 2026-11-17: "let's move these to the top of the
-      // table"): read before the bars it explains, not after scrolling past them. ?>
-<div class="sv-legend muted small">
-  <span><i class="sv-k-spent"></i>committed so far</span>
-  <span><i class="sv-k-over"></i>committed beyond the plan</span>
-  <span><i class="sv-k-fc"></i>still to commit (forecast)</span>
-  <span><i class="sv-k-fc-bad"></i>forecast past the plan</span>
-  <span><i class="sv-k-plan"></i>the plan</span>
-</div>
+<?php // The colour key above the table went with the tiles (David, 2026-12-09, crossed
+      // out on the same screenshot). ?>
 <div class="sv-table">
 <table>
   <thead><tr>
