@@ -134,9 +134,11 @@ function decide_day_off_request(PDO $pdo, int $requestId, bool $approve, string 
         $absenceId = null;
         $saved = '';
         if ($approve) {
+            // The id comes back from add_crew_absence() itself: lastInsertId()
+            // read here was already reset to 0 by a query in between (see there).
             $saved = add_crew_absence($pdo, (int)$r['crew_id'], (string)$r['from_date'], (string)$r['to_date'],
-                                      (string)($r['reason'] ?? ''), $by);
-            $absenceId = (int)$pdo->lastInsertId();
+                                      (string)($r['reason'] ?? ''), $by, $newId);
+            $absenceId = $newId > 0 ? $newId : null;
         }
         $pdo->prepare("UPDATE day_off_requests SET state = ?, decided_by = ?, decided_at = NOW(), note = ?, absence_id = ?
                         WHERE id = ?")
