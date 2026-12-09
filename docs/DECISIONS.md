@@ -6769,3 +6769,21 @@ also delete these as they're the same numbers as above".
   to switch to blue if it reads wrong.
 - The step check's strip loses Approved budget, Plan today and Spent so far. Plan at sign-off is kept
   after sign-off, because then it is not the expense projection and is what departments are judged by.
+
+## 2026-12-09 — Overruns eat the reserve; other expenses leave the forecast; bars open into lists
+
+**Asked by David:** "the overbudgeted departments should eat up all the reserves and have no green if the
+overbudgeted have passed the reserves"; "the $4,400 is an additional spending on Art Direction services,
+when I add that invoice it will count as double so let's delete the 'Other expenses' from adding to the
+invoiced total"; "make all bars in this section dynamic. If you hover it shows you details, if you click
+in more, then a list with those expenses, invoices or departments".
+
+**Decided:**
+- The reserve bar replaces the 2026-11-17 "reserve is always green" bar: red and amber take their share
+  first and green is only what is left. Past the reserve there is no green, and a white mark shows how far
+  it covered. A negative reserve (budget below the plan, not enough saved) is drawn as its own darker red.
+- Other expenses are left out of Committed and of the Forecast at the actual pace. They stay in the
+  expense projection and on their own line in the department table. Trade-off, said to David: on a show
+  whose expenses are never invoiced (software, travel), the forecast now leaves them out; and the
+  projection still counts the 4,400 once its invoice is also entered, so delete the expense entry then.
+- Each bar row is a <details>: no script, keyboard and phone friendly. Hover boxes are CSS on data-tip.
