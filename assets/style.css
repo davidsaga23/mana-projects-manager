@@ -2143,6 +2143,51 @@ svg.trend { margin: 0; }
 .sv-how ul { color: var(--text-2); font-size: 13px; max-width: 100ch; }
 @media (max-width: 760px) { .sv-heads { grid-template-columns: 1fr; } }
 
+/* Finance Overview, "The money" drawn as bars (finance_project.php, David
+   2026-12-08, "option C"): budget, projection and invoiced on ONE scale, so the
+   lengths compare directly. Each track draws its own white budget mark running
+   9px past top and bottom, which, with the 18px row gap, joins into one line
+   down all three bars without an overlay that would break on a phone. */
+.money-bars { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 30px 22px 20px; display: flex; flex-direction: column; gap: 18px; margin-bottom: 10px; }
+.mb-row { display: grid; grid-template-columns: 210px minmax(0, 1fr) 250px; gap: 20px; align-items: center; }
+.mb-name, .mb-figs { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mb-name strong { font-size: 15px; }
+.mb-figs strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.mb-track { position: relative; height: 22px; border-radius: 4px; background: var(--surface-3); }
+.mb-track > i, .mb-fill { position: absolute; top: 0; bottom: 0; left: 0; }
+.mb-fill { right: 0; display: flex; border-radius: 4px; overflow: hidden; }
+.mb-fill > i { display: block; height: 100%; flex: none; }
+.mb-budget { background: var(--chip-grey-bg); border: 1px solid var(--faint); border-radius: 4px 0 0 4px; box-sizing: border-box; }
+.money-bars .mb-people { background: var(--primary); }
+.money-bars .mb-other  { background: var(--violet); }
+.money-bars .mb-studio { background: var(--chip-teal-ink); }
+.money-bars .mb-paid   { background: var(--ok); }
+.money-bars .mb-unpaid { background: var(--ok-border); }
+.money-bars .mb-over   { background: repeating-linear-gradient(135deg, var(--danger) 0 3px, transparent 3px 7px); }
+.mb-track > .mb-plan { top: -9px; bottom: -9px; width: 2px; margin-left: -1px; background: var(--text); }
+.mb-plan span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font-size: 12px; font-style: normal; white-space: nowrap; color: var(--text-2); }
+.mb-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--text-2); padding-left: 230px; }
+.mb-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.mb-legend i { display: inline-block; width: 12px; height: 9px; border-radius: 2px; }
+.mb-legend i.mb-key-plan { width: 2px; height: 12px; background: var(--text); }
+.mb-finals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mb-finals > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-soft); }
+.mb-finals > div > div { display: flex; flex-direction: column; gap: 1px; }
+.mb-finals strong { font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mb-finals > .tile-pending { background: var(--warn-tint); border-color: var(--warn-border); }
+.mb-finals > .tile-final   { background: var(--ok-tint); border-color: var(--ok-border); }
+/* A phone: name and amount sit side by side above a full-width bar. */
+@media (max-width: 760px) {
+  .money-bars { padding: 28px 14px 16px; }
+  .mb-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name figs" "bar bar"; gap: 6px 12px; align-items: start; }
+  .mb-name { grid-area: name; } .mb-figs { grid-area: figs; text-align: right; } .mb-track { grid-area: bar; }
+  .mb-row + .mb-row .mb-track { margin-top: 4px; }
+  .mb-legend { padding-left: 0; }
+  .mb-track > .mb-plan { top: -4px; bottom: -4px; }
+  .mb-plan span { display: none; }
+  .mb-finals { grid-template-columns: 1fr; }
+}
+
 /* Status-change log on the dashboard. */
 .phase-head { margin: 18px 0 6px; font-size: 14px; }
 .activity-table td { vertical-align: middle; }

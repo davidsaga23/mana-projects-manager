@@ -592,12 +592,23 @@ function render_step_variance(array $v): void {
   </div>
 </div>
 
+<?php // TRIMMED (David, 2026-12-08, crossing them out on a screenshot: "let's also
+      // delete these as they're the same numbers as above"). The bars of The money
+      // at the top of the Overview already show the approved budget, the expense
+      // projection and what has been paid, so Approved budget, Plan today and
+      // Spent so far went from here.
+      //
+      // ⚠ PLAN AT SIGN-OFF STAYS. Once a show is signed off, the plan each
+      // department is judged against is the one frozen that day, which is NOT the
+      // expense projection at the top any more — so that one is not a repeat and
+      // still earns its place. Before sign-off it is today's projection, the same
+      // number as the bar, and is hidden. ?>
 <div class="dash-strip">
-  <div><span class="muted small">Approved budget</span>
-    <strong><?= e($m($v['budget'])) ?></strong></div>
-  <div><span class="muted small">Plan <?= $v['plan_source'] === 'kickoff' ? 'at sign-off' : 'today' ?></span>
+  <?php if ($v['plan_source'] === 'kickoff'): ?>
+  <div><span class="muted small">Plan at sign-off</span>
     <strong><?= e($m($v['plan_total'])) ?></strong>
     <?php if ($v['plan_date']): ?><span class="muted small">signed off <?= e($v['plan_date']) ?></span><?php endif; ?></div>
+  <?php endif; ?>
   <?php // TWO FIGURES, KEPT APART (David, 2026-10-29). "Spent" is money that has
         // actually left: paid invoices and paid expenses. "Committed" is what the
         // show owes for the work done so far, paid or not: every invoice plus
@@ -606,11 +617,6 @@ function render_step_variance(array $v): void {
   <div><span class="muted small">Committed so far</span>
     <strong><?= e($m($v['spent'])) ?></strong>
     <span class="muted small"><?= e($m($v['invoiced'])) ?> invoiced, the rest logged and not invoiced yet</span></div>
-  <div><span class="muted small">Spent so far</span>
-    <strong><?= e($m($v['paid'])) ?></strong>
-    <span class="muted small">invoices paid<?php
-      $unpaid = (float)$v['invoiced'] - (float)$v['paid'];
-      if ($unpaid > SV_CENT): ?>; <?= e($m($unpaid)) ?> invoiced, not paid yet<?php endif; ?></span></div>
   <div><span class="muted small">Forecast at the actual pace</span>
     <strong class="<?= $v['budget'] !== null && $v['forecast'] > $v['budget'] + SV_CENT ? 'err' : '' ?>"><?= e($m($v['forecast'])) ?></strong>
     <?php if ($v['pct_done'] !== null): ?><span class="muted small"><?= e(fmt_num($v['pct_done'] * 100, 0)) ?>% of the work done, weighted by plan</span><?php endif; ?></div>
