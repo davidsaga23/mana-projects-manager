@@ -2847,6 +2847,12 @@ body.lightbox-lock { overflow: hidden; }
    whatever belongs to the other tab is hidden by the script. The attribute
    rule beats each control's own display. */
 .bk-tabs { margin: 6px 0 12px; }
+/* Timeline and Calendar are buttons, Days off is a link (drawn by the server).
+   Every button carries the site-wide 16px top margin, so the link sat higher
+   (David, 2026-12-09: "let's better align Days off"). Same box for all three,
+   whether the page is the timeline or the Days off tab. */
+.bk-tabs .panel-tab { margin-top: 0; border-radius: 0; font-family: inherit; line-height: 1.4;
+  display: inline-flex; align-items: center; gap: 5px; }
 [data-tab-only][hidden] { display: none; }
 .bk-cal-nav { display: inline-flex; align-items: center; gap: 6px; }
 .bk-cal-month { margin-left: 6px; font-size: 15px; letter-spacing: -.01em; min-width: 9.5em; }
