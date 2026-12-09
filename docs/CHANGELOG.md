@@ -14,6 +14,19 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-09 — Finance Overview: bars you can open, a forecast bar, a reserve bar that tells the truth *(no migration)*
+
+- **The money:** hover any piece of a bar to see what it is (amount, share, count); click a row to open
+  the list behind its total: budget changes since sign-off, the projection by department plus each
+  other expense, every invoice with its status, and the forecast department by department. Works by
+  keyboard and on a phone (a tap opens the list). New fourth bar: **Forecast at the actual pace**, solid
+  for what is committed so far and lighter for what the pace says is still to come.
+- **Is the money on track:** the left box is now just "Departments over budget" and the list, 50%
+  bigger. The reserve bar no longer shows green once overruns have used the reserve up; a white mark
+  shows where it ran out. Committed so far and the forecast tile left the strip (the forecast is a bar).
+- **Other expenses** no longer count in the committed and forecast totals (David: the 4,400 for Art
+  Direction will also come in as an invoice). They still count in the expense projection.
+
 ## 2026-12-08 — Finance Overview: The money drawn as bars *(no migration)*
 
 - David picked option C of three mock-ups: the row of seven tiles at the top of a project's Finance
