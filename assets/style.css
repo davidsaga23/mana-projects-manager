@@ -2107,9 +2107,18 @@ svg.trend { margin: 0; }
 .sv-head.sv-locked .sv-big { color: var(--danger); }
 .sv-head.sv-risk { background: var(--warn-tint); border-color: var(--warn-border); }
 .sv-head.sv-risk .sv-big { color: var(--warn); }
-.sv-reserve { display: flex; height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; margin: 8px 0 4px; }
+.sv-reserve { position: relative; display: flex; height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; margin: 8px 0 4px; }
 .sv-reserve i { display: block; height: 100%; }
 .sv-r-locked { background: var(--danger); } .sv-r-risk { background: var(--warn); } .sv-r-left { background: var(--ok); }
+/* The overruns eat the reserve (David, 2026-12-08): green is only what is left of
+   it; past it, a white mark shows where it ran out. A reserve that is itself
+   negative (budget below the plan) is drawn first, in a darker red. */
+.sv-r-short { background: var(--danger-border); }
+.sv-reserve b.sv-r-mark { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
+.sv-reserve-key i.sv-r-mark-key { width: 2px; height: 11px; border-radius: 0; background: var(--text); }
+/* "Departments over budget": the list alone, 50% bigger (David, 2026-12-08). */
+.sv-over-list ul, .sv-over-list > span.muted { font-size: 19.5px; }
+.sv-over-list ul { margin-top: 8px; }
 /* The colour key under the reserve bar. */
 .sv-reserve-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 6px; vertical-align: -1px; }
 .sv-reserve-key i:first-child { margin-left: 0; }
@@ -2155,8 +2164,9 @@ svg.trend { margin: 0; }
 .mb-figs strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 .mb-track { position: relative; height: 22px; border-radius: 4px; background: var(--surface-3); }
 .mb-track > i, .mb-fill { position: absolute; top: 0; bottom: 0; left: 0; }
-.mb-fill { right: 0; display: flex; border-radius: 4px; overflow: hidden; }
-.mb-fill > i { display: block; height: 100%; flex: none; }
+.mb-fill { right: 0; display: flex; }
+.mb-fill > i { display: block; height: 100%; flex: none; position: relative; }
+.mb-fill > i:first-child { border-radius: 4px 0 0 4px; }
 .mb-budget { background: var(--chip-grey-bg); border: 1px solid var(--faint); border-radius: 4px 0 0 4px; box-sizing: border-box; }
 .money-bars .mb-people { background: var(--primary); }
 .money-bars .mb-other  { background: var(--violet); }
@@ -2164,12 +2174,37 @@ svg.trend { margin: 0; }
 .money-bars .mb-paid   { background: var(--ok); }
 .money-bars .mb-unpaid { background: var(--ok-border); }
 .money-bars .mb-over   { background: repeating-linear-gradient(135deg, var(--danger) 0 3px, transparent 3px 7px); }
+.money-bars .mb-commit { background: var(--chip-indigo-ink); }
+.money-bars .mb-tocome { background: var(--chip-indigo-bg); }
+/* EVERY BAR EXPLAINS ITSELF (David, 2026-12-08). Hover a piece for what it is:
+   the box is the piece's own data-tip, drawn in CSS, line breaks kept. Each row
+   is a <details>, so a click opens the list its total is the sum of; the
+   browser does the opening, so it works with no script, by keyboard and on a
+   phone (where a tap opens the list). */
+.money-bars [data-tip]:hover { filter: brightness(1.2); }
+.money-bars [data-tip]:hover::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%);
+  z-index: 20; width: max-content; max-width: 260px; padding: 7px 10px; border-radius: var(--radius);
+  background: var(--tooltip); color: var(--on-accent); box-shadow: var(--shadow-pop);
+  font-size: 12.5px; font-weight: 400; font-style: normal; line-height: 1.45; white-space: pre-line; text-align: left; pointer-events: none;
+}
+.mb-wrap > summary { list-style: none; cursor: pointer; }
+.mb-wrap > summary::-webkit-details-marker { display: none; }
+.mb-wrap > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 6px; border-radius: 4px; }
+.mb-wrap > summary .mb-name strong::after { content: "\25BE"; display: inline-block; margin-left: 7px; font-size: 12px; color: var(--faint); transition: transform var(--ease); }
+.mb-wrap[open] > summary .mb-name strong::after { transform: rotate(180deg); }
+.mb-wrap > summary:hover .mb-name strong::after { color: var(--text); }
+.mb-list { margin: 14px 0 6px; padding: 10px 14px; background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: var(--radius-md); overflow-x: auto; }
+.mb-list table { background: transparent; font-size: 13px; min-width: 560px; }
+.mb-list tfoot th { border-top: 1px solid var(--border); }
+.mb-list p { margin: 8px 0 2px; }
+.mb-list i.mb-key { display: inline-block; width: 10px; height: 8px; border-radius: 2px; margin-right: 7px; }
 .mb-track > .mb-plan { top: -9px; bottom: -9px; width: 2px; margin-left: -1px; background: var(--text); }
 .mb-plan span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font-size: 12px; font-style: normal; white-space: nowrap; color: var(--text-2); }
 .mb-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--text-2); padding-left: 230px; }
 .mb-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .mb-legend i { display: inline-block; width: 12px; height: 9px; border-radius: 2px; }
-.mb-legend i.mb-key-plan { width: 2px; height: 12px; background: var(--text); }
+.mb-legend i.mb-key-plan { width: 2px; height: 12px; background: var(--text); border-radius: 0; }
 .mb-finals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .mb-finals > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-soft); }
 .mb-finals > div > div { display: flex; flex-direction: column; gap: 1px; }
@@ -2181,7 +2216,7 @@ svg.trend { margin: 0; }
   .money-bars { padding: 28px 14px 16px; }
   .mb-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name figs" "bar bar"; gap: 6px 12px; align-items: start; }
   .mb-name { grid-area: name; } .mb-figs { grid-area: figs; text-align: right; } .mb-track { grid-area: bar; }
-  .mb-row + .mb-row .mb-track { margin-top: 4px; }
+  .mb-wrap + .mb-wrap .mb-track { margin-top: 4px; }
   .mb-legend { padding-left: 0; }
   .mb-track > .mb-plan { top: -4px; bottom: -4px; }
   .mb-plan span { display: none; }

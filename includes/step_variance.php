@@ -403,7 +403,13 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
             'forecast' => $otherNow, 'diff' => $diff,
         ];
         if ($diff > SV_CENT) { $expected += $diff; $expectedSteps[] = ['Other expenses', $diff]; }
-        $spentTotal += $otherNow; $paidTotal += $otherPaid; $forecastTotal += $otherNow; $planTotal += $otherPlan;
+        // ⚠ NOT ADDED TO THE COMMITTED OR FORECAST TOTALS (David, 2026-12-08): "the
+        // $4,400 is an additional spending on Art Direction services, when I add
+        // that invoice it will count as double so let's delete the 'Other
+        // expenses' from adding to the invoiced total". The line stays in the table
+        // and in the plan; only the two totals leave it out, so the Forecast bar at
+        // the top of the Overview is departments and studio days alone.
+        $paidTotal += $otherPaid; $planTotal += $otherPlan;
         $earnedPlan += $otherPlan;   // counted as done: it is already entered
     }
 
@@ -525,22 +531,36 @@ function render_step_variance(array $v): void {
     [$vClass, $vTitle, $vText] = step_variance_verdict($v);
     $groups = ['finished' => 'Finished', 'running' => 'Running', 'not_started' => 'Not started'];
     $reserve = (float)($v['reserve'] ?? 0);
-    // THE RESERVE IS ALWAYS GREEN (David, 2026-11-17: "whatever is reserve should be
-    // green even if it's just 1 usd"). The bar used to draw the overruns as slices OF
-    // the reserve, so once they passed it the red and amber filled the bar and the
-    // reserve vanished. Now three parts side by side, each sized by its own amount:
-    // the reserve (green), what finished departments went over (red) and what running
-    // ones are expected to (amber). Anything above a cent gets a sliver you can see.
+    $left    = (float)($v['left'] ?? 0);
+    // THE OVERRUNS EAT THE RESERVE (David, 2026-12-08: "the overbudgeted departments
+    // should eat up all the reserves and have no green if the overbudgeted have
+    // passed the reserves. This bar should balance savings, overbudget and expected
+    // over"). This replaces the 2026-11-17 bar, which drew the whole reserve green
+    // beside the red, so a show 10,000 over still showed a green slice as if money
+    // were left. Now green is only what is LEFT of the reserve after the red (over
+    // budget) and amber (expected over) have taken theirs:
+    //   — still inside it: the bar is the reserve; red and amber eat in from the
+    //     left and the green is what remains. Even 1 USD left stays visible.
+    //   — past it: no green at all. Red and amber fill the bar, and a white mark
+    //     shows how far the reserve covered before it ran out.
+    //   — a reserve that is itself negative (the budget below the plan with not
+    //     enough saved to cover it) is drawn as a dark red shortfall first.
+    $locked   = max(0.0, (float)$v['locked']);
+    $expected = max(0.0, (float)$v['expected']);
     $resParts = [
-        ['sv-r-left',   $reserve,                       'Reserve'],
-        ['sv-r-locked', max(0.0, (float)$v['locked']),   'Over budget'],
-        ['sv-r-risk',   max(0.0, (float)$v['expected']), 'Expected over'],
+        ['sv-r-short',  max(0.0, -$reserve), 'Budget below the plan'],
+        ['sv-r-locked', $locked,             'Over budget'],
+        ['sv-r-risk',   $expected,           'Expected over'],
+        ['sv-r-left',   max(0.0, $left),     'Reserve left'],
     ];
     $resTotal = array_sum(array_column($resParts, 1));
     $resPct = function (float $x) use ($resTotal): float {
         if ($x <= SV_CENT || $resTotal <= SV_CENT) return 0.0;
         return max(2.0, min(100.0, $x / $resTotal * 100));
     };
+    // Where the reserve ran out, only when the overruns went past a positive one.
+    $resMark = ($reserve > SV_CENT && $left < -SV_CENT && $resTotal > SV_CENT)
+        ? round($reserve / $resTotal * 100, 2) : null;
     ?>
 <h3>Is the money on track <span class="muted">· every department against its own plan, never netted against another</span></h3>
 
@@ -556,13 +576,15 @@ function render_step_variance(array $v): void {
 <?php endif; ?>
 
 <div class="sv-heads">
-  <div class="sv-head<?= $v['locked'] > SV_CENT ? ' sv-locked' : '' ?>">
-    <span class="sv-lbl">Over budget</span>
-    <span class="sv-big"><?= e($m($v['locked'])) ?></span>
-    <span class="muted small">finished departments that cost more than their plan</span>
+  <?php // JUST THE LIST (David, 2026-12-08: "should only say Departments with
+        // overbudget and list the ones as they are, just delete the big red number,
+        // the text below it and make the rest of the text 50% bigger"). The total
+        // is in the sentence above and in the reserve bar; this box names who. ?>
+  <div class="sv-head sv-over-list<?= $v['locked'] > SV_CENT ? ' sv-locked' : '' ?>">
+    <span class="sv-lbl">Departments over budget</span>
     <?php if ($v['locked_steps']): ?><ul>
       <?php foreach ($v['locked_steps'] as [$n, $x]): ?><li><?= e($n) ?> +<?= e($m($x)) ?></li><?php endforeach; ?>
-    </ul><?php endif; ?>
+    </ul><?php else: ?><span class="muted">None</span><?php endif; ?>
   </div>
   <div class="sv-head<?= $v['expected'] > SV_CENT ? ' sv-risk' : '' ?>">
     <span class="sv-lbl">Overrun expected</span>
@@ -582,9 +604,14 @@ function render_step_variance(array $v): void {
       <?php if ($resTotal > SV_CENT): ?>
         <div class="sv-reserve"><?php foreach ($resParts as [$cls, $amt, $lbl]):
           if ($amt <= SV_CENT) continue; ?><i class="<?= $cls ?>" title="<?= e($lbl . ' ' . $m($amt)) ?>"
-             style="width:<?= e(fmt_num($resPct($amt), 1)) ?>%"></i><?php endforeach; ?></div>
-        <span class="sv-reserve-key muted small"><i class="sv-r-left"></i> reserve
-          <i class="sv-r-locked"></i> over budget <i class="sv-r-risk"></i> expected over</span>
+             style="width:<?= e(fmt_num($resPct($amt), 1)) ?>%"></i><?php endforeach;
+          if ($resMark !== null): ?><b class="sv-r-mark" style="left:<?= $resMark ?>%" title="<?= e('The reserve, ' . $m($reserve) . ', ran out here') ?>"></b><?php endif; ?></div>
+        <span class="sv-reserve-key muted small">
+          <?php if ($reserve < -SV_CENT): ?><i class="sv-r-short"></i> budget below the plan<?php endif; ?>
+          <?php if ($locked > SV_CENT): ?><i class="sv-r-locked"></i> over budget<?php endif; ?>
+          <?php if ($expected > SV_CENT): ?><i class="sv-r-risk"></i> expected over<?php endif; ?>
+          <?php if ($left > SV_CENT): ?><i class="sv-r-left"></i> reserve left<?php endif; ?>
+          <?php if ($resMark !== null): ?><i class="sv-r-mark-key"></i> where the <?= e($m($reserve)) ?> reserve ran out<?php endif; ?></span>
       <?php endif; ?>
       <span class="muted small"><?= e($m($v['reserve_base'])) ?> between the approved budget and the plan<?php
         if ($v['saved'] > SV_CENT): ?>, + <?= e($m($v['saved'])) ?> that finished departments saved<?php endif; ?>.</span>
@@ -603,24 +630,17 @@ function render_step_variance(array $v): void {
       // expense projection at the top any more — so that one is not a repeat and
       // still earns its place. Before sign-off it is today's projection, the same
       // number as the bar, and is hidden. ?>
+<?php // COMMITTED SO FAR AND THE FORECAST LEFT TOO (David, 2026-12-08): "let's get
+      // rid of it as we already have an invoiced number in the bars above", and
+      // "let's add the forecast at the actual pace as a bar below the invoiced
+      // bar". The forecast is now a bar in The money; Committed went. ?>
+<?php if ($v['plan_source'] === 'kickoff'): ?>
 <div class="dash-strip">
-  <?php if ($v['plan_source'] === 'kickoff'): ?>
   <div><span class="muted small">Plan at sign-off</span>
     <strong><?= e($m($v['plan_total'])) ?></strong>
     <?php if ($v['plan_date']): ?><span class="muted small">signed off <?= e($v['plan_date']) ?></span><?php endif; ?></div>
-  <?php endif; ?>
-  <?php // TWO FIGURES, KEPT APART (David, 2026-10-29). "Spent" is money that has
-        // actually left: paid invoices and paid expenses. "Committed" is what the
-        // show owes for the work done so far, paid or not: every invoice plus
-        // logged days nobody has invoiced yet. The forecast and the results below
-        // are built on Committed, because an unpaid invoice is still a cost. ?>
-  <div><span class="muted small">Committed so far</span>
-    <strong><?= e($m($v['spent'])) ?></strong>
-    <span class="muted small"><?= e($m($v['invoiced'])) ?> invoiced, the rest logged and not invoiced yet</span></div>
-  <div><span class="muted small">Forecast at the actual pace</span>
-    <strong class="<?= $v['budget'] !== null && $v['forecast'] > $v['budget'] + SV_CENT ? 'err' : '' ?>"><?= e($m($v['forecast'])) ?></strong>
-    <?php if ($v['pct_done'] !== null): ?><span class="muted small"><?= e(fmt_num($v['pct_done'] * 100, 0)) ?>% of the work done, weighted by plan</span><?php endif; ?></div>
 </div>
+<?php endif; ?>
 
 <?php // THE KEY ABOVE THE TABLE (David, 2026-11-17: "let's move these to the top of the
       // table"): read before the bars it explains, not after scrolling past them. ?>

@@ -723,25 +723,33 @@ if ($configured && $dbError === null) {
       // the show's progress below explain them rather than lead. Moved, not
       // copied — one strip, so the figures can only ever come out one way. ?>
 <h3>The money</h3>
-<?php // DRAWN AS BARS, ONE SCALE FOR ALL THREE (David, 2026-12-08: shown three
+<?php // DRAWN AS BARS, ONE SCALE FOR ALL OF THEM (David, 2026-12-08: shown three
       // mock-ups of this strip drawn like the department table below, "let's go
-      // with option C"). What we may spend, what we now expect to spend, and
-      // what has actually been invoiced, one under the other on the SAME scale,
-      // so which is longer is read before any number is. A white mark at the
-      // approved budget runs down all three; anything past it is hatched red.
+      // with option C"). What we may spend, what we now expect to spend, what has
+      // actually been invoiced and what the work is heading for, one under the
+      // other on the SAME scale, so which is longer is read before any number is.
+      // A white mark at the approved budget runs down all of them; anything past
+      // it is hatched red.
       //
       // ⚠ NO FIGURE WENT. Every number the old row of seven tiles carried is
       // still here, as text beside its bar: Budget vs Expenses under the
       // projection, Paid and Unpaid under Invoiced, the two final balances as
-      // the tiles underneath. The bars only add the picture; the figures are
-      // still the ones a person reads out in a meeting.
+      // the tiles underneath.
+      //
+      // EVERY BAR EXPLAINS ITSELF (David, 2026-12-08: "if you hover it shows you
+      // details, if you click in more, then a list with those expenses, invoices
+      // or departments show to see where the total is coming from"). Hovering a
+      // piece of a bar says what it is; each row is a <details>, so a click (or a
+      // tap, or Enter) opens the list its total is the sum of. No script: the
+      // browser does the opening, and the hover box is CSS.
       //
       // Revenue stays off it, for the reason it was taken off the tiles in
       // October: a client figure on a panel of costs gets read as profit.
-      //
-      // The scale is the longest of the three, so nothing overflows; zero or
-      // negative parts draw as nothing rather than as a bar going backwards.
-      $mbScale = max((float)($budgetAmount ?? 0), (float)$grandTotal, (float)$billed);
+      $mbFc       = $stepVar !== null ? (float)$stepVar['forecast'] : null;
+      $mbCommit   = $stepVar !== null ? (float)$stepVar['spent'] : null;
+      // The scale is the longest bar, so nothing overflows; zero or negative
+      // parts draw as nothing rather than as a bar going backwards.
+      $mbScale = max((float)($budgetAmount ?? 0), (float)$grandTotal, (float)$billed, (float)($mbFc ?? 0));
       $mbPct = function ($v) use ($mbScale) {
           return $mbScale > 0 ? round(max(0.0, (float)$v) / $mbScale * 100, 2) : 0;
       };
@@ -751,39 +759,107 @@ if ($configured && $dbError === null) {
           if ($mbPlan === null || (float)$v <= $budgetAmount) return null;
           return [$mbPlan, max(0, $mbPct($v) - $mbPlan)];
       };
+      $mbM = fn($v) => fmt_money_plain((float)$v, $cur);
+      // A share of something, for the hover boxes: "90% of the projection".
+      $mbShare = fn($part, $whole) => (float)$whole > 0 ? fmt_num((float)$part / (float)$whole * 100, 0) . '%' : '';
+      $mbPastBudget = fn($v) => $budgetAmount !== null && (float)$v > $budgetAmount
+          ? "Past the approved budget\n" . $mbM((float)$v - $budgetAmount) : '';
+
+      // ---- what the projection is made of: one line per department ---------
+      $mbDepts = [];
+      foreach ($proj['rows'] as $r) {
+          $sid = (int)$r['step']['id'];
+          if (!isset($mbDepts[$sid])) $mbDepts[$sid] = ['name' => (string)$r['step']['name'], 'cost' => 0.0, 'people' => 0, 'unpriced' => false];
+          if ($r['cost'] === null) $mbDepts[$sid]['unpriced'] = true;
+          else $mbDepts[$sid]['cost'] += (float)$r['cost'];
+          if (!empty($r['crew_id']) && empty($r['is_slot'])) $mbDepts[$sid]['people']++;
+      }
+      $mbPeopleCount = 0;
+      foreach ($mbDepts as $d) $mbPeopleCount += $d['people'];
+      $mbOtherItems = $proj['other'] ?? [];
+
+      // ---- the invoices, in dollars at the project's fixed rate --------------
+      $mbInv = [];
+      foreach ($invoices as $iv) {
+          $usd = fx_usd_or_own((float)$iv['amount'], $iv['currency'] ?? 'USD', $fxRates)[0];
+          if (!empty($iv['paid_date']))                                    $st = ['ok', 'paid ' . $iv['paid_date']];
+          elseif (!empty($iv['due_date']) && $iv['due_date'] < $todayStr) $st = ['err', 'overdue since ' . $iv['due_date']];
+          elseif (!empty($iv['due_date']))                                 $st = ['muted', 'due ' . $iv['due_date']];
+          else                                                             $st = ['muted', 'not paid yet'];
+          $mbInv[] = ['who' => trim((string)($iv['crew_name'] ?? '')) ?: '—',
+                      'dept' => trim((string)($iv['step_name'] ?? '')) ?: '—',
+                      'ref' => (string)($iv['invoice_ref'] ?? ''), 'issued' => (string)($iv['issued_date'] ?? ''),
+                      'usd' => $usd, 'paid' => !empty($iv['paid_date']), 'status' => $st];
+      }
+      $mbPaidN = count(array_filter($mbInv, fn($x) => $x['paid']));
+      $mbUnpaidN = count($mbInv) - $mbPaidN;
+
+      // ---- the forecast, department by department ---------------------------
+      $mbFcRows = [];
+      if ($stepVar !== null) {
+          $mbStateLbl = ['finished' => 'Finished', 'running' => 'Running', 'not_started' => 'Not started'];
+          foreach (['finished', 'running', 'not_started'] as $g) {
+              foreach ($stepVar['groups'][$g] as $k => $r) {
+                  if ($k === 'other') continue;   // left out of the forecast, see step_variance.php
+                  $mbFcRows[] = ['name' => $r['name'], 'state' => $mbStateLbl[$g], 'done' => $r['done'],
+                                 'done_text' => $r['done_text'], 'spent' => (float)$r['spent'],
+                                 'forecast' => (float)$r['forecast'], 'plan' => $r['plan']];
+              }
+          }
+      }
       $mbProjOver = $mbOver($grandTotal);
-      $mbBillOver = $mbOver($billed); ?>
+      $mbBillOver = $mbOver($billed);
+      $mbFcOver   = $mbFc !== null ? $mbOver($mbFc) : null; ?>
 <div class="money-bars">
   <?php // ---- Approved production budget ---- ?>
-  <div class="mb-row">
+  <details class="mb-wrap">
+  <summary class="mb-row">
     <div class="mb-name"><strong>Approved budget</strong>
-      <?php // TYPED IN, and the box is far down the page: a figure you can set
-            // should say where it is set. ?>
-      <a class="small" href="#budget-form">what we may spend · set it ↓</a></div>
-    <div class="mb-track" aria-hidden="true">
+      <span class="muted small"><?= $budgetChanges ? count($budgetChanges) . ' change' . (count($budgetChanges) === 1 ? '' : 's') . ' since sign-off' : 'what we may spend' ?></span></div>
+    <div class="mb-track">
       <?php if ($mbPlan !== null): ?>
-        <i class="mb-budget" style="width:<?= $mbPlan ?>%"></i>
+        <i class="mb-budget" style="width:<?= $mbPlan ?>%" data-tip="<?= e("Approved production budget\n" . $mbM($budgetAmount) . ($budgetChanges ? "\nchanged " . count($budgetChanges) . ' time' . (count($budgetChanges) === 1 ? '' : 's') . ' since sign-off' : '')) ?>"></i>
         <i class="mb-plan" style="left:<?= $mbPlan ?>%"><span>approved budget</span></i>
       <?php endif; ?>
     </div>
     <div class="mb-figs">
-      <strong><?= $budgetAmount === null ? '—' : e(fmt_money_plain($budgetAmount, $cur)) ?></strong>
+      <strong><?= $budgetAmount === null ? '—' : e($mbM($budgetAmount)) ?></strong>
       <?php if ($budgetAmount === null): ?><span class="muted small">no approved budget yet</span><?php endif; ?>
     </div>
+  </summary>
+  <div class="mb-list">
+    <?php if ($budgetChanges): ?>
+      <table>
+        <thead><tr><th>When</th><th>Who</th><th class="num">Was</th><th class="num">Now</th><th>Why</th></tr></thead>
+        <tbody><?php foreach ($budgetChanges as $bc): ?>
+          <tr><td><?= e(substr((string)$bc['changed_at'], 0, 16)) ?></td><td><?= e($bc['changed_by']) ?></td>
+            <td class="num"><?= $bc['old_amount'] === null ? '—' : e(fmt_money_plain((float)$bc['old_amount'], (string)($bc['old_currency'] ?: 'USD'))) ?></td>
+            <td class="num"><?= $bc['new_amount'] === null ? '—' : e(fmt_money_plain((float)$bc['new_amount'], (string)($bc['new_currency'] ?: 'USD'))) ?></td>
+            <td><?= e($bc['reason']) ?></td></tr>
+        <?php endforeach; ?></tbody>
+      </table>
+    <?php else: ?>
+      <p class="muted small">No change since it was set.</p>
+    <?php endif; ?>
+    <?php // TYPED IN, and the box is far down the page: a figure you can set
+          // should say where it is set. ?>
+    <p class="small"><a href="#budget-form">Set or change it in the box further down ↓</a></p>
   </div>
+  </details>
 
   <?php // ---- Expense projection (renamed from Current forecast cost 2026-12-08),
         //      split into what it is made of ---- ?>
-  <div class="mb-row">
+  <details class="mb-wrap">
+  <summary class="mb-row">
     <div class="mb-name"><strong>Expense projection</strong>
       <span class="muted small">people<?= !empty($proj['other_total']) ? ' + other' : '' ?><?= !empty($proj['studio_total']) ? ' + studio' : '' ?></span></div>
-    <div class="mb-track" aria-hidden="true">
+    <div class="mb-track">
       <span class="mb-fill">
-        <i class="mb-people" style="width:<?= $mbPct($proj['total']) ?>%"></i>
-        <i class="mb-other" style="width:<?= $mbPct($proj['other_total'] ?? 0) ?>%"></i>
-        <i class="mb-studio" style="width:<?= $mbPct($proj['studio_total'] ?? 0) ?>%"></i>
+        <i class="mb-people" style="width:<?= $mbPct($proj['total']) ?>%" data-tip="<?= e("People\n" . $mbM($proj['total']) . ' · ' . $mbShare($proj['total'], $grandTotal) . " of the projection\n" . count($mbDepts) . ' departments, ' . $mbPeopleCount . ' people') ?>"></i>
+        <i class="mb-other" style="width:<?= $mbPct($proj['other_total'] ?? 0) ?>%" data-tip="<?= e("Other expenses\n" . $mbM($proj['other_total'] ?? 0) . ' · ' . count($mbOtherItems) . ' item' . (count($mbOtherItems) === 1 ? '' : 's')) ?>"></i>
+        <i class="mb-studio" style="width:<?= $mbPct($proj['studio_total'] ?? 0) ?>%" data-tip="<?= e("Studio fixed cost\n" . $mbM($proj['studio_total'] ?? 0)) ?>"></i>
       </span>
-      <?php if ($mbProjOver): ?><i class="mb-over" style="left:<?= $mbProjOver[0] ?>%;width:<?= $mbProjOver[1] ?>%"></i><?php endif; ?>
+      <?php if ($mbProjOver): ?><i class="mb-over" style="left:<?= $mbProjOver[0] ?>%;width:<?= $mbProjOver[1] ?>%" data-tip="<?= e($mbPastBudget($grandTotal)) ?>"></i><?php endif; ?>
       <?php if ($mbPlan !== null): ?><i class="mb-plan" style="left:<?= $mbPlan ?>%"></i><?php endif; ?>
     </div>
     <div class="mb-figs">
@@ -794,7 +870,7 @@ if ($configured && $dbError === null) {
       <?php if ($variance !== null): ?>
         <span class="<?= $variance < 0 ? 'err' : 'ok' ?> small">
           <?= $variance == 0 ? 'ON BUDGET'
-              : e(fmt_money_plain(abs($variance), $cur)) . ($variance < 0 ? ' OVER BUDGET' : ' UNDER BUDGET') ?></span>
+              : e($mbM(abs($variance))) . ($variance < 0 ? ' OVER BUDGET' : ' UNDER BUDGET') ?></span>
       <?php else: ?>
         <span class="muted small"><?= e($varianceWhy) ?></span>
       <?php endif; ?>
@@ -802,35 +878,133 @@ if ($configured && $dbError === null) {
         <span class="warn-text small"><?= e(fmt_num($proj['unpriced_days'], 1)) ?> days unpriced</span>
       <?php endif; ?>
     </div>
+  </summary>
+  <div class="mb-list">
+    <table>
+      <thead><tr><th>Department</th><th class="num">People</th><th class="num">Cost</th><th class="num">Share</th></tr></thead>
+      <tbody>
+      <?php foreach ($mbDepts as $d): ?>
+        <tr><td><i class="mb-key mb-people"></i><?= e($d['name']) ?><?php if ($d['unpriced']): ?> <span class="warn-text small">has unpriced days</span><?php endif; ?></td>
+          <td class="num"><?= (int)$d['people'] ?></td><td class="num"><?= e($mbM($d['cost'])) ?></td>
+          <td class="num muted"><?= e($mbShare($d['cost'], $grandTotal)) ?></td></tr>
+      <?php endforeach; ?>
+      <?php foreach ($mbOtherItems as $x): $xa = (float)($x['amount_usd'] ?? $x['amount']); ?>
+        <tr><td><i class="mb-key mb-other"></i><?= e(trim((string)$x['category']) ?: 'Other') ?> · <?= e($x['description']) ?><?php
+            if (!empty($x['vendor'])): ?> <span class="muted small"><?= e($x['vendor']) ?></span><?php endif; ?></td>
+          <td class="num muted"><?= !empty($x['paid_date']) ? 'paid' : '' ?></td><td class="num"><?= e($mbM($xa)) ?></td>
+          <td class="num muted"><?= e($mbShare($xa, $grandTotal)) ?></td></tr>
+      <?php endforeach; ?>
+      <?php if (!empty($proj['studio_total'])): ?>
+        <tr><td><i class="mb-key mb-studio"></i>Studio fixed cost<?php if (!empty($proj['studio']['planned_days'])): ?>
+            <span class="muted small"><?= e(fmt_num((float)$proj['studio']['planned_days'], 1)) ?> studio days</span><?php endif; ?></td>
+          <td class="num"></td><td class="num"><?= e($mbM($proj['studio_total'])) ?></td>
+          <td class="num muted"><?= e($mbShare($proj['studio_total'], $grandTotal)) ?></td></tr>
+      <?php endif; ?>
+      </tbody>
+      <tfoot><tr><th>Total</th><th class="num"><?= (int)$mbPeopleCount ?></th><th class="num"><?= e($mbM($grandTotal)) ?></th><th></th></tr></tfoot>
+    </table>
   </div>
+  </details>
 
   <?php // ---- Invoiced, split into paid and unpaid ---- ?>
-  <div class="mb-row">
+  <details class="mb-wrap">
+  <summary class="mb-row">
     <div class="mb-name"><strong>Invoiced</strong>
       <span class="muted small"><?= count($invoices) ?> invoice<?= count($invoices) === 1 ? '' : 's' ?> · paid + unpaid</span></div>
-    <div class="mb-track" aria-hidden="true">
+    <div class="mb-track">
       <span class="mb-fill">
-        <i class="mb-paid" style="width:<?= $mbPct($paid) ?>%"></i>
-        <i class="mb-unpaid" style="width:<?= $mbPct($unpaid) ?>%"></i>
+        <i class="mb-paid" style="width:<?= $mbPct($paid) ?>%" data-tip="<?= e("Paid\n" . $mbM($paid) . ' · ' . $mbPaidN . ' invoice' . ($mbPaidN === 1 ? '' : 's') . "\nmoney that has left") ?>"></i>
+        <i class="mb-unpaid" style="width:<?= $mbPct($unpaid) ?>%" data-tip="<?= e("Unpaid\n" . $mbM($unpaid) . ' · ' . $mbUnpaidN . ' invoice' . ($mbUnpaidN === 1 ? '' : 's') . ($overdue ? "\n" . $overdue . ' overdue' : '')) ?>"></i>
       </span>
-      <?php if ($mbBillOver): ?><i class="mb-over" style="left:<?= $mbBillOver[0] ?>%;width:<?= $mbBillOver[1] ?>%"></i><?php endif; ?>
+      <?php if ($mbBillOver): ?><i class="mb-over" style="left:<?= $mbBillOver[0] ?>%;width:<?= $mbBillOver[1] ?>%" data-tip="<?= e($mbPastBudget($billed)) ?>"></i><?php endif; ?>
       <?php if ($mbPlan !== null): ?><i class="mb-plan" style="left:<?= $mbPlan ?>%"></i><?php endif; ?>
     </div>
     <div class="mb-figs">
-      <strong><?= e(fmt_money_plain($billed, $cur)) ?></strong>
+      <strong><?= e($mbM($billed)) ?></strong>
       <span class="muted small"><?= e(number_format($paid, 2)) ?> paid · <?= e(number_format($unpaid, 2)) ?> unpaid</span>
       <?php if ($overdue): ?><span class="err small"><?= $overdue ?> overdue</span><?php endif; ?>
     </div>
+  </summary>
+  <div class="mb-list">
+    <?php if ($mbInv): ?>
+    <table>
+      <thead><tr><th>Who</th><th>Department</th><th>Reference</th><th>Issued</th><th class="num">Amount</th><th>Status</th></tr></thead>
+      <tbody><?php foreach ($mbInv as $x): ?>
+        <tr><td><i class="mb-key <?= $x['paid'] ? 'mb-paid' : 'mb-unpaid' ?>"></i><?= e($x['who']) ?></td><td><?= e($x['dept']) ?></td>
+          <td class="muted"><?= e($x['ref']) ?></td><td class="muted"><?= e($x['issued']) ?></td>
+          <td class="num"><?= e($mbM($x['usd'])) ?></td><td class="<?= e($x['status'][0]) ?> small"><?= e($x['status'][1]) ?></td></tr>
+      <?php endforeach; ?></tbody>
+      <tfoot><tr><th colspan="4">Total</th><th class="num"><?= e($mbM($billed)) ?></th><th></th></tr></tfoot>
+    </table>
+    <?php else: ?><p class="muted small">Nothing invoiced yet.</p><?php endif; ?>
+    <p class="small"><a href="?project=<?= $projectId ?>&amp;tab=invoices">Open the Invoices tab</a></p>
   </div>
+  </details>
+
+  <?php // ---- Forecast at the actual pace (David, 2026-12-08: "let's add the
+        //      forecast at the actual pace as a bar below the invoiced bar"). The
+        //      same figure "Is the money on track" works out, department by
+        //      department: committed ÷ work done, or the department's cost once
+        //      it has finished. Other expenses are left out of it (David, the same
+        //      day), so a cost entered as an expense and later invoiced is not
+        //      counted twice. Solid is what is committed so far, the lighter part
+        //      is what the pace says is still to come. ---- ?>
+  <?php if ($mbFc !== null): ?>
+  <details class="mb-wrap">
+  <summary class="mb-row">
+    <div class="mb-name"><strong>Forecast at the actual pace</strong>
+      <span class="muted small"><?= $stepVar['pct_done'] !== null ? e(fmt_num($stepVar['pct_done'] * 100, 0)) . '% of the work done' : 'departments' ?></span></div>
+    <div class="mb-track">
+      <span class="mb-fill">
+        <i class="mb-commit" style="width:<?= $mbPct(min($mbCommit, $mbFc)) ?>%" data-tip="<?= e("Committed so far\n" . $mbM($mbCommit) . "\ninvoiced, plus logged days not invoiced yet") ?>"></i>
+        <i class="mb-tocome" style="width:<?= $mbPct($mbFc - $mbCommit) ?>%" data-tip="<?= e("Still to come at the current pace\n" . $mbM(max(0, $mbFc - $mbCommit))) ?>"></i>
+      </span>
+      <?php if ($mbFcOver): ?><i class="mb-over" style="left:<?= $mbFcOver[0] ?>%;width:<?= $mbFcOver[1] ?>%" data-tip="<?= e($mbPastBudget($mbFc)) ?>"></i><?php endif; ?>
+      <?php if ($mbPlan !== null): ?><i class="mb-plan" style="left:<?= $mbPlan ?>%"></i><?php endif; ?>
+    </div>
+    <div class="mb-figs">
+      <strong class="<?= $budgetAmount !== null && $mbFc > $budgetAmount + 0.005 ? 'err' : '' ?>"><?= e($mbM($mbFc)) ?></strong>
+      <?php if ($budgetAmount !== null): $fcGap = $budgetAmount - $mbFc; ?>
+        <span class="<?= $fcGap < 0 ? 'err' : 'ok' ?> small"><?= abs($fcGap) < 0.005 ? 'ON BUDGET'
+            : e($mbM(abs($fcGap))) . ($fcGap < 0 ? ' OVER BUDGET' : ' UNDER BUDGET') ?></span>
+      <?php endif; ?>
+      <span class="muted small"><?= e($mbM($mbCommit)) ?> committed so far</span>
+    </div>
+  </summary>
+  <div class="mb-list">
+    <table>
+      <thead><tr><th>Department</th><th>Status</th><th>Work done</th><th class="num">Committed</th><th class="num">Forecast at the end</th><th class="num">Against its plan</th></tr></thead>
+      <tbody><?php foreach ($mbFcRows as $x): $dPlan = $x['plan'] !== null ? $x['forecast'] - (float)$x['plan'] : null; ?>
+        <tr><td><i class="mb-key mb-commit"></i><?= e($x['name']) ?></td><td class="muted"><?= e($x['state']) ?></td>
+          <td class="muted"><?= e($x['done_text']) ?></td>
+          <td class="num"><?= e($mbM($x['spent'])) ?></td><td class="num"><?= e($mbM($x['forecast'])) ?></td>
+          <td class="num <?= $dPlan !== null && $dPlan > 0.005 ? 'err' : ($dPlan !== null && $dPlan < -0.005 ? 'ok' : 'muted') ?>"><?=
+            $dPlan === null ? '—' : (abs($dPlan) < 0.005 ? 'on plan' : ($dPlan > 0 ? '+' : '−') . e($mbM(abs($dPlan)))) ?></td></tr>
+      <?php endforeach; ?>
+      <?php foreach ($stepVar['unmatched'] as $role => $amt): ?>
+        <tr><td><i class="mb-key mb-tocome"></i><?= e($role) ?></td><td class="muted" colspan="2">signed off, no longer on a department</td>
+          <td class="num">—</td><td class="num"><?= e($mbM($amt)) ?></td><td class="num muted">—</td></tr>
+      <?php endforeach; ?></tbody>
+      <tfoot><tr><th colspan="3">Total</th><th class="num"><?= e($mbM($mbCommit)) ?></th><th class="num"><?= e($mbM($mbFc)) ?></th><th></th></tr></tfoot>
+    </table>
+    <?php if (!empty($proj['other_total'])): ?>
+      <p class="muted small">Other expenses (<?= e($mbM($proj['other_total'])) ?>) are not in this forecast, so a cost that is
+        entered as an expense and later invoiced is not counted twice.</p>
+    <?php endif; ?>
+  </div>
+  </details>
+  <?php endif; ?>
 
   <div class="mb-legend small">
-    <span><i class="mb-people"></i>people <?= e(number_format($proj['total'], 2)) ?></span>
-    <?php if (!empty($proj['other_total'])): ?><span><i class="mb-other"></i>other <?= e(number_format($proj['other_total'], 2)) ?></span><?php endif; ?>
-    <?php if (!empty($proj['studio_total'])): ?><span><i class="mb-studio"></i>studio fixed cost <?= e(number_format($proj['studio_total'], 2)) ?></span><?php endif; ?>
+    <span><i class="mb-people"></i>people</span>
+    <?php if (!empty($proj['other_total'])): ?><span><i class="mb-other"></i>other</span><?php endif; ?>
+    <?php if (!empty($proj['studio_total'])): ?><span><i class="mb-studio"></i>studio fixed cost</span><?php endif; ?>
     <span><i class="mb-paid"></i>paid</span>
     <span><i class="mb-unpaid"></i>unpaid</span>
+    <?php if ($mbFc !== null): ?><span><i class="mb-commit"></i>committed so far</span><span><i class="mb-tocome"></i>still to come</span><?php endif; ?>
     <span><i class="mb-over"></i>past the approved budget</span>
     <span><i class="mb-key-plan"></i>the approved budget</span>
+    <span class="muted">· hover a bar for details, click a row for the list behind it</span>
   </div>
 
   <?php // THE TWO FINAL BALANCES, as tiles under the bars. The sign is spelled
