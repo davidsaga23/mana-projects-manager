@@ -723,104 +723,148 @@ if ($configured && $dbError === null) {
       // the show's progress below explain them rather than lead. Moved, not
       // copied — one strip, so the figures can only ever come out one way. ?>
 <h3>The money</h3>
-<div class="dash-strip">
-  <?php // SEVEN FIGURES, IN THE ORDER DAVID LISTED THEM on 2026-10-12, and they
-        // are all about COST. What we may spend, what we now expect to spend,
-        // whether that is inside the approval; then what has actually been
-        // billed to us, how much of that is settled, how much is not, and what
-        // is still to come.
-        //
-        // Revenue was here for a week and was removed with this change. It took
-        // part in no sum, which is exactly why it had to go: a client figure
-        // sitting on a panel of costs gets read as profit by somebody skimming. ?>
-  <div><span class="muted small">Approved production budget</span>
-    <strong><?= $budgetAmount === null ? '—' : e(fmt_money_plain($budgetAmount, $cur)) ?></strong>
-    <?php // Both of these are TYPED IN, and the box is far down the page — further
-          // since the Cost to date panel went in above it. A figure you can set
-          // should say where it is set. ?>
-    <a class="muted small" href="#budget-form">what we may spend · set it ↓</a></div>
-  <?php // RENAMED 2026-10-05 (David): "Projected cost" sounded like a figure
-         // agreed once at the start. It is recomputed on every page load from
-         // the current pipeline, staffing and rates, so the name now says which
-         // of the two it is. Sentence case, like every other label on this strip.
-         // RENAMED AGAIN 2026-12-08 (David): "Current forecast cost" → "Expense
-         // projection", and "Budget variance" → "Budget vs Expenses". Same figures.
-         ?>
-  <div><span class="muted small">Expense projection</span>
-    <strong><?= $grandTotal > 0 ? e(fmt_money_plain($grandTotal, $proj['currency'])) : '—' ?></strong>
-    <?php if (!empty($proj['other_total']) || !empty($proj['studio_total'])): ?>
-      <span class="muted small">
-        <?= e(number_format($proj['total'], 2)) ?> people
-        <?php if (!empty($proj['other_total'])): ?>+ <?= e(number_format($proj['other_total'], 2)) ?> other<?php endif; ?>
-        <?php if (!empty($proj['studio_total'])): ?>+ <?= e(number_format($proj['studio_total'], 2)) ?> studio fixed cost<?php endif; ?>
+<?php // DRAWN AS BARS, ONE SCALE FOR ALL THREE (David, 2026-12-08: shown three
+      // mock-ups of this strip drawn like the department table below, "let's go
+      // with option C"). What we may spend, what we now expect to spend, and
+      // what has actually been invoiced, one under the other on the SAME scale,
+      // so which is longer is read before any number is. A white mark at the
+      // approved budget runs down all three; anything past it is hatched red.
+      //
+      // ⚠ NO FIGURE WENT. Every number the old row of seven tiles carried is
+      // still here, as text beside its bar: Budget vs Expenses under the
+      // projection, Paid and Unpaid under Invoiced, the two final balances as
+      // the tiles underneath. The bars only add the picture; the figures are
+      // still the ones a person reads out in a meeting.
+      //
+      // Revenue stays off it, for the reason it was taken off the tiles in
+      // October: a client figure on a panel of costs gets read as profit.
+      //
+      // The scale is the longest of the three, so nothing overflows; zero or
+      // negative parts draw as nothing rather than as a bar going backwards.
+      $mbScale = max((float)($budgetAmount ?? 0), (float)$grandTotal, (float)$billed);
+      $mbPct = function ($v) use ($mbScale) {
+          return $mbScale > 0 ? round(max(0.0, (float)$v) / $mbScale * 100, 2) : 0;
+      };
+      $mbPlan = $budgetAmount !== null ? $mbPct($budgetAmount) : null;
+      // The red hatch from the approved budget to the end of a bar, or nothing.
+      $mbOver = function ($v) use ($mbPct, $mbPlan, $budgetAmount) {
+          if ($mbPlan === null || (float)$v <= $budgetAmount) return null;
+          return [$mbPlan, max(0, $mbPct($v) - $mbPlan)];
+      };
+      $mbProjOver = $mbOver($grandTotal);
+      $mbBillOver = $mbOver($billed); ?>
+<div class="money-bars">
+  <?php // ---- Approved production budget ---- ?>
+  <div class="mb-row">
+    <div class="mb-name"><strong>Approved budget</strong>
+      <?php // TYPED IN, and the box is far down the page: a figure you can set
+            // should say where it is set. ?>
+      <a class="small" href="#budget-form">what we may spend · set it ↓</a></div>
+    <div class="mb-track" aria-hidden="true">
+      <?php if ($mbPlan !== null): ?>
+        <i class="mb-budget" style="width:<?= $mbPlan ?>%"></i>
+        <i class="mb-plan" style="left:<?= $mbPlan ?>%"><span>approved budget</span></i>
+      <?php endif; ?>
+    </div>
+    <div class="mb-figs">
+      <strong><?= $budgetAmount === null ? '—' : e(fmt_money_plain($budgetAmount, $cur)) ?></strong>
+      <?php if ($budgetAmount === null): ?><span class="muted small">no approved budget yet</span><?php endif; ?>
+    </div>
+  </div>
+
+  <?php // ---- Expense projection (renamed from Current forecast cost 2026-12-08),
+        //      split into what it is made of ---- ?>
+  <div class="mb-row">
+    <div class="mb-name"><strong>Expense projection</strong>
+      <span class="muted small">people<?= !empty($proj['other_total']) ? ' + other' : '' ?><?= !empty($proj['studio_total']) ? ' + studio' : '' ?></span></div>
+    <div class="mb-track" aria-hidden="true">
+      <span class="mb-fill">
+        <i class="mb-people" style="width:<?= $mbPct($proj['total']) ?>%"></i>
+        <i class="mb-other" style="width:<?= $mbPct($proj['other_total'] ?? 0) ?>%"></i>
+        <i class="mb-studio" style="width:<?= $mbPct($proj['studio_total'] ?? 0) ?>%"></i>
       </span>
-    <?php endif; ?>
-    <?php if ($proj['unpriced_days'] > 0): ?>
-      <span class="warn-text small"><?= e(fmt_num($proj['unpriced_days'], 1)) ?> days unpriced</span>
-    <?php endif; ?></div>
-  <?php // ⚠ THE SIGN IS SPELLED OUT, NOT LEFT TO A MINUS. "-2,000.00 USD"
-        // against a budget is read at a glance as "2,000 left" by anybody not
-        // looking closely, and this is the figure the whole panel exists for.
-        // The absolute amount plus the word is unambiguous either way up. ?>
-  <div><span class="muted small">Budget vs Expenses</span>
-    <strong class="<?= $variance !== null ? ($variance < 0 ? 'err' : 'ok') : '' ?>">
-      <?= $variance === null ? '—' : e(fmt_money_plain(abs($variance), $cur)) ?></strong>
-    <?php if ($variance !== null): ?>
-      <?php // Dead level is its own answer. "0.00 UNDER BUDGET" is true and reads
-            // as a near miss; spending the budget exactly is neither under nor
-            // over, and saying so costs one branch. ?>
-      <span class="<?= $variance < 0 ? 'err' : 'ok' ?> small">
-        <?= $variance < 0 ? 'OVER BUDGET' : ($variance > 0 ? 'UNDER BUDGET' : 'ON BUDGET') ?></span>
-    <?php else: ?>
-      <span class="muted small"><?= e($varianceWhy) ?></span>
-    <?php endif; ?></div>
-  <div><span class="muted small">Invoiced</span><strong><?= e(fmt_money_plain($billed, $cur)) ?></strong>
-    <span class="muted small"><?= count($invoices) ?> invoice(s)</span></div>
-  <?php // Paid and Unpaid add up to Invoiced, deliberately shown as three tiles
-        // rather than one with a split underneath: "how much have we actually
-        // parted with" is its own question, and it was only answerable from the
-        // Cost to date panel further down until now. ?>
-  <div><span class="muted small">Paid</span>
-    <strong><?= e(fmt_money_plain($paid, $cur)) ?></strong>
-    <span class="muted small">money that has left</span></div>
-  <div><span class="muted small">Unpaid</span>
-    <strong class="<?= $overdue ? 'err' : '' ?>"><?= e(fmt_money_plain($unpaid, $cur)) ?></strong>
-    <?php if ($overdue): ?><span class="err small"><?= $overdue ?> overdue</span><?php endif; ?></div>
-  <?php // ⚠ THE SIGN IS SPELLED OUT, exactly as it is on Budget vs Expenses and for
-        // the same reason: a bare minus in front of money is read as "less" by
-        // anybody not looking closely, and these two are the figures somebody
-        // carries into a meeting.
-        //
-        // The TINT is on these two tiles and nowhere else (David, 2026-10-12:
-        // the colour goes on "just the final balance number"). Yellow is the
-        // same --warn-tint the pending staffing slots use, so "not settled yet"
-        // reads identically on both screens; green only once it is really over.
-        //
-        // $finalClass is computed once rather than twice: two tiles that could
-        // disagree about whether the show is finished would be worse than
-        // either answer. ?>
+      <?php if ($mbProjOver): ?><i class="mb-over" style="left:<?= $mbProjOver[0] ?>%;width:<?= $mbProjOver[1] ?>%"></i><?php endif; ?>
+      <?php if ($mbPlan !== null): ?><i class="mb-plan" style="left:<?= $mbPlan ?>%"></i><?php endif; ?>
+    </div>
+    <div class="mb-figs">
+      <strong><?= $grandTotal > 0 ? e(fmt_money_plain($grandTotal, $proj['currency'])) : '—' ?></strong>
+      <?php // ⚠ THE SIGN IS SPELLED OUT, NOT LEFT TO A MINUS. "-2,000.00 USD"
+            // against a budget is read at a glance as "2,000 left". Dead level is
+            // its own answer: "0.00 UNDER BUDGET" reads as a near miss. ?>
+      <?php if ($variance !== null): ?>
+        <span class="<?= $variance < 0 ? 'err' : 'ok' ?> small">
+          <?= $variance == 0 ? 'ON BUDGET'
+              : e(fmt_money_plain(abs($variance), $cur)) . ($variance < 0 ? ' OVER BUDGET' : ' UNDER BUDGET') ?></span>
+      <?php else: ?>
+        <span class="muted small"><?= e($varianceWhy) ?></span>
+      <?php endif; ?>
+      <?php if ($proj['unpriced_days'] > 0): ?>
+        <span class="warn-text small"><?= e(fmt_num($proj['unpriced_days'], 1)) ?> days unpriced</span>
+      <?php endif; ?>
+    </div>
+  </div>
+
+  <?php // ---- Invoiced, split into paid and unpaid ---- ?>
+  <div class="mb-row">
+    <div class="mb-name"><strong>Invoiced</strong>
+      <span class="muted small"><?= count($invoices) ?> invoice<?= count($invoices) === 1 ? '' : 's' ?> · paid + unpaid</span></div>
+    <div class="mb-track" aria-hidden="true">
+      <span class="mb-fill">
+        <i class="mb-paid" style="width:<?= $mbPct($paid) ?>%"></i>
+        <i class="mb-unpaid" style="width:<?= $mbPct($unpaid) ?>%"></i>
+      </span>
+      <?php if ($mbBillOver): ?><i class="mb-over" style="left:<?= $mbBillOver[0] ?>%;width:<?= $mbBillOver[1] ?>%"></i><?php endif; ?>
+      <?php if ($mbPlan !== null): ?><i class="mb-plan" style="left:<?= $mbPlan ?>%"></i><?php endif; ?>
+    </div>
+    <div class="mb-figs">
+      <strong><?= e(fmt_money_plain($billed, $cur)) ?></strong>
+      <span class="muted small"><?= e(number_format($paid, 2)) ?> paid · <?= e(number_format($unpaid, 2)) ?> unpaid</span>
+      <?php if ($overdue): ?><span class="err small"><?= $overdue ?> overdue</span><?php endif; ?>
+    </div>
+  </div>
+
+  <div class="mb-legend small">
+    <span><i class="mb-people"></i>people <?= e(number_format($proj['total'], 2)) ?></span>
+    <?php if (!empty($proj['other_total'])): ?><span><i class="mb-other"></i>other <?= e(number_format($proj['other_total'], 2)) ?></span><?php endif; ?>
+    <?php if (!empty($proj['studio_total'])): ?><span><i class="mb-studio"></i>studio fixed cost <?= e(number_format($proj['studio_total'], 2)) ?></span><?php endif; ?>
+    <span><i class="mb-paid"></i>paid</span>
+    <span><i class="mb-unpaid"></i>unpaid</span>
+    <span><i class="mb-over"></i>past the approved budget</span>
+    <span><i class="mb-key-plan"></i>the approved budget</span>
+  </div>
+
+  <?php // THE TWO FINAL BALANCES, as tiles under the bars. The sign is spelled
+        // out, as on Budget vs Expenses. The TINT is on these two and nowhere
+        // else (David, 2026-10-12: the colour goes on "just the final balance
+        // number"): amber while not settled, green once it really is over.
+        // $finalClass is computed once so the two can never disagree. ?>
   <?php $finalClass = $isFinal ? 'tile-final' : 'tile-pending'; ?>
-  <div class="<?= $finalClass ?>"><span class="muted small">Final balance — invoiced</span>
-    <strong class="<?= $finalVsInvoiced !== null && $finalVsInvoiced < 0 ? 'err' : '' ?>">
-      <?= $finalVsInvoiced === null ? '—' : e(fmt_money_plain(abs($finalVsInvoiced), $cur)) ?></strong>
-    <?php if ($finalVsInvoiced === null): ?>
-      <span class="muted small">no approved budget yet</span>
-    <?php elseif ($finalVsInvoiced < 0): ?>
-      <span class="err small">OVER BUDGET</span>
-    <?php else: ?>
-      <span class="muted small">approved less everything billed</span>
-    <?php endif; ?></div>
-  <div class="<?= $finalClass ?>"><span class="muted small">Final balance — paid</span>
-    <strong class="<?= $finalVsPaid !== null && $finalVsPaid < 0 ? 'err' : '' ?>">
-      <?= $finalVsPaid === null ? '—' : e(fmt_money_plain(abs($finalVsPaid), $cur)) ?></strong>
-    <?php if ($finalVsPaid === null): ?>
-      <span class="muted small">no approved budget yet</span>
-    <?php elseif ($finalVsPaid < 0): ?>
-      <span class="err small">OVER BUDGET</span>
-    <?php else: ?>
-      <span class="<?= $isFinal ? 'ok' : 'muted' ?> small">
-        <?= $isFinal ? 'FINAL' : e($finalWhy) ?></span>
-    <?php endif; ?></div>
+  <div class="mb-finals">
+    <div class="<?= $finalClass ?>">
+      <div><span class="muted small">Final balance — invoiced</span>
+        <?php if ($finalVsInvoiced === null): ?>
+          <span class="muted small">no approved budget yet</span>
+        <?php elseif ($finalVsInvoiced < 0): ?>
+          <span class="err small">OVER BUDGET</span>
+        <?php else: ?>
+          <span class="muted small">approved less everything invoiced</span>
+        <?php endif; ?></div>
+      <strong class="<?= $finalVsInvoiced !== null && $finalVsInvoiced < 0 ? 'err' : '' ?>">
+        <?= $finalVsInvoiced === null ? '—' : e(fmt_money_plain(abs($finalVsInvoiced), $cur)) ?></strong>
+    </div>
+    <div class="<?= $finalClass ?>">
+      <div><span class="muted small">Final balance — paid</span>
+        <?php if ($finalVsPaid === null): ?>
+          <span class="muted small">no approved budget yet</span>
+        <?php elseif ($finalVsPaid < 0): ?>
+          <span class="err small">OVER BUDGET</span>
+        <?php else: ?>
+          <span class="<?= $isFinal ? 'ok' : 'muted' ?> small"><?= $isFinal ? 'FINAL' : e($finalWhy) ?></span>
+        <?php endif; ?></div>
+      <strong class="<?= $finalVsPaid !== null && $finalVsPaid < 0 ? 'err' : '' ?>">
+        <?= $finalVsPaid === null ? '—' : e(fmt_money_plain(abs($finalVsPaid), $cur)) ?></strong>
+    </div>
+  </div>
 </div>
 
 <?php // Said once, under the strip, because the pair invites exactly this
