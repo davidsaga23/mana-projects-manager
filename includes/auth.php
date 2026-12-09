@@ -568,7 +568,13 @@ function artist_may_post(): bool {
         // save_digest_pref (2026-11-17, migration 104): which of the two daily
         // email summaries they get. ⚠ NO ID TO FORGE: digest_set_pref() is
         // handed effective_crew_id(), and the only thing posted is the choice.
-        'home.php' => ['save_profile', 'request_day_off', 'withdraw_day_off', 'save_digest_pref'],
+        // request_carryover / withdraw_carryover (2026-12-09, migration 112):
+        // asking to carry their own unused PTO into next year. ⚠ NO ID TO FORGE
+        // for asking: pto_request_carryover() is handed effective_crew_id() and
+        // checks the December window and the balance itself. Withdrawing deletes
+        // only WHERE crew_id is the asker's own AND it is still pending.
+        'home.php' => ['save_profile', 'request_day_off', 'withdraw_day_off', 'save_digest_pref',
+                       'request_carryover', 'withdraw_carryover'],
         // save_invoice_details: the name, address, tax ID and bank details on
         // their own invoice (2026-11-11, finance_install_18). ⚠ NO ID TO FORGE
         // either: invoice.php saves to effective_crew_id() unless the asker is

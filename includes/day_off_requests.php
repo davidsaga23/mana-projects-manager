@@ -21,6 +21,7 @@
 require_once __DIR__ . '/absences.php';
 require_once __DIR__ . '/notify.php';
 require_once __DIR__ . '/mailer.php';
+require_once __DIR__ . '/pto.php';        // PTO and Sick days (migration 112)
 
 /** Has migration 101 run? */
 function day_off_requests_available(PDO $pdo): bool {
@@ -42,13 +43,25 @@ function day_off_range_phrase(string $from, string $to): string {
  * Ask for days off. The crew id is the asker's own (home.php passes
  * effective_crew_id() and nothing posted can change it). Returns the flash.
  */
-function request_day_off(PDO $pdo, int $crewId, string $from, string $to, string $reason, string $by): string {
+function request_day_off(PDO $pdo, int $crewId, string $from, string $to, string $reason, string $by, string $kind = 'pto'): string {
     if (!day_off_requests_available($pdo)) {
         throw new RuntimeException('Asking for days off needs a database update (migration 101) an administrator has not applied yet.');
     }
     if ($crewId <= 0) throw new RuntimeException('Your login is not linked to a person in Anima yet. Ask Production.');
     [$from, $to] = absence_dates_check($from, $to);
     $reason = mb_substr(trim($reason), 0, 120);
+    // PTO or Sick day (David, 2026-12-09; migration 112). Only the two; with no
+    // reason typed, the kind becomes the reason, so the Bookings calendar colours
+    // it right (it colours by reason) and every list says what it was.
+    // A freelancer has no allowance and is not offered the choice: their kind is
+    // read from the reason, and an empty reason stays empty.
+    $withKind = pto_available($pdo);
+    if ($withKind && pto_is_salaried($pdo, $crewId)) {
+        $kind = $kind === 'sick' ? 'sick' : 'pto';
+        if ($reason === '') $reason = $kind === 'sick' ? 'Sick' : 'PTO';
+    } else {
+        $kind = pto_absence_kind(null, $reason) === 'sick' ? 'sick' : 'pto';
+    }
 
     // The same days asked twice is a double click, not a second request.
     $dup = $pdo->prepare("SELECT id FROM day_off_requests
@@ -56,9 +69,17 @@ function request_day_off(PDO $pdo, int $crewId, string $from, string $to, string
     $dup->execute([$crewId, $from, $to]);
     if ($dup->fetchColumn()) return 'You have already asked for those days. Production will answer it.';
 
-    $pdo->prepare('INSERT INTO day_off_requests (crew_id, from_date, to_date, reason, requested_by)
-                   VALUES (?, ?, ?, ?, ?)')
-        ->execute([$crewId, $from, $to, $reason !== '' ? $reason : null, $by]);
+    // Warn, never block (David's rule, as the task set it): Production decides.
+    $over = $withKind ? pto_over_warning($pdo, $crewId, $kind, $from, $to) : '';
+    if ($withKind) {
+        $pdo->prepare('INSERT INTO day_off_requests (crew_id, from_date, to_date, kind, reason, requested_by)
+                       VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$crewId, $from, $to, $kind, $reason !== '' ? $reason : null, $by]);
+    } else {
+        $pdo->prepare('INSERT INTO day_off_requests (crew_id, from_date, to_date, reason, requested_by)
+                       VALUES (?, ?, ?, ?, ?)')
+            ->execute([$crewId, $from, $to, $reason !== '' ? $reason : null, $by]);
+    }
 
     $name = day_off_person_name($pdo, $crewId);
     $when = day_off_range_phrase($from, $to);
@@ -69,8 +90,10 @@ function request_day_off(PDO $pdo, int $crewId, string $from, string $to, string
     $mail = day_off_mail_approvers($pdo, $crewId, $name, $when, $reason);
 
     $days = working_days_between($from, $to);
-    return sprintf('Asked for %s (%d working day%s). Production will approve or decline it, and you will be told.%s',
-        $when, $days, $days === 1 ? '' : 's', $mail !== '' ? ' ' . $mail : '');
+    return sprintf('Asked for %s (%d working day%s). Production will approve or decline it, and you will be told.%s%s',
+        $when, $days, $days === 1 ? '' : 's',
+        $over !== '' ? ' ' . $over . ' Production can still approve it.' : '',
+        $mail !== '' ? ' ' . $mail : '');
 }
 
 /** Take back a request nobody has answered yet. Only the asker's own. */
@@ -105,7 +128,10 @@ function day_off_requests_pending(PDO $pdo): array {
 function day_off_requests_pending_count(PDO $pdo): int {
     try {
         if (!day_off_requests_available($pdo)) return 0;
-        return (int)$pdo->query("SELECT COUNT(*) FROM day_off_requests WHERE state = 'pending'")->fetchColumn();
+        $n = (int)$pdo->query("SELECT COUNT(*) FROM day_off_requests WHERE state = 'pending'")->fetchColumn();
+        // Asking to carry PTO into next year waits in the same place (migration 112).
+        if (pto_available($pdo)) $n += (int)$pdo->query("SELECT COUNT(*) FROM pto_carryovers WHERE state = 'pending'")->fetchColumn();
+        return $n;
     } catch (Throwable $e) {
         return 0;
     }
@@ -133,11 +159,21 @@ function decide_day_off_request(PDO $pdo, int $requestId, bool $approve, string 
 
         $absenceId = null;
         $saved = '';
+        $over = '';
+        // The kind a salaried person chose goes on the day off; anybody else's
+        // stays NULL, read from the reason like any day off Production enters.
+        $kind = in_array($r['kind'] ?? null, ['pto', 'sick'], true) && pto_is_salaried($pdo, (int)$r['crew_id'])
+              ? (string)$r['kind'] : null;
         if ($approve) {
+            // Said BEFORE the day off is written, so it compares with what was left.
+            if ($kind !== null) {
+                $over = pto_over_warning($pdo, (int)$r['crew_id'], $kind, (string)$r['from_date'], (string)$r['to_date'],
+                                         day_off_person_name($pdo, (int)$r['crew_id']));
+            }
             // The id comes back from add_crew_absence() itself: lastInsertId()
             // read here was already reset to 0 by a query in between (see there).
             $saved = add_crew_absence($pdo, (int)$r['crew_id'], (string)$r['from_date'], (string)$r['to_date'],
-                                      (string)($r['reason'] ?? ''), $by, $newId);
+                                      (string)($r['reason'] ?? ''), $by, $newId, $kind);
             $absenceId = $newId > 0 ? $newId : null;
         }
         $pdo->prepare("UPDATE day_off_requests SET state = ?, decided_by = ?, decided_at = NOW(), note = ?, absence_id = ?
@@ -161,6 +197,7 @@ function decide_day_off_request(PDO $pdo, int $requestId, bool $approve, string 
 
     if ($approve) {
         return 'Approved ' . $name . "'s days off. " . str_replace('Days off saved, ', 'Saved, ', $saved)
+             . ($over !== '' ? ' Note: ' . $over : '')
              . ($mail !== '' ? ' ' . $mail : '');
     }
     return 'Declined ' . $name . "'s request for " . $when . '.' . ($mail !== '' ? ' ' . $mail : '');

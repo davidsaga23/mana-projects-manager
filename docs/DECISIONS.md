@@ -6787,3 +6787,30 @@ in more, then a list with those expenses, invoices or departments".
   whose expenses are never invoiced (software, travel), the forecast now leaves them out; and the
   projection still counts the 4,400 once its invoice is also entered, so delete the expense entry then.
 - Each bar row is a <details>: no script, keyboard and phone friendly. Hover boxes are CSS on data-tip.
+
+## 2026-12-09 — PTO and Sick days: an allowance for salaried people, counted from 2027
+
+**Asked by David:** "all the salaried people have: 10 sick days (include that in the home tab below
+the request days off), 15 days off (I believe it is called PTO?). All these are yearly and reset on
+january 1. If the people have days left they should be notified 1st day of december and they can
+request to pass up to 3 days to the next year after being notified." About days already taken: "let's
+leave the ones that are as they are, and starting Jan 1st start counting again. In my home page you
+should have a place to see how many (and when) you requested days off or sick days".
+
+**Decided:**
+- Salaried means the Salaried tick on Users (`users.is_salaried`, migration 072), not the finance DB's
+  monthly salary: the allowance is not money, and the main DB must not reach into the finance DB.
+- The numbers live in a new `studio_settings` table (15, 10, 3, count from 2027-01-01); an admin edits
+  the first three on Bookings → Days off. Nothing before 1 January 2027 counts, so there is no
+  December 2026 notice; the first goes out on 1 December 2027.
+- Counted in working days (`working_days_between()`), so weekends and every public holiday on the
+  studio Calendar (the 14 US holidays of migration 014 included) never use PTO.
+- EVERY approved day off of a salaried person counts, not only Home requests: its `kind` when a request
+  set it, otherwise read from the reason (Sick → sick day, Course → neither, else PTO). Defaults taken
+  without David's answer; easy to narrow to Home requests only.
+- Going over is a warning to the asker and the approver, never a block (Production decides).
+- Carry-over is PTO only, 1 to 3 days, asked in December after the notice, approved on Bookings; it
+  adds to next year's PTO. Sick days always reset. Assumed; David did not answer this one.
+- The notice rides on `digest_run()` (the cron job every 15 minutes, plus the web fallback) from 9 am
+  Pacific on 1 December, or the first run after it in December. `pto_notices` (PRIMARY KEY person +
+  year, claimed with INSERT IGNORE) makes it go out once per person per year.
