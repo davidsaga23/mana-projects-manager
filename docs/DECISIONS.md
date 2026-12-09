@@ -6753,3 +6753,19 @@ from all the salaried people except for Junior".
   with their own `crew_terms.monthly_salary` (Junior, priced on his department rows at salary ÷ 21, so counting
   him here would cost him twice). If a leader ever stores a salary of their own, they drop out of the list, which
   Studio finances and the show's page both name.
+
+## 2026-12-08 — The money is drawn as bars on one scale
+
+**Asked by David:** to make the money strip "more like bars and comparison" like the department table;
+shown three mock-ups, "let's go with option C". Then, of the strip under "Is the money on track": "let's
+also delete these as they're the same numbers as above".
+
+**Decided:**
+- Approved budget, expense projection and invoiced are three bars on the same scale (the longest of
+  the three), so lengths compare directly. One budget mark runs down all three; past it is hatched red.
+- No figure was dropped: Budget vs Expenses sits under the projection, paid and unpaid under Invoiced,
+  the two final balances stay as tiles with the same amber/green rule.
+- "Paid" is green here, as in the mock-up he chose, although green elsewhere means finished work; easy
+  to switch to blue if it reads wrong.
+- The step check's strip loses Approved budget, Plan today and Spent so far. Plan at sign-off is kept
+  after sign-off, because then it is not the expense projection and is what departments are judged by.

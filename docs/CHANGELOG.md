@@ -14,6 +14,18 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-08 — Finance Overview: The money drawn as bars *(no migration)*
+
+- David picked option C of three mock-ups: the row of seven tiles at the top of a project's Finance
+  Overview is now three bars on one scale (approved budget, expense projection split into people,
+  other and studio, invoiced split into paid and unpaid), with one white mark at the approved budget
+  running down all three and anything past it hatched red. Every figure is still there as text beside
+  its bar; the two final balances are tiles underneath, amber until final as before.
+- Under "Is the money on track", Approved budget, Plan today and Spent so far are gone (David: "the
+  same numbers as above"). Committed so far and Forecast at the actual pace stay; Plan at sign-off
+  stays once a show is signed off, because then it differs from the expense projection.
+- On a phone each bar takes the full width with its name and amount above it.
+
 ## 2026-12-08 — Finance: "Expense projection" and "Budget vs Expenses" *(no migration)*
 
 - David: "let's call this expense projection and budget variance Budget vs Expenses". "Current
