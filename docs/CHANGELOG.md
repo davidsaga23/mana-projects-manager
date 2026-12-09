@@ -14,6 +14,12 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-09 — Finance Overview: "Is the money on track" at the top *(no migration)*
+
+- David: "let's move this bar to the top". The whole "Is the money on track" section (heading,
+  verdict, the sign-off note, the three boxes and the department table) now opens the Overview tab,
+  directly under the tabs and above The money. Nothing else changed order.
+
 ## 2026-12-09 — PTO and Sick days for salaried people *(migration 112)*
 
 Every salaried person (the Salaried tick on Users) has **15 PTO days and 10 sick days a year**,
