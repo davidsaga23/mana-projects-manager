@@ -538,11 +538,35 @@ function render_step_variance_head(array $v): void {
     ?>
 <h3>Is the money on track <span class="muted">· every department against its own plan, never netted against another</span></h3>
 
+<?php // A SECOND CARD BESIDE IT (David, 2026-12-10: "another card on the side of
+      // that one to list (the same way of the over budget) those departments where
+      // we saved money and how much we saved on those"). The same savings the
+      // reserve counts: finished departments under their plan, with all their
+      // work invoiced. One still waiting for an invoice is not a saving yet. ?>
+<div class="sv-verdicts">
 <div class="sv-verdict sv-<?= e($vClass) ?>">
   <strong><?= e($vTitle) ?></strong>
   <p><?= e($vText) ?></p>
 </div>
+<?php [$sClass, $sTitle, $sText] = step_variance_savings($v); ?>
+<div class="sv-verdict sv-<?= e($sClass) ?>">
+  <strong><?= e($sTitle) ?></strong>
+  <p><?= e($sText) ?></p>
+</div>
+</div>
 <?php
+}
+
+/** The savings card: [class, title, text]. Names with commas, like the verdict. */
+function step_variance_savings(array $v): array {
+    $m = fn(float $x) => fmt_money_plain($x, 'USD');
+    $steps = $v['saved_steps'] ?? [];
+    if (!$steps || (float)$v['saved'] < SV_CENT) {
+        return ['muted', 'Saved so far', 'No department has finished under its plan yet.'];
+    }
+    $list = implode(', ', array_map(fn($x) => $x[0] . ' ' . $m((float)$x[1]), $steps));
+    return ['ok', 'Saved ' . $m((float)$v['saved']),
+            $list . ' less than planned.'];
 }
 
 /** The rest of the block, under The money: see render_step_variance_head(). */

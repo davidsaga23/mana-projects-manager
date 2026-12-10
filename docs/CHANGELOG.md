@@ -14,6 +14,14 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-10 — Finance Overview: a "Saved" card beside the verdict *(no migration)*
+
+- David: "another card on the side of that one to list (the same way of the over budget) those
+  departments where we saved money and how much we saved on those". Green when there are savings:
+  "Saved 2,000.00 USD — Color Script 1,200.00 USD, BG Layout 800.00 USD less than planned." Grey
+  otherwise. The same savings the reserve counts: finished departments under their plan with all their
+  work invoiced; one still waiting for an invoice is not listed yet.
+
 ## 2026-12-10 — Finance Overview: a shorter "over budget" sentence *(no migration)*
 
 - David: commas instead of "and" between the departments, end at "more than planned.", and drop
