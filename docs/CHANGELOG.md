@@ -14,6 +14,15 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-10 — Public holidays in amber on the timelines and Bookings *(no migration)*
+
+David: "a different highlight color in the timelines (per project) and the booking page for those days
+that are an official holiday in america". Every day on the studio Calendar (the US holidays of migration
+014, and any added there) that falls on a weekday is now an amber column on each project's timeline
+(with its day letter in amber), down every row of the Bookings timeline, as an amber day with the
+holiday's name on the Bookings calendar, and on the Days off grid (legend: Weekend, Public holiday).
+Weekends stay grey.
+
 ## 2026-12-10 — PTO violet, Sick days red *(no migration)*
 
 David: "differentiate the sick vs the PTO days in an easy, appealing way". Home's two tiles take the

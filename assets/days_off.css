@@ -42,6 +42,9 @@
 /* Weekends and studio holidays: the studio is shut, so they whisper. */
 .do-day.is-closed, .do-cell.is-closed { background-color: rgba(255, 255, 255, .025); }
 .do-day.is-closed { color: var(--faint); }
+/* A public holiday is amber, not a whisper (David, 2026-12-10). */
+.do-day.is-holiday { color: var(--warn-strong); font-weight: 700; box-shadow: inset 0 3px 0 var(--warn-strong); }
+.do-day.is-holiday, .do-cell.is-holiday { background-color: var(--warn-tint); }
 
 /* A day off: a tinted block, joined across the run so it reads as one holiday. */
 .do-cell.is-off::after { content: ''; position: absolute; inset: 6px 0; background: var(--do-fill);
@@ -70,6 +73,7 @@
 .do-k-other    { --do-fill: var(--chip-grey-bg);     --do-edge: var(--border-strong);     --do-ink: var(--chip-grey-ink); }
 .do-key { background: var(--do-fill); border: 1px solid var(--do-edge); }
 .do-key.do-k-closed { background: rgba(255, 255, 255, .06); border-color: var(--border); }
+.do-key.do-k-pubhol { background: var(--warn-tint); border-color: var(--warn-strong); }
 
 .do-chip { display: inline-block; padding: 2px 8px; border-radius: var(--radius-sm, 7px); font-size: 12px;
   background: var(--do-fill, var(--chip-grey-bg)); color: var(--do-ink, var(--text-2));

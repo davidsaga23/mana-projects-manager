@@ -285,11 +285,17 @@
     g.dates.forEach(function (d, i) {
       var dow = d.getDay();
       var x = i * cw;
-      var off = dow === 0 || dow === 6 || !!dayOffName(fmtDate(d));
+      var weekend = dow === 0 || dow === 6;
+      // A public holiday (the studio Calendar, non_working_days: the US
+      // holidays) gets its own amber column, so it never reads as a weekend
+      // (David, 2026-12-10: "a different highlight color ... for those days that
+      // are an official holiday in america").
+      var holiday = !weekend && !!dayOffName(fmtDate(d));
+      var off = weekend || holiday;
 
       if (off) {
         var r = document.createElementNS(ns, 'rect');
-        r.setAttribute('class', 'tl-weekend');
+        r.setAttribute('class', 'tl-weekend' + (holiday ? ' tl-holiday' : ''));
         r.setAttribute('x', x);
         r.setAttribute('y', top);
         r.setAttribute('width', cw);
@@ -301,7 +307,7 @@
       // one that starts the day, not on both.
       if (!showLetters || d.getHours() !== 0) return;
       var t = document.createElementNS(ns, 'text');
-      t.setAttribute('class', 'tl-dow' + (off ? ' tl-dow-end' : ''));
+      t.setAttribute('class', 'tl-dow' + (holiday ? ' tl-dow-holiday' : off ? ' tl-dow-end' : ''));
       t.setAttribute('x', x + cw / 2);
       t.setAttribute('y', ly - 11);
       t.textContent = LETTERS[dow];
