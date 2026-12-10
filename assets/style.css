@@ -2623,6 +2623,11 @@ body.lightbox-lock { overflow: hidden; }
 /* Saturday and Sunday named as such, so the letters agree with the shading
    rather than leaving you to match them up. */
 .tl-chart .tl-dow-end { fill: var(--muted); }
+/* Public holidays (the studio Calendar's US holidays): amber, never mistaken
+   for a weekend. Same amber on the project timeline, Bookings and Days off
+   (David, 2026-12-10). */
+.tl-chart .tl-holiday { fill: var(--warn-strong); fill-opacity: .16; }
+.tl-chart .tl-dow-holiday { fill: var(--warn-strong); font-weight: 700; }
 /* Milestone markers: grabbable, and big enough to look it. */
 .tl-chart .tl-ms-hit { fill: transparent; }
 .tl-chart .tl-ms-g.is-draggable { cursor: ew-resize; }
@@ -2876,6 +2881,10 @@ body.lightbox-lock { overflow: hidden; }
 }
 .bk-cal-day.is-sun { border-right: none; }
 .bk-cal-day.is-shut { background: var(--surface-2); }
+.bk-cal-day.is-holiday { background: var(--warn-tint); box-shadow: inset 0 3px 0 var(--warn-strong); }
+.bk-cal-day.is-holiday .bk-cal-num, .bk-cal-day.is-holiday .bk-cal-holiday { color: var(--warn-strong); font-weight: 600; }
+.bk-holiday { position: absolute; top: 0; bottom: 0; background: var(--warn-tint);
+  border-left: 1px solid var(--warn-border); border-right: 1px solid var(--warn-border); }
 .bk-cal-day.is-other > * { opacity: .45; }
 .bk-cal-date { display: flex; align-items: center; gap: 6px; margin: 0 2px 4px; min-height: 22px; }
 .bk-cal-num { font-size: 12.5px; font-weight: 600; color: var(--text-2); }

@@ -142,7 +142,26 @@
 
   function trackOpen(r, w, height, extraClass) {
     return '<div class="bk-track' + (extraClass || '') + '" style="width:' + (r.days * w)
-         + 'px;height:' + height + 'px;background-size:' + (7 * w) + 'px 100%">';
+         + 'px;height:' + height + 'px;background-size:' + (7 * w) + 'px 100%">' + holidayCols(r, w);
+  }
+  // Public holidays (BK.holidays: the studio Calendar, the US holidays), an
+  // amber column down every row, behind the bars (David, 2026-12-10: "a
+  // different highlight color ... for those days that are an official holiday
+  // in america"). Weekends stay plain. Worked out once per range and width.
+  var holCache = { key: '', html: '' };
+  function holidayCols(r, w) {
+    var key = r.start + '|' + r.end + '|' + w;
+    if (holCache.key === key) return holCache.html;
+    var html = '';
+    Object.keys(BK.holidays || {}).forEach(function (day) {
+      if (day < r.start || day > r.end) return;
+      var dow = parseYmd(day).getDay();
+      if (dow === 0 || dow === 6) return;
+      html += '<div class="bk-holiday" title="' + escapeHtml(BK.holidays[day] || 'Public holiday') + '" style="left:'
+            + xOf(r, day, w) + 'px;width:' + Math.max(2, w) + 'px"></div>';
+    });
+    holCache = { key: key, html: html };
+    return html;
   }
   function todayHtml(r, w) {
     return '<div class="bk-today" style="left:' + xOf(r, BK.today, w) + 'px"></div>';
@@ -555,7 +574,7 @@
         calDays[day] = list;
         var nPeople = peopleIn(list), nClash = peopleIn(list.filter(function (en) { return en.clashes.length; }));
 
-        html += '<div class="bk-cal-day' + (working ? '' : ' is-shut') + (d.getMonth() !== m ? ' is-other' : '')
+        html += '<div class="bk-cal-day' + (working ? '' : ' is-shut') + (holiday ? ' is-holiday' : '') + (d.getMonth() !== m ? ' is-other' : '')
               + (k === 6 ? ' is-sun' : '') + (day === BK.today ? ' is-today' : '') + '">'
               + '<div class="bk-cal-date"><span class="bk-cal-num">' + d.getDate() + '</span>'
               + (holiday ? '<span class="bk-cal-holiday" title="' + escapeHtml(holiday) + '">' + escapeHtml(holiday) + '</span>' : '')

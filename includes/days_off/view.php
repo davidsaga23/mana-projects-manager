@@ -198,7 +198,8 @@
     <span class="do-key do-k-personal"></span>Personal
     <span class="do-key do-k-course"></span>Course
     <span class="do-key do-k-other"></span>Other
-    <span class="do-key do-k-closed"></span>Studio closed
+    <span class="do-key do-k-closed"></span>Weekend
+    <span class="do-key do-k-pubhol"></span>Public holiday
     <?php if ($requestsOn): ?><span class="do-key do-key-requested"></span>Asked for, not approved<?php endif; ?>
   </span>
 </form>
@@ -221,7 +222,7 @@
       <tr>
         <th class="do-name">Person</th>
         <?php foreach ($days as $d): ?>
-          <th class="do-day<?= $d['weekend'] || $d['holiday'] ? ' is-closed' : '' ?><?= $d['today'] ? ' is-today' : '' ?>"
+          <th class="do-day<?= $d['weekend'] || $d['holiday'] ? ' is-closed' : '' ?><?= $d['holiday'] && !$d['weekend'] ? ' is-holiday' : '' ?><?= $d['today'] ? ' is-today' : '' ?>"
               <?= $d['holiday'] ? 'title="' . e($d['holiday']) . '"' : '' ?>>
             <span class="do-dow"><?= e($d['dow']) ?></span><?= $d['num'] ?>
           </th>
@@ -255,6 +256,7 @@
             if ($a && !$closed) $offCount++;
             $cls = 'do-cell';
             if ($closed) $cls .= ' is-closed';
+            if ($d['holiday'] && !$d['weekend']) $cls .= ' is-holiday';   // amber, not a weekend (2026-12-10)
             if ($d['today']) $cls .= ' is-today';
             $title = $d['iso'];
             if ($a) {
