@@ -5650,3 +5650,13 @@ html.rq-app { touch-action: pan-x pan-y; }
 button.rq-vnote { min-height: 0; margin: 0; cursor: pointer; font-weight: 500; }
 button.rq-vnote:hover { border-color: var(--warn); filter: brightness(1.15); }
 button.rq-vnote.is-loading { opacity: .6; cursor: progress; }
+
+/* Studio finances: its two tabs, and the Cashflow tab (2026-12-09). */
+.studio-finance-tabs { margin: 4px 0 16px; border-bottom: 1px solid var(--border); }
+.cashflow-kpis { margin: 12px 0 16px; }
+.cashflow-table tr.cashflow-current td { background: var(--surface-2); }
+.cashflow-bar-col { width: 160px; }
+.cashflow-bar { display: block; height: 6px; border-radius: 3px; margin: 2px 0; }
+.cashflow-bar-out { background: var(--danger); }
+.cashflow-bar-in { background: var(--ok); }
+.cashflow-key { display: inline-block; width: 14px; height: 6px; border-radius: 3px; vertical-align: middle; }

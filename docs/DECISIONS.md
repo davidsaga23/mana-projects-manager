@@ -6814,3 +6814,24 @@ should have a place to see how many (and when) you requested days off or sick da
 - The notice rides on `digest_run()` (the cron job every 15 minutes, plus the web fallback) from 9 am
   Pacific on 1 December, or the first run after it in December. `pto_notices` (PRIMARY KEY person +
   year, claimed with INSERT IGNORE) makes it go out once per person per year.
+
+## 2026-12-09 — The studio cashflow: what counts, and where the balance starts
+
+**Asked by David:** "a new tab in the studio finances with a basic cashflow to see what was paid per
+month, when a new payment was made and how are we looking with the cash flow". Asked how, he chose:
+type the money coming in himself; count studio fixed costs as money out alongside paid freelancer
+invoices; keep a running balance from a starting figure he types.
+
+**Decided:**
+- Money OUT is read from what Anima already has, never copied: paid invoices (`payments_rows()`, a
+  monthly invoice once, by its paid date) and the studio fixed costs (`sc_monthly_cost()`, one-offs in
+  the month they are dated). Not the shows' other expenses and not Junior's own salary (not chosen).
+- Fixed costs count in full in the month they are for, the current month included: nothing records
+  the day payroll or rent leaves the account.
+- Money IN (`cash_receipts`) is typed in USD, optionally for one show. Only the Cashflow tab reads it,
+  so every other money screen stays budget against cost, never profit.
+- The starting balance is the cash on the 1st of a month (`cash_opening_balance`); a change is a new
+  row, so the old figure, who and when are kept. Months before it are not shown. Without one, the
+  months start at the earliest money, at most 24 months back, and there is no balance.
+- An invoice in a currency with no fixed rate on its show is left out of the totals and counted in a
+  warning, never guessed.

@@ -1113,6 +1113,8 @@ function finance_migration_checks(): array {
         'finance_install_19.sql' => ['invoice_moves.id'],
         // The studio day rate (2026-11-24).
         'finance_install_20.sql' => ['studio_cost_pools.id', 'studio_fixed_costs.id', 'studio_cost_members.crew_id'],
+        // The Cashflow tab on Studio finances (2026-12-09).
+        'finance_install_21.sql' => ['cash_receipts.id', 'cash_opening_balance.id'],
     ];
 }
 
