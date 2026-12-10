@@ -390,6 +390,9 @@ function notify_link(array $n): string {
     // Days off (101): a request goes to where Production answers it, an answer
     // to the asker's own list on Home.
     if (($n['kind'] ?? '') === 'dayoff') {
+        // A sick day (2026-12-10) is already saved: Production is sent to the
+        // Days off grid to see it, not to the requests.
+        if (($n['item_key'] ?? '') === 'sick') return 'bookings.php?tab=days-off';
         return ($n['item_key'] ?? '') === 'approve' ? 'bookings.php?tab=days-off#requests' : 'home.php?tab=general#days-off';
     }
     // A reminder about a saved Realm message (migration 096) opens the Realm AT

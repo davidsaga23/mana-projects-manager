@@ -44,6 +44,10 @@ const PTO_DEFAULTS = [
     'sick_days_per_year' => '10',
     'pto_carry_max'      => '3',
     'pto_count_from'     => '2027-01-01',
+    // David, 2026-12-10: "when requesting PTO, the requester needs to do it at
+    // the very least 3 weeks previous to those dates". No migration needed: a
+    // missing row is this default, and saving the allowance form writes it.
+    'pto_min_notice_days' => '21',
 ];
 
 /** Has migration 112 run? */
@@ -78,6 +82,7 @@ function pto_settings(PDO $pdo): array {
         'pto'        => max(0, (int)$s['pto_days_per_year']),
         'sick'       => max(0, (int)$s['sick_days_per_year']),
         'carry_max'  => max(0, (int)$s['pto_carry_max']),
+        'notice'     => max(0, (int)$s['pto_min_notice_days']),
         'count_from' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $s['pto_count_from']) ? $s['pto_count_from'] : PTO_DEFAULTS['pto_count_from'],
     ];
 }
@@ -86,7 +91,8 @@ function pto_settings(PDO $pdo): array {
 function pto_settings_save(PDO $pdo, array $in, string $by): string {
     if (!pto_available($pdo)) throw new RuntimeException('The PTO allowance needs a database update (migration 112) that has not been applied yet.');
     $vals = [];
-    foreach (['pto_days_per_year' => [0, 60], 'sick_days_per_year' => [0, 60], 'pto_carry_max' => [0, 30]] as $k => [$lo, $hi]) {
+    foreach (['pto_days_per_year' => [0, 60], 'sick_days_per_year' => [0, 60], 'pto_carry_max' => [0, 30],
+              'pto_min_notice_days' => [0, 120]] as $k => [$lo, $hi]) {
         $v = trim((string)($in[$k] ?? ''));
         if (!ctype_digit($v) || (int)$v < $lo || (int)$v > $hi) {
             throw new RuntimeException('Each number of days must be a whole number from ' . $lo . ' to ' . $hi . '. Nothing was saved.');
@@ -96,8 +102,19 @@ function pto_settings_save(PDO $pdo, array $in, string $by): string {
     $up = $pdo->prepare('INSERT INTO studio_settings (name, value, updated_by, updated_at) VALUES (?, ?, ?, NOW())
                          ON DUPLICATE KEY UPDATE value = VALUES(value), updated_by = VALUES(updated_by), updated_at = NOW()');
     foreach ($vals as $k => $v) $up->execute([$k, $v, $by]);
-    return sprintf('Saved: %d PTO days and %d sick days a year, up to %d PTO days carried over.',
-        $vals['pto_days_per_year'], $vals['sick_days_per_year'], $vals['pto_carry_max']);
+    return sprintf('Saved: %d PTO days and %d sick days a year, up to %d PTO days carried over, PTO asked %d days ahead.',
+        $vals['pto_days_per_year'], $vals['sick_days_per_year'], $vals['pto_carry_max'], $vals['pto_min_notice_days']);
+}
+
+/**
+ * The first day a PTO request asked today may start on (today + the notice
+ * days). David, 2026-12-10: at least 3 weeks ahead. A rule, not a warning: the
+ * request is refused. Production can still enter days off directly on
+ * Bookings for a real exception.
+ */
+function pto_earliest_start(PDO $pdo, ?string $today = null): string {
+    $today = $today ?? date('Y-m-d');
+    return (new DateTime($today))->modify('+' . pto_settings($pdo)['notice'] . ' days')->format('Y-m-d');
 }
 
 /** The first year anything is counted (2027: David, 2026-12-09). */

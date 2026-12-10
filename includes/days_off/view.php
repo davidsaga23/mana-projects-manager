@@ -143,7 +143,9 @@
       <p class="muted small">Salaried people have <?= (int)$ptoSet['pto'] ?> PTO days and <?= (int)$ptoSet['sick'] ?> sick days a
         year, counted in working days from <?= e(date('j M Y', strtotime($ptoSet['count_from']))) ?> and reset every
         1 January. A day off marked Sick is a sick day, Course counts as neither, anything else is PTO. Going over
-        is allowed; the balance just shows it.</p>
+        is allowed; the balance just shows it. PTO is asked at least <?= (int)$ptoSet['notice'] ?> days ahead; a sick
+        day needs no approval and appears here at once, with its reason. Days you enter here yourself follow
+        neither rule.</p>
       <?php if (is_admin()): ?>
         <details class="do-pto-settings">
           <summary class="small">Change the allowance</summary>
@@ -153,6 +155,7 @@
             <label>PTO days a year <input type="number" name="pto_days_per_year" min="0" max="60" value="<?= (int)$ptoSet['pto'] ?>"></label>
             <label>Sick days a year <input type="number" name="sick_days_per_year" min="0" max="60" value="<?= (int)$ptoSet['sick'] ?>"></label>
             <label>PTO days that can be carried over <input type="number" name="pto_carry_max" min="0" max="30" value="<?= (int)$ptoSet['carry_max'] ?>"></label>
+            <label>Days ahead PTO must be asked <input type="number" name="pto_min_notice_days" min="0" max="120" value="<?= (int)$ptoSet['notice'] ?>"></label>
             <button type="submit" class="secondary">Save</button>
           </form>
         </details>

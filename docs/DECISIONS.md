@@ -6841,3 +6841,22 @@ invoices; keep a running balance from a starting figure he types.
 **Asked by David:** money in editable with a pencil, numbers only. **Decided:** the typed figure is the
 month's TOTAL. No entry yet: one is recorded, dated the 1st. One entry: its amount changes (0 removes
 it). Several: refused, because which one to change would be a guess; they are edited in the list.
+
+## 2026-12-10 — Sick days are told, not asked; PTO needs 3 weeks' notice
+
+**Asked by David:** "do the sick days requests need to be approved? If that's the case please change
+the behavior to be automatically added, stating the reason of the sick day leave", and "when requesting
+PTO, the requester needs to do it at the very least 3 weeks previous to those dates. Let's add that as a
+rule".
+
+**Decided:**
+- A salaried person's Sick day is written to `crew_absences` at once (kind `sick`), with a REQUIRED
+  reason; a `day_off_requests` row is kept already approved by "Automatic", tied to the day off, so the
+  history is whole. Production and admins get a bell and an email ("is off sick, ... (reason)"); the
+  bell opens the Days off grid. Past dates are allowed: sick days are often reported afterwards. Going
+  over the 10 is said, not refused. Freelancers have no Sick day choice and still ask as before.
+- PTO's notice is a RULE, not a warning: a request whose first day is under 21 days away is refused,
+  naming the earliest date. 21 is `pto_min_notice_days` in `studio_settings` (no migration: a missing
+  row is the default). Production entering days off on Bookings is the way round it for a real
+  exception.
+
