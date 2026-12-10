@@ -14,6 +14,17 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-10 — Cashflow: edit money in, see what a total adds up, totals under Coming up *(no migration)*
+
+- David: "let's make these editable with a pencil on a side or with a textbox that only receives numbers
+  as input". Each month's Money in has a pencil; the box takes numbers only. The figure is the month's
+  total: it records, changes or removes that month's one entry. A month with several entries says so and
+  is changed in the Money in list.
+- "In the total out column, make it clickable to display the invoices and fixed costs that are summing
+  the whole amount. Same for the paid invoices column." Both open a row underneath with the list and its
+  total.
+- "Let's add a total at the bottom" of Coming up: waiting, expected, and all together.
+
 ## 2026-12-09 — My tasks: Show finished, with the date each was finished *(no migration)*
 
 Above Tasks/Tickets, a **Show finished** switch, off by default (David: "include finished and completed tasks here in the filters. They should be off by default"). On, the cards you finished join the list, greyed, with a **Finished** column (the date the card reached its finished status) that the column filters can pick, and "finished from / to" dates narrow them to a stretch. Archived cards count; the latest 300 at most. A finished card is never red for being past its due date. `mytasks.php`, `finished_tickets_for_crew()` in `includes/tickets.php`.

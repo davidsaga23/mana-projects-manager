@@ -6835,3 +6835,9 @@ invoices; keep a running balance from a starting figure he types.
   months start at the earliest money, at most 24 months back, and there is no balance.
 - An invoice in a currency with no fixed rate on its show is left out of the totals and counted in a
   warning, never guessed.
+
+## 2026-12-10 — The Cashflow's money in is edited as a month's total
+
+**Asked by David:** money in editable with a pencil, numbers only. **Decided:** the typed figure is the
+month's TOTAL. No entry yet: one is recorded, dated the 1st. One entry: its amount changes (0 removes
+it). Several: refused, because which one to change would be a guess; they are edited in the list.

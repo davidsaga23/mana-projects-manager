@@ -121,6 +121,44 @@ function cashflow_receipt_delete(int $id): string {
     return 'Money-in entry removed.';
 }
 
+/**
+ * Set a month's money in from the Month by month table (David, 2026-12-10: "let's
+ * make these editable with a pencil on a side or with a textbox that only
+ * receives numbers"). The typed figure is the month's TOTAL:
+ *   no entry yet   one is recorded, dated the 1st of the month;
+ *   one entry      its amount is changed (0 removes it);
+ *   several        refused: which of them would change is not a guess to make,
+ *                  so they are edited one by one in the Money in list.
+ */
+function cashflow_month_in_set(string $ym, $amount, string $who): string {
+    $db = cashflow_guard_save();
+    if (!preg_match('/^\d{4}-\d{2}$/', $ym) || $ym > date('Y-m')) {
+        throw new RuntimeException('That month cannot take money in.');
+    }
+    $amount = trim((string)$amount) === '' ? 0.0 : cashflow_amount($amount, true);
+    if ($amount < 0) throw new RuntimeException('Money in cannot be less than zero.');
+    [$from, $to] = [$ym . '-01', date('Y-m-t', strtotime($ym . '-01'))];
+    $q = $db->prepare('SELECT id FROM cash_receipts WHERE received_date BETWEEN ? AND ?');
+    $q->execute([$from, $to]);
+    $ids = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+    $label = date('M Y', strtotime($from));
+    if (count($ids) > 1) {
+        throw new RuntimeException($label . ' has ' . count($ids) . ' money-in entries: change them one by one in the Money in list.');
+    }
+    if (!$ids) {
+        if ($amount == 0.0) return 'Nothing to change.';
+        $db->prepare('INSERT INTO cash_receipts (received_date, amount, source, notes, created_by) VALUES (?, ?, ?, ?, ?)')
+           ->execute([$from, $amount, '', "Typed as the month's total", $who]);
+        return 'Money in for ' . $label . ' set to ' . fmt_money_plain($amount, 'USD') . '.';
+    }
+    if ($amount == 0.0) {
+        $db->prepare('DELETE FROM cash_receipts WHERE id = ?')->execute([$ids[0]]);
+        return 'Money in for ' . $label . ' removed.';
+    }
+    $db->prepare('UPDATE cash_receipts SET amount = ? WHERE id = ?')->execute([$amount, $ids[0]]);
+    return 'Money in for ' . $label . ' changed to ' . fmt_money_plain($amount, 'USD') . '.';
+}
+
 /** Set the starting balance: cash on the 1st of a month. A new row each time; the old ones are kept. */
 function cashflow_opening_save(array $in, string $who): string {
     $db = cashflow_guard_save();
@@ -162,19 +200,21 @@ function cashflow_data(): array {
 function cashflow_compute(array $paid, array $upcoming, array $receipts, ?array $opening,
                           array $items, bool $fixedAvailable, string $thisYm): array {
     $unconverted = 0; $undated = 0;
-    $invoicesBy = [];
+    $invoicesBy = []; $invRowsBy = []; $inRowsBy = [];
     $earliest = $thisYm;
     foreach ($paid as $r) {
         if (!$r['paid_date']) { $undated++; continue; }
         if ($r['usd'] === null) { $unconverted++; continue; }
         $ym = substr((string)$r['paid_date'], 0, 7);
         $invoicesBy[$ym] = ($invoicesBy[$ym] ?? 0) + $r['usd'];
+        $invRowsBy[$ym][] = $r;
         if ($ym < $earliest) $earliest = $ym;
     }
     $inBy = [];
     foreach ($receipts as $r) {
         $ym = substr((string)$r['received_date'], 0, 7);
         $inBy[$ym] = ($inBy[$ym] ?? 0) + $r['amount'];
+        $inRowsBy[$ym][] = $r;
         if ($ym < $earliest) $earliest = $ym;
     }
     foreach ($items as $it) {
@@ -198,8 +238,21 @@ function cashflow_compute(array $paid, array $upcoming, array $receipts, ?array 
         $in = round($inBy[$ym] ?? 0, 2);
         $out = $inv + $fixed;
         if ($bal !== null) $bal = round($bal + $in - $out, 2);
+        // What makes up the month, for the rows that open under it (David,
+        // 2026-12-10: "make it clickable to display the invoices and fixed
+        // costs that are summing the whole amount").
+        $fixedRows = [];
+        foreach ($items as $it) {
+            $c = sc_item_month_cost($it, $ym, true);
+            if ($c !== null && round($c, 2) != 0.0) {
+                $fixedRows[] = ['name' => (string)($it['name'] ?? ''), 'category' => (string)($it['category'] ?? ''),
+                                'period' => (string)($it['period'] ?? ''), 'cost' => round($c, 2)];
+            }
+        }
         $months[$ym] = ['invoices' => $inv, 'fixed' => $fixed, 'out' => $out, 'in' => $in,
-                        'net' => round($in - $out, 2), 'balance' => $bal];
+                        'net' => round($in - $out, 2), 'balance' => $bal,
+                        'invoice_rows' => $invRowsBy[$ym] ?? [], 'fixed_rows' => $fixedRows,
+                        'receipt_rows' => $inRowsBy[$ym] ?? []];
     }
 
     $nextYm = date('Y-m', strtotime($thisYm . '-01 +1 month'));

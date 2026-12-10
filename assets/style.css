@@ -5666,3 +5666,17 @@ button.rq-vnote.is-loading { opacity: .6; cursor: progress; }
 .mytasks-finished-form label { display: inline-flex; gap: .35rem; align-items: center; margin: 0; }
 tr.row-finished td { opacity: .62; }
 tr.row-finished:hover td { opacity: 1; }
+/* Cashflow: figures that open what they add up, the money-in pencil (2026-12-10). */
+button.cashflow-open { background: none; border: 0; padding: 0; margin: 0; min-height: 0; color: var(--primary);
+  font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+button.cashflow-open[aria-expanded="true"] { text-decoration-style: solid; }
+button.cashflow-pencil { background: none; border: 0; padding: 0 2px; margin: 0 0 0 6px; min-height: 0;
+  color: var(--muted); cursor: pointer; font-size: 14px; }
+button.cashflow-pencil:hover { color: var(--text); }
+.cashflow-in-form { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; margin: 0; }
+.cashflow-in-form input[type=number] { width: 120px; text-align: right; margin: 0; }
+.cashflow-in-form button { margin: 0; }
+tr.cashflow-detail > td { background: var(--surface-2); padding: 8px 14px 12px; }
+.cashflow-detail-table { width: 100%; font-size: 13px; }
+.cashflow-detail-table tfoot td { border-top: 1px solid var(--border); }
+.cashflow-in-form[hidden], .cashflow-in-show[hidden], tr.cashflow-detail[hidden] { display: none; }
