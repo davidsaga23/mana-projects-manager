@@ -1001,6 +1001,36 @@ function tickets_for_crew(PDO $pdo, int $crewId): array {
 }
 
 /**
+ * The cards one person has FINISHED, newest first (David, 2026-12-09: "include
+ * finished and completed tasks here in the filters. They should be off by
+ * default but you should be able to see what you've finished and filter by the
+ * date you marked them as completed/finished").
+ *
+ * Finished = a status that maps to approved, the same test tickets_for_crew()
+ * uses to leave them out. ARCHIVED ONES COUNT: the archive is only the board
+ * tidying finished cards away after a while, and "what have I finished" must
+ * not forget them. The date is completed_at, stamped when the card reached its
+ * finished status; a card finished before that column was kept falls back to
+ * updated_at, its best guess. $from / $to are Y-m-d or ''. Capped, newest first.
+ */
+function finished_tickets_for_crew(PDO $pdo, int $crewId, string $from = '', string $to = '', int $limit = 300): array {
+    $when = 'COALESCE(t.completed_at, t.updated_at)';
+    // ticket_select_sql() ends with its joins, so the extra column goes in the
+    // SELECT list by rewriting its first line rather than after FROM.
+    $sql = preg_replace('/^SELECT t\.\*,/', 'SELECT t.*, ' . $when . ' AS finished_at,', ticket_select_sql(), 1);
+    $sql .= "
+          WHERE t.assigned_crew_id = ?
+            AND st.maps_to = 'approved'";
+    $args = [$crewId];
+    if ($from !== '') { $sql .= " AND {$when} >= ?"; $args[] = $from . ' 00:00:00'; }
+    if ($to !== '')   { $sql .= " AND {$when} <= ?"; $args[] = $to . ' 23:59:59'; }
+    $sql .= " ORDER BY {$when} DESC, t.id DESC LIMIT " . max(1, (int)$limit);
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($args);
+    return $stmt->fetchAll();
+}
+
+/**
  * The cards one person has snoozed to a future date, across every project.
  *
  * The counterpart to tickets_for_crew(): what fell off My tasks because it was
