@@ -155,8 +155,11 @@ function replace_crew_absence(PDO $pdo, int $crewId, int $absenceId, string $fro
  */
 function absences_between(PDO $pdo, ?array $crewIds, string $from, string $to): array {
     if (!absences_available($pdo)) return [];
-    $sql  = 'SELECT id, crew_id, from_date, to_date, reason FROM crew_absences
-              WHERE from_date <= ? AND to_date >= ?';
+    // kind (PTO / sick, migration 112) lets Bookings colour a sick day red even
+    // when its reason is "Flu" rather than "Sick".
+    $kind = column_exists($pdo, 'crew_absences', 'kind') ? 'kind' : 'NULL AS kind';
+    $sql  = "SELECT id, crew_id, from_date, to_date, reason, {$kind} FROM crew_absences
+              WHERE from_date <= ? AND to_date >= ?";
     $args = [$to, $from];
     if ($crewIds !== null) {
         $crewIds = array_values(array_unique(array_filter(array_map('intval', $crewIds))));
@@ -173,6 +176,7 @@ function absences_between(PDO $pdo, ?array $crewIds, string $from, string $to): 
             'from'   => (string)$r['from_date'],
             'to'     => (string)$r['to_date'],
             'reason' => (string)($r['reason'] ?? ''),
+            'kind'   => $r['kind'] ?? null,
         ];
     }
     return $out;

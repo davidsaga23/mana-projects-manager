@@ -154,3 +154,15 @@ button.do-chip:hover, button.do-chip.is-on { filter: brightness(1.3); box-shadow
 .do-subhead { margin: 14px 0 6px; font-size: 13px; }
 .do-pto-settings { margin-top: 6px; }
 .do-pto-settings .row { gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+
+/* ---- PTO violet, Sick days red (David, 2026-12-10: "differentiate the sick vs
+   the PTO days in an easy, appealing way"). The do-k-* families set the colours. */
+.pto-tile.do-k-holiday, .pto-tile.do-k-sick { border-left: 4px solid var(--do-ink); background: linear-gradient(90deg, var(--do-fill), transparent 70%), var(--surface-2); }
+.pto-tile .pto-label { color: var(--do-ink, inherit); font-weight: 600; }
+.pto-icon { font-size: 14px; }
+.pto-bar { display: block; height: 5px; margin-top: 6px; border-radius: 3px; background: var(--do-fill); overflow: hidden; }
+.pto-bar > span { display: block; height: 100%; background: var(--do-ink); border-radius: 3px; }
+.pto-row > td:first-child { box-shadow: inset 3px 0 0 var(--do-ink); padding-left: 12px; }
+.pto-row.is-uncounted > td:first-child { box-shadow: inset 3px 0 0 var(--do-edge); }
+.pto-chip { white-space: nowrap; }
+.pto-chip.is-faded { opacity: .6; }

@@ -220,9 +220,15 @@ for ($d = clone $first; $d->format('Y-m-d') <= $monthEnd; $d->modify('+1 day')) 
     ];
 }
 
-/** A colour family for a reason, by its first word. Anything else is grey. */
-function days_off_kind(string $reason): string {
+/**
+ * A colour family for a reason, by its first word. Anything else is grey.
+ * $kind is what a request said (migration 112): a sick day is always red and
+ * PTO violet whatever was typed as the reason (David, 2026-12-10).
+ */
+function days_off_kind(string $reason, ?string $kind = null): string {
+    if ($kind === 'sick') return 'sick';
     $r = strtolower($reason);
+    if ($kind === 'pto' && !preg_match('/\b(personal|family|moving|wedding|funeral)/', $r)) return 'holiday';
     if (preg_match('/\b(sick|ill|doctor|medical)/', $r)) return 'sick';
     if (preg_match('/\b(holiday|vacation|leave|pto|annual)/', $r)) return 'holiday';
     if (preg_match('/\b(personal|family|moving|wedding|funeral)/', $r)) return 'personal';

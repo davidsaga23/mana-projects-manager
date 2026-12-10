@@ -254,6 +254,17 @@ $ptoOn = pto_available($pdo) && pto_is_salaried($pdo, $crewId);
 // balances, so the tiles are there from day one (David, 2026-12-09: "I don't
 // see the sick days or the remaining days of each").
 $ptoUpcoming = false;
+/** The colour family of a kind: the Bookings calendar's own (violet holiday, red sick). */
+function home_pto_class(string $kind): string {
+    return $kind === 'sick' ? 'do-k-sick' : ($kind === 'other' ? 'do-k-course' : 'do-k-holiday');
+}
+/** "🌴 PTO" / "🤒 Sick day" as a coloured chip; faded with "not counted" before counting starts. */
+function home_pto_chip(string $kind, bool $counted): string {
+    $icon = $kind === 'sick' ? '🤒' : ($kind === 'other' ? '🎓' : '🌴');
+    return '<span class="do-chip pto-chip ' . home_pto_class($kind) . ($counted ? '' : ' is-faded') . '">'
+         . $icon . ' ' . e(pto_kind_label($kind)) . '</span>'
+         . ($counted ? '' : ' <span class="muted small">not counted</span>');
+}
 if (!$ptoNow && $ptoOn && pto_first_year($pdo) > (int)date('Y')) {
     $ptoNow = pto_balance($pdo, $crewId, pto_first_year($pdo));
     $ptoUpcoming = (bool)$ptoNow;
@@ -450,20 +461,27 @@ if (!$ptoNow && $ptoOn && pto_first_year($pdo) > (int)date('Y')) {
     <?php // ---- PTO and Sick days (David, 2026-12-09; includes/pto.php). Salaried only. ?>
     <?php if ($ptoNow): ?>
       <div class="pto-balance" aria-label="PTO and Sick days, <?= (int)$ptoNow['year'] ?>">
-        <div class="pto-tile<?= $ptoNow['pto_left'] < 0 ? ' is-over' : '' ?>">
-          <span class="pto-label">PTO <?= (int)$ptoNow['year'] ?></span>
+        <?php // Violet for PTO, red for sick days: the colours the Bookings calendar
+              // already uses for holidays and sickness (David, 2026-12-10: "we need to
+              // differentiate the sick vs the PTO days in an easy, appealing way").
+              $ptoBar = $ptoNow['pto_total'] > 0 ? min(100, round(100 * $ptoNow['pto_used'] / $ptoNow['pto_total'])) : 0;
+              $sickBar = $ptoNow['sick_allowance'] > 0 ? min(100, round(100 * $ptoNow['sick_used'] / $ptoNow['sick_allowance'])) : 0; ?>
+        <div class="pto-tile do-k-holiday<?= $ptoNow['pto_left'] < 0 ? ' is-over' : '' ?>">
+          <span class="pto-label"><span class="pto-icon" aria-hidden="true">🌴</span> PTO <?= (int)$ptoNow['year'] ?></span>
           <span class="pto-num"><?= (int)$ptoNow['pto_left'] ?></span>
           <span class="pto-of">left of <?= (int)$ptoNow['pto_total'] ?></span>
           <span class="muted small"><?= (int)$ptoNow['pto_used'] ?> used<?php
             if ($ptoNow['pto_waiting']) echo ' · ' . (int)$ptoNow['pto_waiting'] . ' waiting for approval';
             if ($ptoNow['carried']) echo ' · includes ' . (int)$ptoNow['carried'] . ' carried over from ' . ((int)$ptoNow['year'] - 1); ?></span>
+          <span class="pto-bar" role="img" aria-label="<?= (int)$ptoNow['pto_used'] ?> of <?= (int)$ptoNow['pto_total'] ?> used"><span style="width:<?= (int)$ptoBar ?>%"></span></span>
         </div>
-        <div class="pto-tile<?= $ptoNow['sick_left'] < 0 ? ' is-over' : '' ?>">
-          <span class="pto-label">Sick days <?= (int)$ptoNow['year'] ?></span>
+        <div class="pto-tile do-k-sick<?= $ptoNow['sick_left'] < 0 ? ' is-over' : '' ?>">
+          <span class="pto-label"><span class="pto-icon" aria-hidden="true">🤒</span> Sick days <?= (int)$ptoNow['year'] ?></span>
           <span class="pto-num"><?= (int)$ptoNow['sick_left'] ?></span>
           <span class="pto-of">left of <?= (int)$ptoNow['sick_allowance'] ?></span>
           <span class="muted small"><?= (int)$ptoNow['sick_used'] ?> used<?php
             if ($ptoNow['sick_waiting']) echo ' · ' . (int)$ptoNow['sick_waiting'] . ' waiting for approval'; ?></span>
+          <span class="pto-bar" role="img" aria-label="<?= (int)$ptoNow['sick_used'] ?> of <?= (int)$ptoNow['sick_allowance'] ?> used"><span style="width:<?= (int)$sickBar ?>%"></span></span>
         </div>
       </div>
       <p class="muted small"><?php if ($ptoUpcoming): ?>Counting starts on <?= e(date('j F Y', strtotime($ptoSet['count_from']))) ?>;
@@ -514,11 +532,12 @@ if (!$ptoNow && $ptoOn && pto_first_year($pdo) > (int)date('Y')) {
       <table class="review-table home-days-off">
         <thead><tr><th>Days</th><th class="num">Working days</th><?php if ($ptoOn): ?><th>Counts as</th><?php endif; ?><th>Reason</th><th>State</th><th></th></tr></thead>
         <tbody>
-        <?php foreach ($myRequests as $r): if ($r['state'] === 'approved') continue; ?>
-          <tr>
+        <?php foreach ($myRequests as $r): if ($r['state'] === 'approved') continue;
+              $rKind = ($r['kind'] ?? '') === 'sick' ? 'sick' : 'pto'; ?>
+          <tr<?= $ptoOn ? ' class="pto-row ' . home_pto_class($rKind) . '"' : '' ?>>
             <td><?= e(day_off_range_phrase((string)$r['from_date'], (string)$r['to_date'])) ?></td>
             <td class="num"><?= working_days_between((string)$r['from_date'], (string)$r['to_date']) ?></td>
-            <?php if ($ptoOn): ?><td><?= e(pto_kind_label(($r['kind'] ?? '') === 'sick' ? 'sick' : 'pto')) ?></td><?php endif; ?>
+            <?php if ($ptoOn): ?><td><?= home_pto_chip($rKind, true) ?></td><?php endif; ?>
             <td><?= e((string)($r['reason'] ?? '')) ?: '<span class="muted">—</span>' ?></td>
             <td>
               <?php if ($r['state'] === 'pending'): ?>
@@ -541,10 +560,10 @@ if (!$ptoNow && $ptoOn && pto_first_year($pdo) > (int)date('Y')) {
         <?php foreach ($myComing as $a):
               $aKind = pto_absence_kind($a['kind'] ?? null, (string)($a['reason'] ?? ''));
               $aCounted = $ptoOn && (string)$a['to_date'] >= $ptoSet['count_from']; ?>
-          <tr>
+          <tr<?= $ptoOn ? ' class="pto-row ' . home_pto_class($aKind) . ($aCounted ? '' : ' is-uncounted') . '"' : '' ?>>
             <td><?= e(day_off_range_phrase((string)$a['from_date'], (string)$a['to_date'])) ?></td>
             <td class="num"><?= working_days_between((string)$a['from_date'], (string)$a['to_date']) ?></td>
-            <?php if ($ptoOn): ?><td><?= $aCounted ? e(pto_kind_label($aKind)) : '<span class="muted">Not counted</span>' ?></td><?php endif; ?>
+            <?php if ($ptoOn): ?><td><?= home_pto_chip($aKind, $aCounted) ?></td><?php endif; ?>
             <td><?= e((string)($a['reason'] ?? '')) ?: '<span class="muted">—</span>' ?></td>
             <td><?php if ((string)$a['to_date'] < date('Y-m-d')): ?>
                   <span class="do-state">Taken</span>
