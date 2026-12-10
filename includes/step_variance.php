@@ -489,11 +489,12 @@ function step_variance_verdict(array $v): array {
     if ($v['budget'] === null) {
         return ['muted', 'No approved budget yet', 'Each department is shown against its plan, but there is no budget to measure the reserve against.'];
     }
-    $lockedNames   = implode(' and ', array_map(fn($x) => $x[0], $v['locked_steps']));
-    $expectedNames = implode(' and ', array_map(fn($x) => $x[0], $v['expected_steps']));
+    // Commas between the names, not "and" (David, 2026-12-10).
+    $lockedNames   = implode(', ', array_map(fn($x) => $x[0], $v['locked_steps']));
+    $expectedNames = implode(', ', array_map(fn($x) => $x[0], $v['expected_steps']));
     $parts = [];
     if ($v['locked'] > SV_CENT) {
-        $parts[] = $lockedNames . ' already cost ' . $m($v['locked']) . ' more than planned, and that cannot be won back.';
+        $parts[] = $lockedNames . ' already cost ' . $m($v['locked']) . ' more than planned.';
     }
     if ($v['expected'] > SV_CENT) {
         $parts[] = $expectedNames . ' ' . (count($v['expected_steps']) === 1 ? 'is' : 'are')
@@ -503,7 +504,8 @@ function step_variance_verdict(array $v): array {
     $left = (float)$v['left'];
     if ($left < -SV_CENT) {
         $title = $v['locked'] > $reserve + SV_CENT ? 'Over budget already' : 'Heading over budget by ' . $m(-$left);
-        $parts[] = 'That is more than the ' . $m(max(0.0, $reserve)) . ' reserve: the show needs more money or a cut.';
+        // No closing sentence about the reserve (David, 2026-12-10: "You can
+        // lose the rest"): the title already says the show is over budget.
         return ['err', $title, implode(' ', $parts)];
     }
     if ($v['locked'] + $v['expected'] < SV_CENT) {

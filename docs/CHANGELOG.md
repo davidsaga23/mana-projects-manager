@@ -14,6 +14,11 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-10 — Finance Overview: a shorter "over budget" sentence *(no migration)*
+
+- David: commas instead of "and" between the departments, end at "more than planned.", and drop
+  "That is more than the … reserve: the show needs more money or a cut."
+
 ## 2026-12-10 — Cashflow: edit money in, see what a total adds up, totals under Coming up *(no migration)*
 
 - David: "let's make these editable with a pencil on a side or with a textbox that only receives numbers
