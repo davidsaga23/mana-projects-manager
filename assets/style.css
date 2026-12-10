@@ -5680,3 +5680,7 @@ tr.cashflow-detail > td { background: var(--surface-2); padding: 8px 14px 12px; 
 .cashflow-detail-table { width: 100%; font-size: 13px; }
 .cashflow-detail-table tfoot td { border-top: 1px solid var(--border); }
 .cashflow-in-form[hidden], .cashflow-in-show[hidden], tr.cashflow-detail[hidden] { display: none; }
+/* Finance Overview: the verdict and the savings card side by side (2026-12-10). */
+.sv-verdicts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-top: 10px; }
+.sv-verdicts .sv-verdict { margin: 0; }
+@media (max-width: 760px) { .sv-verdicts { grid-template-columns: 1fr; } }
