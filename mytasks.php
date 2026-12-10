@@ -437,6 +437,7 @@ $myCrewName = '';
 $overheadCats = []; $overheadCards = []; $overheadTodayByCard = [];
 $deskShows = []; $deskCards = [];
 $snoozedTickets = [];
+$showFinished = false; $finFrom = ''; $finTo = ''; $finishedTickets = [];
 
 if ($ready && $myCrewId) {
     $n = $pdo->prepare('SELECT name FROM crew WHERE id = ?');
@@ -444,6 +445,24 @@ if ($ready && $myCrewId) {
     $myCrewName = (string)$n->fetchColumn();
 
     $tickets = tickets_for_crew($pdo, $myCrewId);
+    // FINISHED CARDS, OFF BY DEFAULT (David, 2026-12-09). Only when the switch
+    // above the list is on, between the two dates if given. Read from the URL,
+    // so a bookmark or the back button keeps the choice.
+    $okDate = function ($v) {
+        $v = trim((string)$v);
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) ? $v : '';
+    };
+    $showFinished = !empty($_GET['finished']);
+    $finFrom = $okDate($_GET['fin_from'] ?? '');
+    $finTo   = $okDate($_GET['fin_to'] ?? '');
+    $finishedTickets = [];
+    if ($showFinished) {
+        try {
+            $finishedTickets = finished_tickets_for_crew($pdo, $myCrewId, $finFrom, $finTo);
+        } catch (Throwable $e) {
+            error_log('[Anima my tasks] finished: ' . $e->getMessage());
+        }
+    }
     // The cards you snoozed, so they can be found and woken early. Editors only,
     // the same gate the snooze button carries.
     if (can_edit()) $snoozedTickets = snoozed_tickets_for_crew($pdo, $myCrewId);
@@ -923,23 +942,48 @@ require __DIR__ . '/includes/header.php';
         // then studio time, recently logged and finally mentioned"): Tasks/Tickets and its
         // Snoozed list, Production tasks, Desk time on a show, Studio time, Recently logged,
         // Mentioned. ?>
-  <h3>Tasks/Tickets <span class="muted">· <?= count($tickets) ?></span></h3>
-  <?php if (!$tickets): ?>
-    <p class="muted">No open tasks or tickets are assigned to you.</p>
+  <h3>Tasks/Tickets <span class="muted">· <?= count($tickets) ?><?php if ($showFinished): ?> open, <?= count($finishedTickets) ?> finished<?php endif; ?></span></h3>
+  <?php // SHOW FINISHED (David, 2026-12-09): off by default; on, the cards you
+        // finished join the list, greyed, with the date you finished each, and
+        // the two dates narrow them to a stretch. A plain GET form, so it works
+        // with no script and the URL keeps the choice. ?>
+  <form method="get" class="mytasks-finished-form">
+    <label><input type="checkbox" name="finished" value="1" <?= $showFinished ? 'checked' : '' ?>
+                  onchange="this.form.submit()"> Show finished</label>
+    <?php if ($showFinished): ?>
+      <label>finished from <input type="date" name="fin_from" value="<?= e($finFrom) ?>" class="day-input"></label>
+      <label>to <input type="date" name="fin_to" value="<?= e($finTo) ?>" class="day-input"></label>
+      <button type="submit" class="secondary">Apply</button>
+      <?php if ($finFrom !== '' || $finTo !== ''): ?>
+        <a href="?finished=1" class="small">any date</a>
+      <?php endif; ?>
+      <?php if (count($finishedTickets) >= 300): ?>
+        <span class="muted small">showing the latest 300; pick dates to see older ones</span>
+      <?php endif; ?>
+    <?php endif; ?>
+  </form>
+  <?php $finishedIds = [];
+        foreach ($finishedTickets as $ft) $finishedIds[(int)$ft['id']] = $ft['finished_at'];
+        $listed = array_merge($tickets, $finishedTickets); ?>
+  <?php if (!$listed): ?>
+    <p class="muted"><?= $showFinished ? 'Nothing open, and nothing finished in those dates.' : 'No open tasks or tickets are assigned to you.' ?></p>
   <?php else: ?>
     <?php // mytickets-table: the one list here with column filters, see the script at the foot. ?>
     <table class="mywork-table mytickets-table">
       <thead>
         <tr><th>Ref</th><th>Title</th><th>Project</th><th>Type</th><th>Status</th><th>Priority</th><th>Due</th>
+            <?php if ($showFinished): ?><th>Finished</th><?php endif; ?>
             <?php if ($canLog): ?><th>Log time</th><?php endif; ?>
             <?php if ($canTimer): ?><th>Timer</th><?php endif; ?></tr>
       </thead>
       <tbody>
-      <?php foreach ($tickets as $t3):
-        $late = $t3['due_date'] && $t3['due_date'] < $today;
+      <?php foreach ($listed as $t3):
+        $isDone = isset($finishedIds[(int)$t3['id']]);
+        // A finished card is never "late": the red is for work still to do.
+        $late = !$isDone && $t3['due_date'] && $t3['due_date'] < $today;
         $c = $t3['status_color'] ?: '#8a97a3';
       ?>
-        <tr class="<?= $late ? 'row-overdue' : '' ?>">
+        <tr class="<?= $late ? 'row-overdue' : '' ?><?= $isDone ? ' row-finished' : '' ?>">
           <td><a href="ticket.php?id=<?= (int)$t3['id'] ?>" class="<?= $t3['type'] === 'ticket' ? 'ref-ticket' : 'ref-task' ?>"><?= e(ticket_ref($t3)) ?></a></td>
           <td><a href="ticket.php?id=<?= (int)$t3['id'] ?>"><?= e($t3['title']) ?></a></td>
           <td class="muted small"><?php if (can_edit()): ?>
@@ -997,7 +1041,7 @@ require __DIR__ . '/includes/header.php';
           <td class="muted small <?= $late ? 'err' : '' ?>">
             <span class="due-cell">
               <span class="due-date"><?= e($t3['due_date'] ?: '—') ?></span>
-              <?php if (can_edit() && column_exists($pdo, 'tickets', 'snoozed_until')): ?>
+              <?php if (!$isDone && can_edit() && column_exists($pdo, 'tickets', 'snoozed_until')): ?>
                 <form method="post" class="snooze-form"
                       title="Hide until a date; comes back on its own. Due date unchanged.">
                   <input type="hidden" name="snooze" value="set">
@@ -1009,6 +1053,9 @@ require __DIR__ . '/includes/header.php';
               <?php endif; ?>
             </span>
           </td>
+          <?php if ($showFinished): ?>
+            <td class="muted small finished-cell"><?= $isDone ? e(date('Y-m-d', strtotime((string)$finishedIds[(int)$t3['id']]))) : '—' ?></td>
+          <?php endif; ?>
           <?php if ($canLog): ?>
             <td>
               <?php // ⚠ NO TIME AGAINST AN UNFILED CARD. Hours are costed to a show
@@ -1702,7 +1749,7 @@ require __DIR__ . '/includes/header.php';
     // closed set. Ref and Title keep their sort and get no filter.
     var tickets = document.querySelector('.mytickets-table');
     if (!tickets) return;
-    var FILTERED = { 'Project': 1, 'Type': 1, 'Status': 1, 'Priority': 1, 'Due': 1 };
+    var FILTERED = { 'Project': 1, 'Type': 1, 'Status': 1, 'Priority': 1, 'Due': 1, 'Finished': 1 };
     var cols = {};
     Array.prototype.forEach.call(tickets.tHead.rows[0].cells, function (th) {
       var label = th.textContent.trim();
@@ -1743,6 +1790,8 @@ require __DIR__ . '/includes/header.php';
           });
         } else if (cols[col] === 'Due') {
           out.sort();
+        } else if (cols[col] === 'Finished') {
+          out.sort().reverse();   // the latest first
         } else {
           out.sort(function (a, b) { return a.localeCompare(b); });
         }

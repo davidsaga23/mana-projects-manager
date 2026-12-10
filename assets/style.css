@@ -5660,3 +5660,9 @@ button.rq-vnote.is-loading { opacity: .6; cursor: progress; }
 .cashflow-bar-out { background: var(--danger); }
 .cashflow-bar-in { background: var(--ok); }
 .cashflow-key { display: inline-block; width: 14px; height: 6px; border-radius: 3px; vertical-align: middle; }
+
+/* My tasks: the Show finished switch and the finished rows (2026-12-09). */
+.mytasks-finished-form { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: 0 0 .6rem; }
+.mytasks-finished-form label { display: inline-flex; gap: .35rem; align-items: center; margin: 0; }
+tr.row-finished td { opacity: .62; }
+tr.row-finished:hover td { opacity: 1; }

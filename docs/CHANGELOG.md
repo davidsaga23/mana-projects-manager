@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-09 — My tasks: Show finished, with the date each was finished *(no migration)*
+
+Above Tasks/Tickets, a **Show finished** switch, off by default (David: "include finished and completed tasks here in the filters. They should be off by default"). On, the cards you finished join the list, greyed, with a **Finished** column (the date the card reached its finished status) that the column filters can pick, and "finished from / to" dates narrow them to a stretch. Archived cards count; the latest 300 at most. A finished card is never red for being past its due date. `mytasks.php`, `finished_tickets_for_crew()` in `includes/tickets.php`.
+
 ## 2026-12-09 — Studio finances: a Cashflow tab *(finance_install_21)*
 
 - David: "a new tab in the studio finances with a basic cashflow to see what was paid per month, when a
