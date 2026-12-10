@@ -564,9 +564,11 @@ function step_variance_savings(array $v): array {
     if (!$steps || (float)$v['saved'] < SV_CENT) {
         return ['muted', 'Saved so far', 'No department has finished under its plan yet.'];
     }
-    $list = implode(', ', array_map(fn($x) => $x[0] . ' ' . $m((float)$x[1]), $steps));
+    // ONE FIGURE, no amount per department (David, 2026-12-10: "don't describe
+    // how much was saved per department, just one total figure").
+    $names = implode(', ', array_map(fn($x) => $x[0], $steps));
     return ['ok', 'Saved ' . $m((float)$v['saved']),
-            $list . ' less than planned.'];
+            $names . ' finished under ' . (count($steps) === 1 ? 'its' : 'their') . ' plan.'];
 }
 
 /** The rest of the block, under The money: see render_step_variance_head(). */

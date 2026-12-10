@@ -14,6 +14,11 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-10 — Finance Overview: the Saved card shows one total *(no migration)*
+
+- David: "don't describe how much was saved per department, just one total figure". The card reads
+  "Saved 2,000.00 USD — Color Script, BG Layout finished under their plan."
+
 ## 2026-12-10 — Finance Overview: a "Saved" card beside the verdict *(no migration)*
 
 - David: "another card on the side of that one to list (the same way of the over budget) those
