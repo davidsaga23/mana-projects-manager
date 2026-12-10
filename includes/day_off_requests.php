@@ -58,7 +58,15 @@ function request_day_off(PDO $pdo, int $crewId, string $from, string $to, string
     $withKind = pto_available($pdo);
     if ($withKind && pto_is_salaried($pdo, $crewId)) {
         $kind = $kind === 'sick' ? 'sick' : 'pto';
-        if ($reason === '') $reason = $kind === 'sick' ? 'Sick' : 'PTO';
+        // A sick day is not asked for, it is SAID (see sick_day_add()).
+        if ($kind === 'sick') return sick_day_add($pdo, $crewId, $from, $to, $reason, $by);
+        // PTO is asked at least 3 weeks ahead (David, 2026-12-10; pto_min_notice_days).
+        $earliest = pto_earliest_start($pdo);
+        if ($from < $earliest) {
+            throw new RuntimeException(sprintf('PTO has to be asked at least %d days ahead, so the first day can be %s at the earliest. Nothing was sent. For something sudden, talk to Production.',
+                pto_settings($pdo)['notice'], date('D j M Y', strtotime($earliest))));
+        }
+        if ($reason === '') $reason = 'PTO';
     } else {
         $kind = pto_absence_kind(null, $reason) === 'sick' ? 'sick' : 'pto';
     }
@@ -93,6 +101,75 @@ function request_day_off(PDO $pdo, int $crewId, string $from, string $to, string
     return sprintf('Asked for %s (%d working day%s). Production will approve or decline it, and you will be told.%s%s',
         $when, $days, $days === 1 ? '' : 's',
         $over !== '' ? ' ' . $over . ' Production can still approve it.' : '',
+        $mail !== '' ? ' ' . $mail : '');
+}
+
+/**
+ * A salaried person's sick day: added at once, no approval, with the reason.
+ *
+ * David, 2026-12-10: "do the sick days requests need to be approved? If that's
+ * the case please change the behavior to be automatically added, stating the
+ * reason of the sick day leave". So:
+ *   * the reason is REQUIRED (it is what Production reads instead of deciding);
+ *   * the day off is written straight away through add_crew_absence(), kind
+ *     'sick', so it counts against the 10 sick days and the scheduler, the log
+ *     reminder and Bookings treat it as a day away immediately;
+ *   * a day_off_requests row is kept too, already 'approved' by "Automatic" and
+ *     tied to the day off (absence_id), so the request history stays whole;
+ *   * Production and admins are TOLD (bell and email), not asked;
+ *   * going over the sick days left is said, never refused.
+ * Past dates are fine: a sick day is often reported the day after.
+ * Only for salaried people once migration 112 has run (request_day_off()
+ * decides that); a freelancer's request still waits for Production.
+ */
+function sick_day_add(PDO $pdo, int $crewId, string $from, string $to, string $reason, string $by): string {
+    if ($reason === '') {
+        throw new RuntimeException('Say why you are off sick (for example "Flu" or "Doctor\'s appointment"). Nothing was saved.');
+    }
+    // A double click: the same sick days already saved.
+    $dup = $pdo->prepare("SELECT id FROM crew_absences WHERE crew_id = ? AND from_date = ? AND to_date = ? AND kind = 'sick'");
+    $dup->execute([$crewId, $from, $to]);
+    if ($dup->fetchColumn()) return 'Those sick days are already saved.';
+
+    $over = pto_over_warning($pdo, $crewId, 'sick', $from, $to);   // before the day is written
+    $pdo->beginTransaction();
+    try {
+        add_crew_absence($pdo, $crewId, $from, $to, $reason, $by, $newId, 'sick');
+        $pdo->prepare("INSERT INTO day_off_requests (crew_id, from_date, to_date, kind, reason, requested_by,
+                                                     state, decided_by, decided_at, absence_id)
+                       VALUES (?, ?, ?, 'sick', ?, ?, 'approved', 'Automatic', NOW(), ?)")
+            ->execute([$crewId, $from, $to, $reason, $by, $newId > 0 ? $newId : null]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+
+    $name = day_off_person_name($pdo, $crewId);
+    $when = day_off_range_phrase($from, $to);
+    $days = working_days_between($from, $to);
+    notify_add($pdo, array_keys(day_off_approvers($pdo)), [
+        'kind' => 'dayoff', 'actor' => $name, 'item_key' => 'sick',
+        'summary' => 'is off sick, ' . $when . ' (' . $reason . ')',
+    ], $crewId);
+    $to = [];
+    foreach (day_off_approvers($pdo) as $key => $a) {
+        if ($key === $crewId || $a['email'] === '') continue;
+        $to[$a['email']] = ['email' => $a['email'], 'name' => $a['name']];
+    }
+    $mail = $to ? day_off_send(array_values($to), $name . ' is off sick, ' . $when,
+        '<p><strong>' . day_off_h($name) . '</strong> is off sick: <strong>' . day_off_h($when) . '</strong> ('
+          . day_off_h($reason) . '), ' . $days . ' working day' . ($days === 1 ? '' : 's') . '.</p>'
+          . '<p>It is already on Bookings, nothing to approve. Re-run the schedule for the plan to move around it.</p>',
+        $name . ' is off sick: ' . $when . ' (' . $reason . '), ' . $days . ' working day' . ($days === 1 ? '' : 's') . ".
+"
+          . "It is already on Bookings, nothing to approve.
+",
+        site_url('bookings.php?tab=days-off'), 'Open Days off', 'Production was emailed.') : '';
+
+    return sprintf('Sick days saved: %s (%d working day%s). Production has been told; nothing needs approving. Get well soon.%s%s',
+        $when, $days, $days === 1 ? '' : 's',
+        $over !== '' ? ' ' . $over : '',
         $mail !== '' ? ' ' . $mail : '');
 }
 

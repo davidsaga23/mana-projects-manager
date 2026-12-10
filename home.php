@@ -266,9 +266,14 @@ if (!$ptoNow && $ptoOn && pto_first_year($pdo) > (int)date('Y')) {
     <form method="post" class="stack">
       <input type="hidden" name="request_day_off" value="1">
       <h3 id="dayOffTitle">Request days off</h3>
-      <p class="muted small">Production or an administrator will approve or decline it, and you will be told
+      <p class="muted small" id="doHintAsk">Production or an administrator will approve or decline it, and you will be told
         in the bell and by email. Until it is approved, the days still count as working days.</p>
-      <?php if ($ptoOn): ?>
+      <?php if ($ptoOn): $ptoEarliest = pto_earliest_start($pdo); ?>
+        <?php // David, 2026-12-10: a sick day needs no approval, it is saved at
+              // once with its reason; PTO is asked at least 3 weeks ahead.
+              // The server enforces both (request_day_off()); this only says so. ?>
+        <p class="muted small" id="doHintSick" hidden>A sick day is saved straight away, no approval needed.
+          Production is told, with your reason.</p>
         <div class="do-kind" role="radiogroup" aria-label="Kind">
           <label><input type="radio" name="kind" value="pto" checked> PTO<?php if ($ptoNow): ?> <span class="muted small"><?= (int)$ptoNow['pto_left'] ?> left</span><?php endif; ?></label>
           <label><input type="radio" name="kind" value="sick"> Sick day<?php if ($ptoNow): ?> <span class="muted small"><?= (int)$ptoNow['sick_left'] ?> left</span><?php endif; ?></label>
@@ -278,11 +283,15 @@ if (!$ptoNow && $ptoOn && pto_first_year($pdo) > (int)date('Y')) {
         <label>First day <input type="date" name="from_date" required></label>
         <label>Last day <input type="date" name="to_date"></label>
       </div>
-      <label>Reason <input name="reason" maxlength="120" list="dayOffReasons" placeholder="e.g. Holiday"></label>
+      <?php if ($ptoOn): ?>
+        <p class="muted small" id="doHintPto">PTO is asked at least <?= (int)pto_settings($pdo)['notice'] ?> days ahead:
+          the first day can be <?= e(date('D j M', strtotime($ptoEarliest))) ?> at the earliest.</p>
+      <?php endif; ?>
+      <label><span id="doReasonLabel">Reason</span> <input name="reason" maxlength="120" list="dayOffReasons" placeholder="e.g. Holiday"></label>
       <datalist id="dayOffReasons"><option value="Holiday"><option value="Sick"><option value="Personal"><option value="Course"></datalist>
       <p class="muted small">Leave the last day blank for a single day.</p>
       <div class="actions">
-        <button type="submit">Send request</button>
+        <button type="submit" id="doSubmit">Send request</button>
         <button type="button" class="secondary" id="dayOffCancel">Cancel</button>
       </div>
     </form>
@@ -298,6 +307,25 @@ if (!$ptoNow && $ptoOn && pto_first_year($pdo) > (int)date('Y')) {
     }
     open.addEventListener('click', function () { d.showModal(); });
     document.getElementById('dayOffCancel').addEventListener('click', function () { d.close(); });
+    <?php if ($ptoOn): ?>
+    // PTO or Sick day changes what the form asks: a sick day needs a reason and
+    // no notice; PTO cannot start before the earliest day.
+    var f = d.querySelector('form'), earliest = <?= json_encode($ptoEarliest) ?>;
+    function kindChanged() {
+      var sick = f.querySelector('input[name=kind][value=sick]').checked;
+      document.getElementById('doHintAsk').hidden = sick;
+      document.getElementById('doHintSick').hidden = !sick;
+      document.getElementById('doHintPto').hidden = sick;
+      document.getElementById('doReasonLabel').textContent = sick ? 'Why you are off sick' : 'Reason';
+      f.reason.required = sick;
+      f.reason.placeholder = sick ? 'e.g. Flu' : 'e.g. Holiday';
+      f.from_date.min = sick ? '' : earliest;
+      f.to_date.min = sick ? '' : earliest;
+      document.getElementById('doSubmit').textContent = sick ? 'Save sick days' : 'Send request';
+    }
+    f.querySelectorAll('input[name=kind]').forEach(function (r) { r.addEventListener('change', kindChanged); });
+    kindChanged();
+    <?php endif; ?>
   })();
   </script>
 <?php endif; ?>
