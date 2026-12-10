@@ -51,7 +51,7 @@
               <a href="<?= e($selfQuery(['m' => substr((string)$r['from_date'], 0, 7)])) ?>#doGrid"><?= e(day_off_range_phrase((string)$r['from_date'], (string)$r['to_date'])) ?></a>
             </td>
             <td class="num"><?= working_days_between((string)$r['from_date'], (string)$r['to_date']) ?></td>
-            <td><span class="do-chip do-k-<?= days_off_kind((string)($r['reason'] ?? '')) ?>"><?= e((string)($r['reason'] ?? '') !== '' ? (string)$r['reason'] : 'Day off') ?></span></td>
+            <td><span class="do-chip do-k-<?= days_off_kind((string)($r['reason'] ?? ''), $r['kind'] ?? null) ?>"><?= e((string)($r['reason'] ?? '') !== '' ? (string)$r['reason'] : 'Day off') ?></span></td>
             <?php if ($ptoOn):
                   // What it would use, and what is left (approved days only),
                   // for each year it touches. Warn, never block: the approver decides.
@@ -258,7 +258,7 @@
             if ($d['today']) $cls .= ' is-today';
             $title = $d['iso'];
             if ($a) {
-                $cls .= ' is-off do-k-' . days_off_kind($a['reason']);
+                $cls .= ' is-off do-k-' . days_off_kind($a['reason'], $a['kind'] ?? null);
                 // Where a run starts and ends inside the month, so it reads as one block.
                 if ($d['iso'] === max($a['from'], $monthStart)) $cls .= ' is-start';
                 if ($d['iso'] === min($a['to'], $monthEnd))     $cls .= ' is-end';
@@ -267,7 +267,7 @@
             } elseif ($rq) {
                 // Asked for on Home, not answered yet: outlined, never filled,
                 // because it is not a day off until somebody approves it.
-                $cls .= ' is-requested do-k-' . days_off_kind((string)($rq['reason'] ?? ''));
+                $cls .= ' is-requested do-k-' . days_off_kind((string)($rq['reason'] ?? ''), $rq['kind'] ?? null);
                 if ($d['iso'] === max((string)$rq['from_date'], $monthStart)) $cls .= ' is-start';
                 if ($d['iso'] === min((string)$rq['to_date'], $monthEnd))     $cls .= ' is-end';
                 $title .= ' · asked for, waiting for approval: ' . ((string)($rq['reason'] ?? '') !== '' ? $rq['reason'] : 'Day off')
@@ -311,7 +311,7 @@
           <td><?= e($a['from']) ?></td>
           <td><?= e($a['to']) ?></td>
           <td class="num"><?= working_days_between($a['from'], $a['to']) ?></td>
-          <td><span class="do-chip do-k-<?= days_off_kind($a['reason']) ?>"><?= e($a['reason'] !== '' ? $a['reason'] : 'Day off') ?></span></td>
+          <td><span class="do-chip do-k-<?= days_off_kind($a['reason'], $a['kind'] ?? null) ?>"><?= e($a['reason'] !== '' ? $a['reason'] : 'Day off') ?></span></td>
           <?php if ($mayEdit): ?>
             <td class="do-row-actions">
               <button type="button" class="linkish" data-edit="<?= (int)$a['id'] ?>" data-crew="<?= (int)$a['crew_id'] ?>"
