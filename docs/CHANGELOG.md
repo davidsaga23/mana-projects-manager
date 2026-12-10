@@ -14,6 +14,16 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-10 — Sick days need no approval; PTO is asked 3 weeks ahead *(no migration)*
+
+- **Sick days** (salaried people): choosing Sick day on Home saves it at once, no approval; the reason
+  is required, and Production and admins are told by bell and email with it (David: "change the
+  behavior to be automatically added, stating the reason of the sick day leave").
+- **PTO** has to be asked at least **21 days** before its first day (David: "at the very least 3 weeks
+  previous to those dates"); an earlier start is refused with the earliest allowed date. The form
+  will not offer earlier dates. An admin can change the 21 with the allowance on Bookings → Days off.
+  Production entering days off directly on Bookings follows neither rule.
+
 ## 2026-12-10 — Finance Overview: the Saved card shows one total *(no migration)*
 
 - David: "don't describe how much was saved per department, just one total figure". The card reads
