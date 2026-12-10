@@ -14,6 +14,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-10 — PTO violet, Sick days red *(no migration)*
+
+David: "differentiate the sick vs the PTO days in an easy, appealing way". Home's two tiles take the
+Bookings calendar's colours (🌴 violet PTO, 🤒 red sick) with a bar of what is used; every day off in
+the list has a matching chip and coloured edge (faded, "not counted", before 2027). Bookings colours a
+day off by its kind when a request set it, so a sick day saved as "Flu" is red there too.
+
 ## 2026-12-10 — Sick days need no approval; PTO is asked 3 weeks ahead *(no migration)*
 
 - **Sick days** (salaried people): choosing Sick day on Home saves it at once, no approval; the reason
