@@ -73,6 +73,10 @@ check('Dec balance = cash now', $d['balance'], 57400 - 12000.0);
 check('next month fixed costs', $d['next_fixed'], ['ym' => '2027-01', 'cost' => 10000.0]);
 check('unconverted counted', $d['unconverted'], 1);
 check('undated counted', $d['undated'], 1);
+check('Nov opens to its 2 invoices', count($d['months']['2026-11']['invoice_rows']), 2);
+check('Nov opens to 2 fixed costs', array_column($d['months']['2026-11']['fixed_rows'], 'cost'), [10000.0, 600.0]);
+check('Nov has its 1 money-in entry', count($d['months']['2026-11']['receipt_rows']), 1);
+check('Oct has no invoices to open', $d['months']['2026-10']['invoice_rows'], []);
 
 echo "With no starting balance\n";
 $d2 = cashflow_compute($paid, $upcoming, $receipts, null, $items, true, '2026-12');
@@ -91,6 +95,12 @@ cashflow_render_data($d, [7 => ['name' => 'The Show', 'code' => 'SHOW']], [7 => 
 $html = ob_get_clean();
 check('tab draws the balance', strpos($html, '45,400.00 USD') !== false, true);
 check('tab draws "after paying those"', strpos($html, (string)number_format(45400 - 800 - 10000, 2)) !== false, true);
+check('Nov total out opens', strpos($html, 'id="cf-out-2026-11"') !== false, true);
+check('Nov paid invoices opens', strpos($html, 'id="cf-inv-2026-11"') !== false, true);
+check('Oct paid invoices has nothing to open', strpos($html, 'id="cf-inv-2026-10"'), false);
+check('a pencil per month', substr_count($html, 'class="cashflow-pencil"'), 3);
+check('coming up total (waiting)', strpos($html, 'Total waiting to be paid') !== false && strpos($html, '800.00 USD') !== false, true);
+check('coming up total (all)', strpos($html, '2,000.00 USD') !== false, true);
 check('says invoice, never bill', preg_match('/\bbills?\b/i', strip_tags($html)), 0);
 ob_start();
 cashflow_render_data($d3, [], [], false);
