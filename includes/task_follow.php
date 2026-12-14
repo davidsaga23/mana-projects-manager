@@ -234,6 +234,12 @@ function board_tasks_checked(PDO $pdo, int $projectId, array $tasks): array {
                 $itemName = (string)($assets[$itemId]['name'] ?? '');
             } elseif ($kind === 'p') {
                 $ok = $itemId === $projectId && step_covers_item($step, ['asset_type' => null], 'project');
+            } elseif ($kind === 'e') {
+                // One episode's task (2026-12-14): led by the project id like
+                // 'p', and the episode must be one this show has.
+                $ep = $itemId === $projectId ? episode_by_key($pdo, $projectId, $itemKey) : null;
+                $ok = $ep !== null && step_covers_item($step, ['asset_type' => null], 'episode');
+                $itemName = $ep !== null ? (string)$ep['label'] : '';
             } else {
                 $ok = false;
             }

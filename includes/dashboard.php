@@ -37,9 +37,15 @@ require_once __DIR__ . '/quota.php';
  * list at once. This is the denominator under every percentage in the app, and
  * two copies of it would drift the first time one was corrected.
  */
-function step_applicable_count(array $step, int $shotCount, array $typeCounts, int $assetCount): int {
+function step_applicable_count(array $step, int $shotCount, array $typeCounts, int $assetCount,
+                               int $episodeCount = 1): int {
     if (($step['applies_to'] ?? '') === 'project') {
         $n = 1;
+    } elseif (($step['applies_to'] ?? '') === 'episode') {
+        // One task per episode (David, 2026-12-14), never per shot: an
+        // episode's animatic is one piece of work however many shots it holds.
+        // step_episode_units() gives the count; a show with none is one.
+        $n = max(1, $episodeCount);
     } else {
         $n = 0;
         if (in_array($step['applies_to'] ?? '', ['shot', 'both'], true))  $n += $shotCount;
@@ -49,6 +55,15 @@ function step_applicable_count(array $step, int $shotCount, array $typeCounts, i
         }
     }
     return max(0, $n - (int)($step['excluded'] ?? 0));
+}
+
+/**
+ * The $episodeCount step_applicable_count() wants: the show's episodes for an
+ * Episodes department, 1 otherwise. Asks the database only for an Episodes
+ * department, and project_episodes() remembers the answer for the request.
+ */
+function step_episode_units(PDO $pdo, array $step, int $projectId): int {
+    return ($step['applies_to'] ?? '') === 'episode' ? project_episode_count($pdo, $projectId) : 1;
 }
 
 /**
@@ -66,6 +81,8 @@ function progress_in_scope_sql(): string {
             . " OR a.asset_type = ps.applies_to_asset_type)";
     return "(pr.id IS NOT NULL AND (CASE ps.applies_to
                    WHEN 'project' THEN (pr.shot_id IS NULL AND pr.asset_id IS NULL)
+                   WHEN 'episode' THEN (pr.shot_id IS NULL AND pr.asset_id IS NULL
+                                        AND pr.item_key LIKE 'e%')
                    WHEN 'shot'    THEN (pr.shot_id IS NOT NULL)
                    WHEN 'asset'   THEN (pr.asset_id IS NOT NULL AND {$typeOk})
                    WHEN 'both'    THEN (pr.shot_id IS NOT NULL
@@ -136,6 +153,10 @@ function step_progress_items(PDO $pdo, int $projectId, int $stepId, string $whic
         } elseif ($r['asset_id'] !== null) {
             $kind = 'asset';
             $item = (string)($r['asset_name'] ?? '');
+        } elseif (is_episode_key((string)$r['item_key'])) {
+            // One episode's deliverable (2026-12-14), named by its episode.
+            $kind = 'episode';
+            $item = episode_task_label((string)$r['item_key']);
         } else {
             $kind = 'project';
             $item = 'Whole project';
@@ -218,7 +239,8 @@ function dashboard_steps(PDO $pdo, int $projectId, ?string $deliveryDate = null)
 
     $out = [];
     foreach ($steps as $s) {
-        $applicable = step_applicable_count($s, $shotCount, $typeCounts, $assetCount);
+        $applicable = step_applicable_count($s, $shotCount, $typeCounts, $assetCount,
+                                            step_episode_units($pdo, $s, $projectId));
 
         $sched->execute([(int)$s['id']]);
         $sp = $sched->fetch();
@@ -707,7 +729,8 @@ function projects_overall_pct(PDO $pdo, array $projects): array {
         $pid = (int)$r['project_id'];
         $byProject[$pid][] = [
             'applicable' => step_applicable_count(
-                $r, $shots[$pid] ?? 0, $types[$pid] ?? [], $assets[$pid] ?? 0),
+                $r, $shots[$pid] ?? 0, $types[$pid] ?? [], $assets[$pid] ?? 0,
+                step_episode_units($pdo, $r, $pid)),
             'approved'   => (int)$r['approved'],
             'delivered'  => (int)$r['delivered'],
             'blocked'    => (int)$r['blocked'],
@@ -1013,6 +1036,10 @@ function crew_workload_items(PDO $pdo, int $projectId, int $crewId, string $whic
         } elseif ($r['asset_id'] !== null) {
             $kind = 'asset';
             $item = (string)($r['asset_name'] ?? '');
+        } elseif (is_episode_key((string)$r['item_key'])) {
+            // One episode's deliverable (2026-12-14), named by its episode.
+            $kind = 'episode';
+            $item = episode_task_label((string)$r['item_key']);
         } else {
             $kind = 'project';
             $item = 'Whole project';

@@ -6,6 +6,8 @@
 // one. Everything here operates on that graph so no step name is ever special-
 // cased (STFC hardcoded $overlapsWithPrevious = ['render']).
 
+require_once __DIR__ . '/episodes.php';   // 'episode' departments: one task per episode (2026-12-14)
+
 /** All steps for a project, in display order. */
 function pipeline_steps(PDO $pdo, int $projectId): array {
     $stmt = $pdo->prepare(
@@ -32,7 +34,7 @@ function step_dependencies_map(PDO $pdo, int $projectId): array {
 }
 
 /** The chains a project's workflow is derived over, in the order they're shown. */
-const PIPELINE_CHAINS = ['shot', 'asset', 'project'];
+const PIPELINE_CHAINS = ['shot', 'asset', 'episode', 'project'];
 
 /**
  * What a step applies to, in words. Defined once so the four categories cannot
@@ -42,13 +44,25 @@ const PIPELINE_CHAINS = ['shot', 'asset', 'project'];
  * so the step genuinely belongs to both chains.
  * 'project' is the animatic / music / final mix case: one deliverable for the
  * whole show, attached to no shot and no asset.
+ * 'episode' is the same idea one level down: one task per episode of a series
+ * (David, 2026-12-14: "one animatic per episode"). See includes/episodes.php.
+ * It needs migration 113 before it can be saved; applies_to_options() greys it
+ * out until then.
  */
 const APPLIES_TO_LABELS = [
     'shot'    => 'Shots',
     'asset'   => 'Assets',
     'both'    => 'Both shots and assets',
+    'episode' => 'Episodes',
     'project' => 'The whole project',
 ];
+
+/**
+ * The scopes whose department IS its own item: no shot and no asset under it,
+ * one task per show ('project') or per episode ('episode'). Code that asks
+ * "is this a whole-show deliverable?" usually means "is this one of these".
+ */
+const DELIVERABLE_SCOPES = ['project', 'episode'];
 
 /**
  * Asset types that can be picked from: five sensible starters plus every type
@@ -173,7 +187,7 @@ function step_scoped_asset_types(PDO $pdo, int $projectId): array {
 
 /**
  * A step's scope as a single form value: 'shot', 'asset', 'asset:Character',
- * 'both' or 'project'. One dropdown is far easier to reason about than two
+ * 'both', 'episode' or 'project'. One dropdown is far easier to reason about than two
  * controls where the second only sometimes applies.
  */
 function applies_to_value(string $appliesTo, ?string $assetType): string {
@@ -204,10 +218,23 @@ function parse_applies_to(string $raw): array {
     return [$kind, $type];
 }
 
-/** <option> tags for an "applies to" dropdown, including per-asset-type choices. */
-function applies_to_options(string $selectedValue, array $assetTypes = []): string {
+/**
+ * <option> tags for an "applies to" dropdown, including per-asset-type choices.
+ *
+ * $episodeReady is applies_to_episode_ready(): before migration 113 the
+ * Episodes choice is shown but disabled, saying which migration it waits on,
+ * so David can see it exists and what turns it on (2026-12-14). A department
+ * already saved as 'episode' keeps it selectable, which cannot happen before
+ * the migration anyway.
+ */
+function applies_to_options(string $selectedValue, array $assetTypes = [], bool $episodeReady = true): string {
     $html = '';
     foreach (APPLIES_TO_LABELS as $value => $label) {
+        if ($value === 'episode' && !$episodeReady && $selectedValue !== 'episode') {
+            $html .= '<option value="episode" disabled>'
+                   . e($label . ' (needs migration ' . EPISODE_MIGRATION . ')') . '</option>';
+            continue;
+        }
         $html .= '<option value="' . e($value) . '"' . ($value === $selectedValue ? ' selected' : '')
                . '>' . e($label) . '</option>';
         if ($value === 'asset') {
@@ -226,6 +253,7 @@ function applies_to_phrase(string $appliesTo, ?string $assetType = null): string
     switch ($appliesTo) {
         case 'both':    return 'shots and assets';
         case 'project': return 'the whole project';
+        case 'episode': return 'per episode';
         case 'asset':   return ($assetType !== null && $assetType !== '')
                              ? $assetType . ' assets' : 'assets';
         default:        return 'shots';
@@ -242,7 +270,9 @@ function applies_to_phrase(string $appliesTo, ?string $assetType = null): string
  */
 function chain_steps(array $steps, string $kind): array {
     return array_values(array_filter($steps, function ($s) use ($kind) {
-        if ($kind === 'project') return $s['applies_to'] === 'project';
+        // A deliverable chain holds only its own kind: 'both' covers shots and
+        // assets, never an episode or the whole show.
+        if (in_array($kind, DELIVERABLE_SCOPES, true)) return $s['applies_to'] === $kind;
         return $s['applies_to'] === $kind || $s['applies_to'] === 'both';
     }));
 }

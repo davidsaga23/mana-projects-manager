@@ -269,6 +269,7 @@ function time_logs_for_crew(PDO $pdo, int $crewId, ?int $projectId = null, int $
     if (!time_logs_available($pdo)) return [];
     $limit = max(1, min(200, $limit));
     $sql = "SELECT tl.*, ps.name AS step_name, s.episode, s.shot_code, a.name AS asset_name,
+                   pr.item_key AS progress_item_key,
                    t.seq AS ticket_seq, t.title AS ticket_title, p.code AS project_code
               FROM time_logs tl
               LEFT JOIN progress pr ON pr.id = tl.progress_id
@@ -420,6 +421,10 @@ function time_log_target(array $row): string {
     }
     $item = shot_label($row['episode'] ?? '', $row['shot_code'] ?? '');
     if ($item === '') $item = (string)($row['asset_name'] ?? '');
+    // One episode's task (2026-12-14) is named by its episode.
+    if ($item === '' && function_exists('episode_task_label')) {
+        $item = episode_task_label($row['progress_item_key'] ?? ($row['item_key'] ?? null));
+    }
     $step = (string)($row['step_name'] ?? '');
     if ($item === '' && $step === '') return 'General';
     return trim($item . ($step !== '' ? ' · ' . $step : ''));

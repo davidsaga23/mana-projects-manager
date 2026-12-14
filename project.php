@@ -365,7 +365,8 @@ $startIn = $daysTo($project['start_date']);
       // has always read: step_applicable_count() with nothing excluded. A whole-
       // project step is one deliverable; a type-scoped step counts only its type.
       $applicable = step_applicable_count(array_merge($s, ['excluded' => 0]),
-                                          $shotCount, $assetTypeCounts, $assetCount);
+                                          $shotCount, $assetTypeCounts, $assetCount,
+                                          step_episode_units($pdo, $s, $projectId));
       // A count that opens the list behind it (David, 2026-11-16). A 0 stays plain
       // text: there is nothing to list.
       $countCell = function (int $n, string $what, bool $strong = false) use ($d, $projectId): string {

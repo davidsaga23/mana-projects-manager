@@ -17,6 +17,7 @@
  */
 
 require_once __DIR__ . '/statuses.php';
+require_once __DIR__ . '/episodes.php';   // naming an episode's task (2026-12-14)
 
 /**
  * What a move from one status to another means.
@@ -152,7 +153,12 @@ function activity_for_day(PDO $pdo, int $projectId, string $day): array {
         $r['display_name'] = $shot !== '' ? $shot : ($r['asset_name'] ?: ($r['item_name'] ?: $r['item_key']));
 
         $kind = substr((string)$r['item_key'], 0, 1);
-        $bucket = $kind === 'a' ? 'asset' : ($kind === 'p' ? 'project' : 'shot');
+        // One episode's deliverable (2026-12-14) sits with the whole-show ones,
+        // named by its episode rather than by its raw key ('e12-EP01').
+        if ($kind === 'e' && is_episode_key((string)$r['item_key']) && !$r['item_name']) {
+            $r['display_name'] = episode_label_from_key((string)$r['item_key']);
+        }
+        $bucket = $kind === 'a' ? 'asset' : (($kind === 'p' || $kind === 'e') ? 'project' : 'shot');
         $out[$bucket][] = $r;
     }
     return $out;

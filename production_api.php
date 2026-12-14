@@ -51,21 +51,27 @@ try {
 
     // item_key is the convention the importer and the scheduler already use:
     // 's' + shot id, 'a' + asset id, 'p' + project id for a whole-show
-    // deliverable. Parsed rather than trusted, and the row it names must belong
-    // to this project.
+    // deliverable, 'e' + project id + '-' + episode for one episode's
+    // (includes/episodes.php, 2026-12-14). Parsed rather than trusted, and the
+    // row it names must belong to this project.
     $kind = substr($itemKey, 0, 1);
     $itemId = (int)substr($itemKey, 1);
-    if (!in_array($kind, ['s', 'a', 'p'], true) || $itemId <= 0) {
+    if (!in_array($kind, ['s', 'a', 'p', 'e'], true) || $itemId <= 0) {
         throw new RuntimeException('That item reference is not one this screen can set.');
     }
 
-    $scope = ['s' => 'shot', 'a' => 'asset', 'p' => 'project'][$kind];
+    $scope = ['s' => 'shot', 'a' => 'asset', 'p' => 'project', 'e' => 'episode'][$kind];
     $itemRow = ['asset_type' => null];
 
-    if ($kind === 'p') {
-        // The only valid whole-show key is this project's own.
+    if ($kind === 'p' || $kind === 'e') {
+        // The only valid whole-show key is this project's own. An episode key
+        // carries the project id first, so the same test holds, and then the
+        // episode must be one of this show's.
         if ($itemId !== $projectId) {
             throw new RuntimeException('That deliverable belongs to a different project.');
+        }
+        if ($kind === 'e' && episode_by_key($pdo, $projectId, $itemKey) === null) {
+            throw new RuntimeException('That episode is not part of this project.');
         }
     } else {
         $table = $kind === 's' ? 'shots' : 'assets';

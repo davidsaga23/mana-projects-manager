@@ -124,6 +124,8 @@ function realm_focus_tasks(PDO $pdo, int $crewId): array {
             $what = (string)($r['shot_code'] ?? '') !== ''
                 ? (function_exists('shot_label') ? shot_label($r['episode'], $r['shot_code']) : (string)$r['shot_code'])
                 : (string)($r['asset_name'] ?? '');
+            // One episode's task (2026-12-14) is named by its episode.
+            if ($what === '' && function_exists('episode_task_label')) $what = episode_task_label($r['item_key'] ?? null);
             $mins = (int)($logged[(int)$r['id']] ?? 0);
             $out[] = [
                 'key'     => 'p:' . (int)$r['id'],

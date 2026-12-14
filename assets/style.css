@@ -780,11 +780,13 @@ p.crumb a { white-space: normal; }
 .cat-chip-asset   { background: var(--chip-teal-bg); color: var(--chip-teal-ink); }
 .cat-chip-both    { background: var(--chip-violet-bg); color: var(--chip-violet-ink); }
 .cat-chip-project { background: var(--chip-orange-bg); color: var(--chip-orange-ink); }
+.cat-chip-episode { background: var(--chip-indigo-bg); color: var(--chip-indigo-ink); } /* one per episode, 2026-12-14 */
 .cat-row td:first-child { border-left: 3px solid transparent; }
 .cat-row.cat-shot    td:first-child { border-left-color: var(--step-default); }
 .cat-row.cat-asset   td:first-child { border-left-color: var(--chip-teal-ink); }
 .cat-row.cat-both    td:first-child { border-left-color: var(--chip-violet-ink); }
 .cat-row.cat-project td:first-child { border-left-color: var(--chip-orange-ink); }
+.cat-row.cat-episode td:first-child { border-left-color: var(--chip-indigo-ink); }
 .step-filter {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md);

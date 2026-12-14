@@ -1154,7 +1154,10 @@ require __DIR__ . '/includes/header.php';
       <tbody>
       <?php foreach ($tasks as $row):
         $item = shot_label($row['episode'] ?? '', $row['shot_code'] ?? '');
-        if ($item === '') $item = (string)($row['asset_name'] ?? 'Whole show');
+        if ($item === '') $item = (string)($row['asset_name'] ?? '');
+        // One episode's task (2026-12-14) is named by its episode.
+        if ($item === '') $item = episode_task_label($row['item_key'] ?? null);
+        if ($item === '') $item = 'Whole show';
         $late = !empty($row['end_date']) && $row['end_date'] < $today;
         $pid  = (int)$row['project_id'];
       ?>

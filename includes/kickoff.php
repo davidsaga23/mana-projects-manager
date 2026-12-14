@@ -1454,6 +1454,9 @@ function kickoff_shot_costs(array $fin, array $figs, array $stepsNow): array {
             $add('Shots', $c * $shots / $all);
             $toAssets($c * ($all - $shots) / $all, $ty);
         } else {
+            // 'project', and 'episode' (2026-12-14): an episode's animatic is
+            // not the cost of any shot or asset, so it stays with the
+            // whole-show money rather than being spread over the shots.
             $project += $c;
         }
     }

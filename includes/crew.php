@@ -23,6 +23,7 @@ function step_scope_tag(array $step): string {
         case 'asset':   return $type !== '' ? $type : 'Assets';
         case 'both':    return 'All';
         case 'project': return 'Project';
+        case 'episode': return 'Episodes';   // one per episode (2026-12-14)
         default:        return 'Shots';
     }
 }

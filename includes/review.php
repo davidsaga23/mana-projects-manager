@@ -91,9 +91,13 @@ function review_queue(PDO $pdo, ?array $statusNames = null): array {
     $q->execute($from);
     $rows = [];
     foreach ($q as $r) {
+        // An episode's deliverable (2026-12-14) is labelled with its episode,
+        // so EP01's animatic and EP02's are two lines anybody can tell apart.
+        $epLabel = episode_task_label($r['item_key']);
         $r['item_name'] = $r['shot_code'] !== null
             ? (trim((string)$r['episode']) !== '' ? $r['episode'] . ' ' : '') . $r['shot_code']
-            : ($r['asset_name'] !== null ? (string)$r['asset_name'] : 'Whole project');
+            : ($r['asset_name'] !== null ? (string)$r['asset_name']
+               : ($epLabel !== '' ? $epLabel : 'Whole project'));
         $r['stage'] = review_stage_of((string)$r['status_name']);
         $r['version'] = null;
         $r['notes'] = 0;

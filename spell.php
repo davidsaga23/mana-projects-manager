@@ -389,7 +389,8 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
                     // block is clipped with an ellipsis and keeps its full text
                     // in the title. ?>
               <span class="board-item-label">
-                <?php if ($item['kind'] === 'project' && $self): ?>
+                <?php // An episode's deliverable (2026-12-14) is the same kind of task. ?>
+                <?php if (in_array($item['kind'], DELIVERABLE_SCOPES, true) && $self): ?>
                   <?php // A WHOLE-SHOW DELIVERABLE IS A TASK (David, 2026-11-24: "the color
                         // script and animatic ... should be treated as tasks too (as a rule
                         // if a task doesn't have subtasks, it's because that's a task) so we
@@ -406,7 +407,7 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
                     <span class="board-following" title="You subscribed to this task"
                           <?= !empty($followMine[(int)$self['step_id'] . ':' . $self['item_key']]) ? '' : 'hidden' ?>><?= task_follow_bell_svg(13) ?></span>
                   <?php endif; ?>
-                <?php elseif ($item['kind'] === 'project'): ?>
+                <?php elseif (in_array($item['kind'], DELIVERABLE_SCOPES, true)): ?>
                   <span class="board-name" title="<?= e($item['name']) ?>"><?= e($item['name']) ?></span>
                 <?php else: ?>
                   <a class="board-name" title="<?= e($item['name']) ?>"

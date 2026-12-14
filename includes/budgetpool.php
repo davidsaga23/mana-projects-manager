@@ -593,9 +593,12 @@ function pool_status_slices(PDO $pdo, int $projectId, int $stepId): array {
     $t = $pdo->prepare("SELECT COALESCE(asset_type,'') t, COUNT(*) n FROM assets WHERE project_id = ? GROUP BY asset_type");
     $t->execute([$projectId]);
     foreach ($t as $r) { $typeCounts[$r['t']] = (int)$r['n']; $assetCount += (int)$r['n']; }
-    $total = step_applicable_count($step + ['excluded' => $excluded], $shotCount, $typeCounts, $assetCount);
+    $total = step_applicable_count($step + ['excluded' => $excluded], $shotCount, $typeCounts, $assetCount,
+                                   step_episode_units($pdo, $step, $projectId));
 
+    // 'episode': one task per episode (David, 2026-12-14).
     $nouns = ['shot' => ['shot', 'shots'], 'project' => ['deliverable', 'deliverables'],
+              'episode' => ['episode', 'episodes'],
               'both' => ['item', 'items'], 'asset' => ['asset', 'assets']];
     $noun = $nouns[$step['applies_to']] ?? ['item', 'items'];
     $word = function (int $n) use ($noun): string { return $n === 1 ? $noun[0] : $noun[1]; };
