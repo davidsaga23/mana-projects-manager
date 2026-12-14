@@ -5695,3 +5695,6 @@ tr.cashflow-detail > td { background: var(--surface-2); padding: 8px 14px 12px; 
 .sv-verdicts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-top: 10px; }
 .sv-verdicts .sv-verdict { margin: 0; }
 @media (max-width: 760px) { .sv-verdicts { grid-template-columns: 1fr; } }
+
+/* Expense projection: the day / second picker beside a rate (2026-12-14). */
+select.rate-unit-pick { width: auto; min-height: 0; padding: .1rem .3rem; font-size: .8rem; margin: 0; }
