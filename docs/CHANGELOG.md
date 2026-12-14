@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-14 — Fix: Delete ticked on a long assets list *(no migration)*
+
+On the project's Assets screen, Delete ticked (and Change type, and a row's ✕) did nothing on a long list (David: "delete ticked is not properly working"). Each row posts four fields and the server keeps only the first 1,000, so past about 250 assets the pressed button never arrived and the page fell back to Save and continue; a row cut in half could even lose its type. Now only rows you edited or ticked are sent, and a post that still arrives cut short changes nothing and says so. `includes/wizard/assets.php`, `assets/wizard.js`.
+
 ## 2026-12-14 — A Department can apply to Episodes: one task per episode *(migration 113)*
 
 David: "how can I change the animatic to apply for episodes (one animatic per episode)?". **Applies
