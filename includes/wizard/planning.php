@@ -541,7 +541,9 @@ function wizard_render_planning(PDO $pdo, ?array $project): void {
             <div class="muted small step-scope"><?= e(applies_to_phrase($s['applies_to'], $s['applies_to_asset_type'] ?? null)) ?><?= $s['tracks_seconds'] ? ' · seconds' : '' ?></div>
           </td>
           <td>
-            <?php if ($s['applies_to'] === 'project'): ?>
+            <?php // Coverage is for shots and assets. Half an animatic is not a
+                  // thing, for the whole show or for one episode (2026-12-14). ?>
+            <?php if (in_array($s['applies_to'], DELIVERABLE_SCOPES, true)): ?>
               <span class="muted">—</span>
             <?php else: ?>
               <span class="pct-field">

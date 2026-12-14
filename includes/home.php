@@ -31,6 +31,7 @@ require_once __DIR__ . '/supervision.php';  // supervision_positions()
 require_once __DIR__ . '/absences.php';     // crew_absences()
 require_once __DIR__ . '/studio.php';       // studio_exclude_sql()
 require_once __DIR__ . '/uploads.php';      // accept_upload(), for the profile picture
+require_once __DIR__ . '/episodes.php';     // episode_task_label(), naming an episode's task (2026-12-14)
 require_once __DIR__ . '/profile.php';      // home_profile(), home_save_profile()
 
 /** The logins linked to a person. Usually one; a person can have two accounts. */
@@ -503,7 +504,9 @@ function home_versions(PDO $pdo, array $userIds, int $limit = 6): array {
 /** "EP01 SH050" or the asset's name, for a task row. */
 function home_item_label(array $r): string {
     $item = shot_label($r['episode'] ?? '', $r['shot_code'] ?? '');
-    return $item !== '' ? $item : (string)($r['asset_name'] ?? '');
+    if ($item === '') $item = (string)($r['asset_name'] ?? '');
+    // One episode's task (2026-12-14) has no shot and no asset; its key says which.
+    return $item !== '' ? $item : episode_task_label($r['item_key'] ?? null);
 }
 
 /**

@@ -125,7 +125,8 @@ function take_snapshot(PDO $pdo, int $projectId, ?string $today = null): int {
     foreach ($stmt as $r) {
         $id = (int)$r['step_id'];
         $byStep[$id] = $r;
-        $applicable[$id] = step_applicable_count($r, $shotCount, $typeCounts, $assetCount);
+        $applicable[$id] = step_applicable_count($r, $shotCount, $typeCounts, $assetCount,
+                                                 step_episode_units($pdo, $r, $projectId));
     }
 
     // ⚠ A DAY'S COUNT IS WHERE THE SHOW STOOD AT MIDNIGHT PACIFIC, the moment

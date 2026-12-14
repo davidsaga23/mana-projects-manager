@@ -202,6 +202,10 @@ function scheduler_item_pool(PDO $pdo, int $projectId): array {
             'name' => trim(($r['episode'] ? $r['episode'] . ' ' : '') . $r['shot_code']),
             'seconds' => (float)$r['placeholder_seconds'],
             'type' => null,
+            // Which episode's task this shot waits on, when a department it
+            // follows is done once per episode (2026-12-14). See rule 1b in
+            // scheduler_item_earliest().
+            'episode_key' => episode_item_key($projectId, (string)($r['episode'] ?? '')),
         ];
     }
 
@@ -447,6 +451,18 @@ function scheduler_schedule_step(
         $s['mode'] = 'project';
         $pool = [['kind' => 'project', 'id' => null, 'key' => 'p' . $projectId,
                   'name' => $stepName, 'seconds' => 0.0, 'type' => null]];
+    } elseif ($step['applies_to'] === 'episode') {
+        // One item per episode (David, 2026-12-14: "one animatic per episode"),
+        // keyed as includes/episodes.php explains, in natural episode order.
+        // Never per shot or per second: an episode's animatic is one job
+        // however long the episode runs. Its own mode, so neither the
+        // estimate band nor the coverage band below is drawn over it, the
+        // same exemption a whole-project deliverable has.
+        $s['mode'] = 'episode';
+        foreach (project_episodes($pdo, $projectId) as $ep) {
+            $pool[] = ['kind' => 'episode', 'id' => null, 'key' => $ep['key'],
+                       'name' => $stepName . ' ' . episode_display($ep), 'seconds' => 0.0, 'type' => null];
+        }
     } else {
         if (in_array($step['applies_to'], ['shot', 'both'], true)) {
             $pool = array_merge($pool, $items['shots']);
@@ -499,7 +515,7 @@ function scheduler_schedule_step(
     // The estimate is only ever a stand-in for a breakdown that does not exist
     // YET — never for one that exists and didn't match.
     $fromEstimate = false;
-    if (!$todo && $s['items_total'] === 0 && $s['mode'] !== 'project'
+    if (!$todo && $s['items_total'] === 0 && !in_array($s['mode'], ['project', 'episode'], true)
         && !$items['shots'] && !$items['assets']) {
         $work = step_work_units($pdo, $projectId, $step, $estimates);
         if (!empty($work['estimated']) && $work['units'] > 0) {
@@ -547,7 +563,7 @@ function scheduler_schedule_step(
     // remaining list is the truth — the same rule that makes a real shot count
     // beat project_settings.estimated_shots.
     $useBand = $fromEstimate;
-    if (!$fromEstimate && $s['mode'] !== 'project' && $coverage < 1.0) {
+    if (!$fromEstimate && !in_array($s['mode'], ['project', 'episode'], true) && $coverage < 1.0) {
         if ($s['excluded'] > 0) {
             $s['notes'][] = sprintf(
                 'Covers %s%% by estimate, but %d item%s already marked as not applicable, ' .
@@ -907,6 +923,9 @@ function scheduler_lane_count(
  * Dependencies are resolved as specifically as the data allows:
  *   1. the same item in the step it waits for — a shot's comp waits for that
  *      shot's lighting, not for all lighting;
+ *  1b. for a shot waiting on a department done once per episode, ITS episode's
+ *      task — EP02's layout waits for EP02's animatic, not for EP09's
+ *      (David, 2026-12-14);
  *   2. failing that, for a shot waiting on an asset step, the assets that shot
  *      actually uses — assembly waits for ITS characters to be rigged;
  *  2b. failing that, NOTHING, if the shot has been marked as needing none of
@@ -927,6 +946,9 @@ function scheduler_item_earliest(
 
         if (isset($itemEnd[$depId][$item['key']])) {
             $end = $itemEnd[$depId][$item['key']];                       // 1
+        } elseif ($item['kind'] === 'shot' && isset($item['episode_key'])
+                  && isset($itemEnd[$depId][$item['episode_key']])) {
+            $end = $itemEnd[$depId][$item['episode_key']];               // 1b
         } elseif ($item['kind'] === 'shot' && !empty($shotAssets[$item['id']])) {
             foreach ($shotAssets[$item['id']] as $assetId) {             // 2
                 $k = 'a' . $assetId;

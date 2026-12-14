@@ -127,8 +127,10 @@ $unmatchedStatus = count(array_filter($analysis['statuses'], function ($s) { ret
           <?php foreach ($analysis['project_steps'] as $ps): ?>
             <?php // Whole-project steps have no shot or asset to attach to, so a
                   // subitem could never belong to one. Leaving them out prevents
-                  // a mapping that would silently produce nothing.
-                  if ($ps['applies_to'] === 'project') continue; ?>
+                  // a mapping that would silently produce nothing. An Episodes
+                  // department (2026-12-14) is the same: its task is the
+                  // episode, never a shot's subitem.
+                  if (in_array($ps['applies_to'], DELIVERABLE_SCOPES, true)) continue; ?>
             <option value="<?= (int)$ps['id'] ?>" <?= $s['step_id'] === (int)$ps['id'] ? 'selected' : '' ?>>
               <?= e($ps['name']) ?>
               <?php if (!empty($ps['applies_to_asset_type'])): ?>· <?= e($ps['applies_to_asset_type']) ?><?php endif; ?>
@@ -143,7 +145,7 @@ $unmatchedStatus = count(array_filter($analysis['statuses'], function ($s) { ret
           <span class="step-scope" id="step-scope-<?= $si ?>">
             <span class="muted small">new department applies to</span>
             <select name="step_applies[<?= $si ?>]">
-              <?= applies_to_options('shot', asset_types($pdo)) ?>
+              <?= applies_to_options('shot', asset_types($pdo), applies_to_episode_ready($pdo)) ?>
             </select>
           </span>
         <?php endif; ?>

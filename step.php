@@ -420,7 +420,8 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
   <p class="flash flash-warn">
     <strong><?= (int)$s['stale_rows'] ?> of these were tracked under a different scope</strong>
     and are not counted any more. This department now covers
-    <?= e(applies_to_phrase((string)$step['applies_to'], $step['applies_to_asset_type'] ?? null)) ?>, so only
+    <?= e($step['applies_to'] === 'episode' ? 'each episode'   /* reads as a sentence, 2026-12-14 */
+          : applies_to_phrase((string)$step['applies_to'], $step['applies_to_asset_type'] ?? null)) ?>, so only
     <?= (int)$s['tracked'] ?> of the rows below count towards its
     <?= e(fmt_unit($s['target'], $unit)) ?>. They are kept rather than deleted: they are
     what really happened, and the scope may change back.
@@ -436,7 +437,7 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
     <?php foreach ($rows as $r):
       $name = $r['shot_code'] !== null
             ? trim(($r['episode'] ? $r['episode'] . ' ' : '') . $r['shot_code'])
-            : ($r['asset_name'] ?? $r['item_key']);
+            : ($r['asset_name'] ?? (episode_task_label($r['item_key']) ?: $r['item_key']));
       $cls = (int)$r['is_approved'] === 1 ? 'row-done'
            : ((int)$r['is_blocked'] === 1 ? 'has-problem' : '');
     ?>

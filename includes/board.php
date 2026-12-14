@@ -456,7 +456,8 @@ function board_data(PDO $pdo, int $projectId): array {
         // The header says "N shots and assets", so a whole-show deliverable
         // (Animatic, Color Script) is not one of them, though its task still
         // counts below (David, 2026-10-29: "shots should be 21 not 23" on MSD).
-        if ($item['kind'] !== 'project') $counts['items']++;
+        // An episode's deliverable (2026-12-14) is the same: a task, not a shot.
+        if (!in_array($item['kind'], DELIVERABLE_SCOPES, true)) $counts['items']++;
         // A whole-show deliverable IS one task, so it contributes itself; a shot
         // contributes the tasks under it. Either way the group's bar is made of
         // exactly the work the group holds.
@@ -496,6 +497,39 @@ function board_data(PDO $pdo, int $projectId): array {
                 'color' => $row['status_color'] ?: 'var(--violet)',
             ],
         ]);
+    }
+
+    // ---- one deliverable per episode ---------------------------------------
+    //
+    // David, 2026-12-14: "one animatic per episode". The same shape as the
+    // whole-show rows above, once per episode: the step on that episode IS the
+    // item, one row each, nothing nested. They sit in the department's own
+    // phase, in natural episode order, so an Animatic reads EP01, EP02, EP03
+    // straight down. A show with no episodes gets one row, the whole show.
+    $episodes = null;
+    foreach ($steps as $step) {
+        if (($step['applies_to'] ?? '') !== 'episode') continue;
+        if ($episodes === null) $episodes = project_episodes($pdo, $projectId);
+        $dept = board_dept_name(trim((string)($step['department'] ?? '')) ?: 'Post-production');
+        foreach ($episodes as $ep) {
+            $row = $task($step, $ep['key']);
+            $add('d:' . strtolower($dept), $dept, '', [
+                'kind'      => 'episode',
+                'id'        => (int)$step['id'],
+                'item_key'  => $ep['key'],
+                'name'      => (string)$step['name'] . ' · ' . episode_display($ep),
+                'scope'     => $ep['label'] !== ''
+                               ? ($ep['shots'] . ' shot' . ($ep['shots'] === 1 ? '' : 's'))
+                               : 'one deliverable',
+                'frames'    => null,
+                'tasks'     => [],
+                'self'      => $row,        // this row IS the work, as above
+                'status'    => [
+                    'name'  => $row['status_name'] ?: 'Waiting to start',
+                    'color' => $row['status_color'] ?: 'var(--violet)',
+                ],
+            ]);
+        }
     }
 
     // ---- shots -------------------------------------------------------------
@@ -913,7 +947,8 @@ function board_task_detail(PDO $pdo, int $projectId, int $stepId, string $itemKe
 
     $kind = substr($itemKey, 0, 1);
     $itemId = (int)substr($itemKey, 1);
-    if (!in_array($kind, ['s', 'a', 'p'], true) || $itemId <= 0) return null;
+    // 'e' is one episode's task (includes/episodes.php, 2026-12-14).
+    if (!in_array($kind, ['s', 'a', 'p', 'e'], true) || $itemId <= 0) return null;
 
     $item = ['name' => '', 'group' => '', 'frames' => null, 'kind' => $kind];
     if ($kind === 's') {
@@ -932,6 +967,16 @@ function board_task_detail(PDO $pdo, int $projectId, int $stepId, string $itemKe
         if (!$row) return null;
         $item['name']  = (string)$row['name'];
         $item['group'] = trim((string)$row['asset_type']) ?: 'Pre-production';
+    } elseif ($kind === 'e') {
+        // Led by the project id, so the 'p' test below holds for it too; then
+        // the episode must be one of this show's.
+        if ($itemId !== $projectId) return null;
+        $ep = episode_by_key($pdo, $projectId, $itemKey);
+        if ($ep === null) return null;
+        // Just the episode: the panel's heading is already the Department,
+        // and a review reads "Animatic on EP01".
+        $item['name']  = episode_display($ep);
+        $item['group'] = board_dept_name(trim((string)($step['department'] ?? '')) ?: 'Post-production');
     } else {
         if ($itemId !== $projectId) return null;
         $item['name']  = (string)$step['name'];
@@ -944,7 +989,7 @@ function board_task_detail(PDO $pdo, int $projectId, int $stepId, string $itemKe
         $t->execute([$itemId]);
         $itemRow['asset_type'] = $t->fetchColumn() ?: null;
     }
-    $scope = ['s' => 'shot', 'a' => 'asset', 'p' => 'project'][$kind];
+    $scope = ['s' => 'shot', 'a' => 'asset', 'p' => 'project', 'e' => 'episode'][$kind];
     if (!step_covers_item($step, $itemRow, $scope)) return null;
 
     // The cell itself, built by the same code the board rows are built from, so

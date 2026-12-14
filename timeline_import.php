@@ -123,6 +123,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['ganfile'])) {
         $stmt->execute([$projectId]);
         foreach ($stmt as $r) $stepOnlyKey[(int)$r['step_id']] = $r['item_key'];
 
+        // An Episodes department (2026-12-14) has one row per EPISODE, so the
+        // step alone cannot say which key: the item name does. The exporter
+        // writes the key's own reading of the episode ("EP01"), or "Whole
+        // show"; the label as typed on the shots is accepted too.
+        $episodeKeys = [];
+        foreach (project_episodes($pdo, $projectId) as $ep) {
+            $episodeKeys[mb_strtolower(episode_task_label($ep['key']))] = $ep['key'];
+            if ($ep['label'] !== '') $episodeKeys[mb_strtolower($ep['label'])] = $ep['key'];
+        }
+
         // --- walk the file ------------------------------------------------------
         $parsed = [];
         $unmatched = [];
@@ -145,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['ganfile'])) {
 
         $walk = function ($node, $depth = 0) use (
             &$walk, &$parsed, &$unmatched, &$parents,
-            $shots, $assets, $stepsByName, $stepOnlyKey, $taskCrew, $resolveStep, $projectId
+            $shots, $assets, $stepsByName, $stepOnlyKey, $taskCrew, $resolveStep, $projectId, $episodeKeys
         ) {
             foreach ($node->task as $task) {
                 $name = trim((string)$task['name']);
@@ -172,6 +182,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['ganfile'])) {
 
                 if ($shotId !== null)      { $itemKey = 's' . $shotId; $assetId = null; }
                 elseif ($asset !== null)   { $itemKey = 'a' . $asset['id']; $assetId = $asset['id']; $shotId = null; }
+                elseif (($step['applies_to'] ?? '') === 'episode') {
+                    $itemKey = $episodeKeys[mb_strtolower($itemName)] ?? null;
+                    if ($itemKey === null) {
+                        $unmatched[] = $name . ', no episode called "' . $itemName . '"';
+                        continue;
+                    }
+                    $assetId = null; $shotId = null;
+                }
                 elseif (isset($stepOnlyKey[$stepId])) {
                     // A band or a whole-project deliverable: the item name is the
                     // step's own name, and the stored row says which key it uses.

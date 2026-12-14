@@ -58,6 +58,9 @@ $scopeInfo = [
                   'blurb' => 'The shots themselves, through the pipeline.'],
     'project' => ['label' => 'Whole-show deliverables', 'noun' => 'deliverable',
                   'blurb' => 'Whole-show deliverables, an animatic, a color script, music, the mix, the master. One row, because each is one piece of work for the whole film rather than one per shot.'],
+    // One row per episode (David, 2026-12-14: "one animatic per episode").
+    'episode' => ['label' => 'Per episode', 'noun' => 'episode',
+                  'blurb' => 'Departments done once per episode, like an episode\'s animatic. One row per episode of the show.'],
 ];
 $stepRows = $pdo->prepare('SELECT id, applies_to, department FROM pipeline_steps
                             WHERE project_id = ? ORDER BY step_order, name');
@@ -69,7 +72,7 @@ foreach ($stepRows->fetchAll() as $s) {
     $byPhase[$ph] = $byPhase[$ph] ?? ['ids' => [], 'scopes' => []];
     $byPhase[$ph]['ids'][] = (int)$s['id'];
     $a = (string)$s['applies_to'];
-    foreach ($a === 'both' ? ['asset', 'shot'] : [$a === 'project' ? 'project' : $a] as $sc) {
+    foreach ($a === 'both' ? ['asset', 'shot'] : [$a] as $sc) {
         if (isset($scopeInfo[$sc])) $byPhase[$ph]['scopes'][$sc] = ($byPhase[$ph]['scopes'][$sc] ?? 0) + 1;
     }
 }
@@ -85,7 +88,7 @@ if (!isset($byPhase[$phaseName])) {
         if ($legacy !== '' && isset($info['scopes'][$legacy])) { $phaseName = $ph; break; }
     }
 }
-$phaseScopes = array_values(array_filter(['asset', 'shot', 'project'],
+$phaseScopes = array_values(array_filter(['asset', 'shot', 'episode', 'project'],
     fn($sc) => isset($byPhase[$phaseName]['scopes'][$sc])));
 $scope = (string)($_GET['scope'] ?? '');
 if (!in_array($scope, $phaseScopes, true)) $scope = $phaseScopes[0] ?? 'shot';
@@ -147,10 +150,10 @@ require __DIR__ . '/includes/header.php';
     <?php else: ?>
       <p><strong>No department belongs to <?= e($phase['label']) ?> on this project.</strong></p>
       <p class="muted">
-        <?php if ($scope === 'project'): ?>
+        <?php if ($scope === 'project' || $scope === 'episode'): ?>
           A whole-show deliverable is a department whose scope is <em>the project</em> rather than shots
           or assets, an animatic, a music track, the mix, the final master. Set that on the
-          Setup screen and it will appear here.
+          Setup screen and it will appear here. <em>Episodes</em> is the same, once per episode.
         <?php else: ?>
           A department's scope is set on the Setup screen, applies to shots, to assets, or to one kind
           of asset. Nothing here is broken; there is simply nothing to draw.
@@ -193,7 +196,7 @@ require __DIR__ . '/includes/header.php';
 <?php // A donut per group, ONLY for groups that exist — an empty "Vehicles: 0"
       // chart implies a gap that isn't there. ?>
 <section class="panel">
-  <h3 style="margin-top:0;">By <?= $scope === 'shot' ? ($episodic ? 'episode' : 'group') : ($scope === 'project' ? 'deliverable' : 'asset type') ?></h3>
+  <h3 style="margin-top:0;">By <?= $scope === 'shot' ? ($episodic ? 'episode' : 'group') : ($scope === 'project' ? 'deliverable' : ($scope === 'episode' ? 'episode' : 'asset type')) ?></h3>
   <p class="muted small">The ring is how the work is spread; the middle is how many are finished.
      <strong>Click a segment</strong> to see exactly which ones report that status.</p>
   <div class="donut-row">

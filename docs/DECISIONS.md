@@ -6860,3 +6860,30 @@ rule".
   row is the default). Production entering days off on Bookings is the way round it for a real
   exception.
 
+
+## 2026-12-14 — Episodes are their own Applies to, keyed 'e' + project id + '-' + episode
+
+**Asked by David:** "how can I change the animatic to apply for episodes (one animatic per episode)?",
+then "Yes, build it".
+
+**Decided:**
+- **A fifth Applies to, `episode`**, not a variant of Shots or of The whole project. Per shot multiplies
+  one animatic by every shot in the episode, the mistake migration 006 undid for whole-show work; the
+  whole project is one task for a series that needs one per episode. So an Episodes Department is a
+  whole-project Department repeated once per episode, and the code treats it that way: wherever a 'p'
+  key is handled, an 'e' key is handled the same way (`DELIVERABLE_SCOPES` in `includes/pipeline.php`).
+- **No episodes table.** The episodes are the distinct, non-blank `shots.episode` values, in natural
+  order, which is what the breakdown and the board already read. A show with none gets one task, for
+  the whole show. Two spellings that normalise alike ("EP01", "ep 01") are one episode.
+- **The key** (`includes/episodes.php`) is `'e' + project id + '-' + the episode upper-cased to letters
+  and digits`, e.g. `e12-EP01`, or `e12` for a show with no episodes. The project id comes first so
+  every `(int)substr($key, 1)` check written for 'p' keys holds for 'e' keys too; the episode is then
+  checked against the show's shots. It fits `item_key VARCHAR(20)`: a label too long is cut and given
+  a 4-character fingerprint. Renaming an episode on the shots gives it a new key, so its old task is
+  left behind (kept, counted nowhere), the same as a shot deleted from the breakdown.
+- **Units are episodes** for the plan, the budget and the expense projection: days per episode ×
+  episodes, never shots or seconds, and coverage does not apply (as for the whole project). The
+  scheduler places one bar per episode; a shot that waits on an Episodes Department waits for its own
+  episode's task, not the last one.
+- **Guarded until migration 113**: the choice is shown greyed out ("needs migration 113") and the save
+  refuses it, because the old ENUM would refuse or blank the value.
