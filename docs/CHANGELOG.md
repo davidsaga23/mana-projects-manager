@@ -14,6 +14,21 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-14 — A Department can apply to Episodes: one task per episode *(migration 113)*
+
+David: "how can I change the animatic to apply for episodes (one animatic per episode)?". **Applies
+to** gains a fifth choice, **Episodes**, beside Shots, Assets, Both and The whole project. An Episodes
+Department has one task per episode of the show (the episodes are the ones typed on the shots, EP01,
+EP02, … in natural order); a show with no episodes gets one task for the whole show. Each task works
+like a whole-project one: on Spell it is its own row ("Animatic · EP01") with status, assignee, due
+date, versions, notes, comments and subscriptions; Production tracking has a **Per episode** switch
+with one row per episode; Reviews, My tasks, Home and the bell name the episode. The plan, the budget
+and the expense projection count it as days per episode × episodes, never per shot or second, and the
+scheduler places one bar per episode, with a shot that waits on it waiting only for ITS episode. Until
+migration 113 runs the choice shows greyed out, "needs migration 113".
+
+To switch the Animatic: Setup → Pipeline, set its **Applies to** to **Episodes**, Save.
+
 ## 2026-12-10 — Public holidays in amber on the timelines and Bookings *(no migration)*
 
 David: "a different highlight color in the timelines (per project) and the booking page for those days
