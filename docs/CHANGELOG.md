@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-14 — Expense projection: rates per day or per second *(no migration)*
+
+Each rate box on Finance management → Expense projection now has a **day / second** picker beside it, and **Set a rate for many rows** has one too (David: "these departments are supposed to be by the second, why isn't it reflected like that in the expense projection?" then "automatic from the pipeline and a switcher between days and seconds"). Automatic: a row with no rate yet on a Department ticked "seconds" starts on per second, so the first rate typed is saved per second; the bulk bar's default does the same for every ticked row (a person on a mix of seconds and non-seconds Departments keeps their unit). Before, the box saved only the amount and every new slot was per day. A per-second row costs rate × its share of the seconds. Existing rates are not changed. `finance_project.php`.
+
 ## 2026-12-14 — Fix: Delete ticked on a long assets list *(no migration)*
 
 On the project's Assets screen, Delete ticked (and Change type, and a row's ✕) did nothing on a long list (David: "delete ticked is not properly working"). Each row posts four fields and the server keeps only the first 1,000, so past about 250 assets the pressed button never arrived and the page fell back to Save and continue; a row cut in half could even lose its type. Now only rows you edited or ticked are sent, and a post that still arrives cut short changes nothing and says so. `includes/wizard/assets.php`, `assets/wizard.js`.

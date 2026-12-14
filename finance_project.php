@@ -139,9 +139,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // SELECT * from crew_terms, so the keys here are the column names
             // save_crew_terms() reads — contract_url, contract_status and the two
             // contract dates come back out exactly as they went in. Only the rate
-            // is overwritten. The unit and currency are NOT posted at all: this
-            // column edits one number, and a hidden field carrying the other two
-            // would be a second copy of them, free to drift.
+            // is overwritten, plus the unit when its picker posts one (2026-12-14,
+            // below). The currency is NOT posted: a hidden field carrying it would
+            // be a second copy, free to drift.
             // A ROW ON A POSITION'S OWN CONTRACT (finance_install_13, David
             // 2026-10-29) saves to that contract, not to the person's default:
             // the box shows the position's rate, so that is what it edits. The
@@ -153,6 +153,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // 1.3399 USD saves 400.00 GBP. Which currency the contract is in
             // comes from the stored terms, never the browser.
             $stepId = (int)($_POST['step_id'] ?? 0);
+            // THE UNIT, NOW CHOSEN HERE TOO (David, 2026-12-14: "these departments
+            // are supposed to be by the second, why isn't it reflected like that in
+            // the expense projection?" then "let's implement both, automatic from
+            // the pipeline and a switcher between days and seconds"). The picker
+            // beside the box posts it; it starts on "second" for a row with no rate
+            // yet on a Department measured in seconds, so typing the first rate on
+            // a Rough Animation slot saves it per second without a second click.
+            // Only day and second are offered; an hourly or flat contract keeps its
+            // unit, because only day and second are taken from the picker.
+            $unitIn = (string)($_POST['rate_unit'] ?? '');
+            $unitPick = in_array($unitIn, ['day', 'second'], true) ? ['rate_unit' => $unitIn] : [];
             if (($_POST['in_usd'] ?? '') === '1') {
                 $termsNow = $stepId !== 0
                     ? (position_terms_for([$crewId], $projectId)[$crewId . '|' . $stepId] ?? null)
@@ -170,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('That position has no contract of its own on this project, so no rate was saved.');
                 }
                 flash('ok', save_position_terms($crewId, $name, $projectId, $stepId, $posName,
-                    array_merge($own, ['day_rate' => $_POST['day_rate'] ?? '']), $who));
+                    array_merge($own, ['day_rate' => $_POST['day_rate'] ?? ''], $unitPick), $who));
             } else {
                 $existing = crew_term($crewId) ?? [];
                 // A day rate worked out from a monthly salary (2026-11-11) is not
@@ -179,7 +190,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException($name . "'s day rate is worked out from their monthly salary. "
                         . 'Change the salary on their person page. Nothing was saved.');
                 }
-                $merged = array_merge($existing, ['day_rate' => $_POST['day_rate'] ?? '']);
+                $merged = array_merge($existing, ['day_rate' => $_POST['day_rate'] ?? ''], $unitPick);
                 flash('ok', save_crew_terms($crewId, $name, $merged, $who));
             }
 
@@ -247,20 +258,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // typed, in its own currency, as before.
             $fxNow = project_fx_rates($projectId);
             $inOwn = fn(?array $t) => rate_from_usd_box($clean, $t['rate_currency'] ?? 'USD', $fxNow, true);
+
+            // THE UNIT (David, 2026-12-14). "auto" follows the pipeline: per
+            // second where the Department is measured in seconds, per day where
+            // it is not. A person's default rate covers every Department they
+            // hold here, so it goes per second only when ALL of them are in
+            // seconds, per day when none is, and keeps its unit when mixed.
+            // "day" / "second" set it outright.
+            $bulkUnit = (string)($_POST['rate_unit'] ?? 'auto');
+            if (!in_array($bulkUnit, ['auto', 'day', 'second'], true)) $bulkUnit = 'auto';
+            $secondsStep = [];
+            foreach (pipeline_steps($pdo, $projectId) as $ps) $secondsStep[(int)$ps['id']] = !empty($ps['tracks_seconds']);
+            $crewSteps = [];
+            foreach (project_positions($pdo, $projectId) as $l) $crewSteps[$l['crew_id']][] = $l['step_id'];
+            $unitFor = function (array $stepIds) use ($bulkUnit, $secondsStep): array {
+                if ($bulkUnit !== 'auto') return ['rate_unit' => $bulkUnit];
+                $secs = 0;
+                foreach ($stepIds as $sid) if (!empty($secondsStep[$sid])) $secs++;
+                if ($secs === 0) return ['rate_unit' => 'day'];
+                if ($secs === count($stepIds)) return ['rate_unit' => 'second'];
+                return [];
+            };
             $salaried = [];
             foreach ($ids as $id) {
                 $existing = crew_term($id) ?? [];
                 // A rate from a monthly salary (2026-11-11) is left as it is.
                 if (!empty($existing['from_salary'])) { $salaried[] = $onShow[$id]['name']; continue; }
                 save_crew_terms($id, $onShow[$id]['name'],
-                    array_merge($existing, ['day_rate' => $inOwn($existing)]), $who);
+                    array_merge($existing, ['day_rate' => $inOwn($existing)], $unitFor($crewSteps[$id] ?? [])), $who);
             }
             if ($posPicks) {
                 $ownAll = position_terms_for(array_values(array_unique(array_map(fn($p) => $p[0], $posPicks))), $projectId);
                 foreach ($posPicks as $key => [$cid, $sid]) {
                     if (!isset($ownAll[$key])) continue;
                     save_position_terms($cid, $onShow[$cid]['name'], $projectId, $sid, $posNames[$key],
-                        array_merge($ownAll[$key], ['day_rate' => $inOwn($ownAll[$key])]), $who);
+                        array_merge($ownAll[$key], ['day_rate' => $inOwn($ownAll[$key])], $unitFor([$sid])), $who);
                 }
             }
             $n = count($ids) - count($salaried) + count($posPicks);
@@ -1455,10 +1487,15 @@ if ($retakePct <= 0):
     <button type="button" class="secondary" id="bulk-clear">Unselect all</button>
     <span class="bulk-apply">
       <input name="day_rate" inputmode="decimal" size="6" placeholder="rate" aria-label="Rate for the selected rows">
+      <select name="rate_unit" aria-label="Unit for the selected rows" class="rate-unit-pick">
+        <option value="auto">per second on seconds Departments, else per day</option>
+        <option value="day">per day</option>
+        <option value="second">per second</option>
+      </select>
       <button type="submit">Apply to selection</button>
     </span>
-    <span class="muted small">The rate is in USD. Each row keeps its unit (day or second); a contract in another
-      currency is converted at this project's fixed rate.</span>
+    <span class="muted small">The rate is in USD; a contract in another currency is converted at this project's
+      fixed rate. The first choice follows the pipeline: a Department ticked "seconds" is paid per second.</span>
   </form>
 
   <?php // A hover "i" for a column header (.info-tip in assets/style.css). $right
@@ -1595,7 +1632,20 @@ if ($retakePct <= 0):
                        value="<?= $r['rate'] !== null ? e(fmt_num(round((float)($boxUsd ? $r['rate_usd'] : $r['rate']), 2), 2)) : '' ?>"
                        placeholder="set" aria-label="Day rate for <?= e((string)$r['artist']) ?>"
                        class="<?= $r['rate'] === null ? 'rate-unset' : '' ?>">
-                <span class="muted"><?= e($boxUsd ? 'USD' : ($r['currency'] ?: 'USD')) ?> / <?= e($r['rate_unit'] ?: 'day') ?></span>
+                <?php // DAY OR SECOND (David, 2026-12-14). With no rate yet, a row on a
+                      // Department measured in seconds starts on "second": the
+                      // pipeline decides, the picker overrides. An hourly or flat
+                      // contract shows its own unit as a third choice, so opening
+                      // the row never quietly turns it into days. ?>
+                <?php $secDept = !empty($r['step']['tracks_seconds']);
+                      $unitNow = $r['rate'] !== null ? (string)($r['rate_unit'] ?: 'day') : ($secDept ? 'second' : 'day'); ?>
+                <span class="muted"><?= e($boxUsd ? 'USD' : ($r['currency'] ?: 'USD')) ?> /</span>
+                <select name="rate_unit" class="rate-unit-pick" onchange="this.form.submit()"
+                        aria-label="Unit of the rate for <?= e((string)$r['artist']) ?>">
+                  <?php foreach (array_unique(['day', 'second', $unitNow]) as $u): ?>
+                    <option value="<?= e($u) ?>" <?= $u === $unitNow ? 'selected' : '' ?>><?= e($u) ?></option>
+                  <?php endforeach; ?>
+                </select>
                 <?php if (!empty($r['own_position'])): ?>
                   <div class="muted small" title="This position has its own contract on this show; the box changes it here only">own contract</div>
                 <?php endif; ?>
