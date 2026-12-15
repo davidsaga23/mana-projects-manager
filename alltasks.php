@@ -20,6 +20,15 @@
 // 2026-10-17: "make this status column editable in this context"): each row
 // offers its own project's statuses, saved through set_ticket_status(), the
 // same function the board's drag uses, so the two cannot disagree.
+//
+// THE GLOBAL OVERVIEW (David, 2026-12-15): "let's make studio tasks the global
+// overview page where we can see, filter and check today, future and past tasks
+// being work globally" (STUDIO-123). So since then this page also lists
+// PRODUCTION TASKS (one Department's work on one shot or asset, from Spell,
+// dated by the schedule) beside the cards, opens on a Today view with a count
+// for Today / Upcoming / Overdue / All, and filters all of it by show, person,
+// Department, status, priority, kind and dates. Still a VIEW: nothing new is
+// stored, and a production task is changed where it always was.
 
 require __DIR__ . '/includes/db.php';
 require __DIR__ . '/includes/auth.php';
@@ -29,9 +38,68 @@ require_once __DIR__ . '/includes/mailer.php';   // create_ticket() emails the a
 require_once __DIR__ . '/includes/tickets.php';
 require_once __DIR__ . '/includes/ai.php';   // ai_configured(), for the transcript button
 require_once __DIR__ . '/includes/studio.php';
+require_once __DIR__ . '/includes/episodes.php';
+require_once __DIR__ . '/includes/timelog.php';    // the Logged column: fmt_hours(), logged_by_progress()   // episode_task_label(), naming an episode's production task
 require_login();
 
 $userId = (int)($_SESSION['user_id'] ?? 0);
+$today  = date('Y-m-d');
+
+// --- what is being looked at ------------------------------------------------
+// Read FIRST, before any save below, because every save sends the page back to
+// the same view and filters it was posted from. A status changed on page 3 of
+// "Overdue, FCM" that landed on an unfiltered Today would lose the person their
+// place on every single click.
+//
+// The default view is Today (David, 2026-12-15: "today and overview as
+// default"). The filters are pick-several with Include / Exclude, read through
+// includes/filters.php like every other filter on the platform.
+$view      = (string)($_GET['view'] ?? 'today');
+$fKind     = filter_get('kind');
+$fProject  = filter_get('project');
+$fPerson   = filter_get('person');
+$fDept     = filter_get('dept');
+$fStatus   = filter_get('status');
+$fPrio     = filter_get('prio');
+$okDate    = function ($v): string {
+    $v = trim((string)$v);
+    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) ? $v : '';
+};
+$fromDate  = $okDate($_GET['from'] ?? '');
+$toDate    = $okDate($_GET['to'] ?? '');
+if ($fromDate !== '' && $toDate !== '' && $fromDate > $toDate) [$fromDate, $toDate] = [$toDate, $fromDate];
+// Finished work is OFF by default and one click away. "Open tasks" is what was
+// asked for, but "what did we get through" is a fair question too.
+$showDone    = ($_GET['done'] ?? '') === '1';
+$showSnoozed = ($_GET['snoozed'] ?? '') === '1';
+$page        = max(1, (int)($_GET['page'] ?? 1));
+
+/** The current address's parameters, with some changed (null removes one). */
+function st_params(array $over = []): array {
+    global $view, $fKind, $fProject, $fPerson, $fDept, $fStatus, $fPrio, $fromDate, $toDate, $showDone, $page;
+    $p = ['view' => $view];
+    foreach (['kind' => $fKind, 'project' => $fProject, 'person' => $fPerson, 'dept' => $fDept,
+              'status' => $fStatus, 'prio' => $fPrio] as $name => $f) {
+        if (!$f['on']) continue;
+        $p[$name] = $f['in'];
+        if ($f['not']) $p[$name . '_not'] = '1';
+    }
+    if ($fromDate !== '') $p['from'] = $fromDate;
+    if ($toDate !== '')   $p['to']   = $toDate;
+    if ($showDone)        $p['done'] = '1';
+    if ($page > 1)        $p['page'] = $page;
+    foreach ($over as $k => $v) {
+        if ($v === null) unset($p[$k]); else $p[$k] = $v;
+    }
+    return $p;
+}
+function st_url(array $over = []): string {
+    return 'alltasks.php?' . http_build_query(st_params($over));
+}
+// Where a save goes back to. Always carries at least the view, so a flash
+// message is never lost to the "remembered view" hop (see the script below the
+// table, which only steps in when the address is empty).
+$back = $showSnoozed ? 'alltasks.php?snoozed=1' : st_url();
 
 // Where a card can go: every live show, the Studio first. ticket_file_targets()
 // is the one list the Project dropdown on every card list reads.
@@ -93,7 +161,7 @@ if (can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create'
     } catch (Throwable $e) {
         flash('err', $e->getMessage());
     }
-    header('Location: alltasks.php');
+    header('Location: ' . $back);
     exit;
 }
 
@@ -113,10 +181,8 @@ if (can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create'
 // The handler and the dropdown live in includes/tickets.php, shared with My tasks.
 if (can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_ticket_project'])) {
     refile_ticket_from_post($pdo, $userId);
-    // Read straight from the query string: $showDone is assigned further down,
-    // AFTER this handler, so using it here would be an undefined variable and
-    // would silently drop the "include finished work" view on every save.
-    header('Location: alltasks.php' . ((($_GET['done'] ?? '') === '1') ? '?done=1' : ''));
+    // Back to the view and filters the save was made from ($back, above).
+    header('Location: ' . $back);
     exit;
 }
 
@@ -129,14 +195,14 @@ if (can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_tic
         $st = set_ticket_status($pdo, $t, $sid, $userId);
         $said = ticket_ref($t) . ' moved to ' . $st['name'] . '.';
         // A finished card leaves this list (it shows open work), so say where it went.
-        if (ticket_status_is_done($st) && ($_GET['done'] ?? '') !== '1') {
+        if (ticket_status_is_done($st) && !$showDone) {
             $said .= ' It is finished, so it is now under "include finished work".';
         }
         flash('ok', $said);
     } catch (Throwable $e) {
         flash('err', $e->getMessage());
     }
-    header('Location: alltasks.php' . ((($_GET['done'] ?? '') === '1') ? '?done=1' : ''));
+    header('Location: ' . $back);
     exit;
 }
 
@@ -157,54 +223,348 @@ if (can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['snooze'
     } catch (Throwable $e) {
         flash('err', $e->getMessage());
     }
-    header('Location: alltasks.php' . (!empty($_POST['from_snoozed']) ? '?snoozed=1' : ''));
+    header('Location: ' . (!empty($_POST['from_snoozed']) ? 'alltasks.php?snoozed=1' : $back));
     exit;
 }
 
 $ready = column_exists($pdo, 'tickets', 'id');
 
-// Finished work is OFF by default and one click away. "Open tasks" is what was
-// asked for, and a list that silently included everything ever closed would
-// answer a different question — but "what did we get through" is a fair question
-// too, and hiding it entirely would be answering only half.
-$showDone = ($_GET['done'] ?? '') === '1';
-
 // Snoozed cards (migration 054) are hidden here the same way they are hidden
 // from the board and My tasks, with their own one-click view so they can be
 // found and woken early. "Snoozed" and "Finished" are separate questions, so the
-// Snoozed view shows snoozed cards whatever their status.
-$showSnoozed = ($_GET['snoozed'] ?? '') === '1';
-$hasSnooze   = column_exists($pdo, 'tickets', 'snoozed_until');
+// Snoozed view shows snoozed cards whatever their status, and it keeps the plain
+// list it always had: the time views below are about work, and a snoozed card is
+// work somebody deliberately put away.
+$hasSnooze = column_exists($pdo, 'tickets', 'snoozed_until');
 
-$rows = [];
-if ($ready) {
+// ===========================================================================
+// LOAD. Two kinds of work, read separately and then poured into ONE list of
+// plain rows ($items), so everything below this block (the time views, the
+// filters, the counts, the table) treats a card and a production task alike.
+//
+// David, 2026-12-15: production tasks belong here, "yes, include them". A card
+// is a ticket or task (tickets table); a production task is one Department's
+// work on one shot or asset (progress), dated by the schedule.
+// ===========================================================================
+$items = [];
+$tooMany = false;               // the production read hit its safety cap
+$prodLimit = 5000;
+$finishedCap = 500;
+$stHasBegun = $ready && column_exists($pdo, 'statuses', 'counts_as_started');
+
+/** Has this row's work begun and is somebody on it right now? See status_has_begun(). */
+$isActive = function (?string $name, ?string $mapsTo, $blocked, $begun) use ($stHasBegun): bool {
+    if ($name === null || $name === '') return false;           // no status: untouched
+    if ($mapsTo === 'approved' || $mapsTo === 'delivered') return false;  // finished, or waiting on review
+    if ((int)$blocked === 1) return false;                       // On hold is not being worked
+    $st = ['name' => $name];
+    if ($stHasBegun && $begun !== null) $st['counts_as_started'] = (int)$begun;
+    return status_has_begun($st);
+};
+
+if ($ready && $showSnoozed && $hasSnooze) {
+    $where = 't.archived = 0 AND t.snoozed_until IS NOT NULL AND t.snoozed_until > CURDATE()'
+           . overhead_exclude_sql($pdo);
+    foreach ($pdo->query(ticket_select_sql() . " WHERE {$where} ORDER BY t.snoozed_until, p.code, t.seq") as $r) {
+        $items[] = ['kind' => 'card', 'row' => $r, 'done' => false];
+    }
+} elseif ($ready) {
+    // --- open cards ---------------------------------------------------------
     // ⚠ "OPEN" IS A PROPERTY OF THE STATUS, not a guess from its name. A status
     // counts as finished when the project said it maps to approved — the same
-    // test the dashboard and My tasks use, so a card is open here exactly when it
-    // is open there. Projects name their statuses differently and always will;
-    // matching on the word "done" would work until the first show that says
-    // "Final".
-    $where = 't.archived = 0';
-    if ($showSnoozed && $hasSnooze) {
-        // The Snoozed view: only cards asleep until a future day, any status.
-        $where .= ' AND t.snoozed_until IS NOT NULL AND t.snoozed_until > CURDATE()';
-    } else {
-        if (!$showDone) $where .= " AND (st.maps_to IS NULL OR st.maps_to <> 'approved')";
-        $where .= snooze_exclude_sql($pdo);
+    // test the dashboard and My tasks use. Overhead cards (migration 052) are
+    // the standing time buckets, not work to get through, so they never belong
+    // on a task list.
+    $where = "t.archived = 0 AND (st.maps_to IS NULL OR st.maps_to <> 'approved')"
+           . snooze_exclude_sql($pdo) . overhead_exclude_sql($pdo);
+    foreach ($pdo->query(ticket_select_sql() . " WHERE {$where}") as $r) {
+        $items[] = ['kind' => 'card', 'row' => $r, 'done' => false];
     }
-    // Overhead cards (migration 052) are the standing time buckets, not work to
-    // get through — they never belong on a task list. overhead_exclude_sql()
-    // names every place that has to say so.
-    $where .= overhead_exclude_sql($pdo);
 
-    $rows = $pdo->query(
-        ticket_select_sql() . "
-          WHERE {$where}
-          ORDER BY t.due_date IS NULL, t.due_date ASC,
-                   FIELD(t.priority, 'urgent','high','medium','low'),
-                   p.code, t.seq"
-    )->fetchAll();
+    // --- open production tasks ----------------------------------------------
+    // On live shows only (active / setup / signoff), the same gate My tasks
+    // uses, so a wrapped show's leftovers do not haunt the overview. And only
+    // work that is somebody's or is on the calendar: a show breaks down into
+    // every shot times every Department, and the cells nobody is on and nobody
+    // has planned are a to-do list for Production, not "work being done" —
+    // Spell is where those are assigned.
+    //
+    // ⚠ CAPPED, because this is the one read that grows with the size of a show.
+    // STUDIO-119 was Anima freezing; a page that pulled every progress row on
+    // every show would be the next one. The schedule join uses its unique key
+    // (step_id, item_key), and progress is reached through idx_progress_project.
+    try {
+        $begunCol = $stHasBegun ? 'st.counts_as_started' : 'NULL';
+        $q = $pdo->query(
+            "SELECT pr.id AS progress_id, pr.project_id, pr.step_id, pr.item_key, pr.status_id,
+                    pr.crew_id, pr.updated_at,
+                    p.code AS project_code, p.name AS project_name,
+                    ps.name AS step_name, ps.color AS step_color, ps.deadline,
+                    s.episode, s.shot_code, a.name AS asset_name,
+                    st.name AS status_name, st.color AS status_color, st.maps_to AS status_maps_to,
+                    st.is_blocked AS status_blocked, {$begunCol} AS status_begun,
+                    sc.start_date, sc.end_date, c.name AS crew_name
+               FROM progress pr
+               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff')
+               JOIN pipeline_steps ps ON ps.id = pr.step_id
+               LEFT JOIN shots  s ON s.id = pr.shot_id
+               LEFT JOIN assets a ON a.id = pr.asset_id
+               LEFT JOIN statuses st ON st.id = pr.status_id
+               LEFT JOIN schedule sc ON sc.step_id = pr.step_id AND sc.item_key = pr.item_key
+               LEFT JOIN crew c ON c.id = pr.crew_id
+              WHERE (st.maps_to IS NULL OR st.maps_to <> 'approved')
+                AND COALESCE(st.is_excluded, 0) = 0
+                AND (pr.crew_id IS NOT NULL OR sc.id IS NOT NULL
+                     OR EXISTS (SELECT 1 FROM progress_crew pc WHERE pc.progress_id = pr.id))
+              LIMIT " . ($prodLimit + 1)
+        );
+        $n = 0;
+        foreach ($q as $r) {
+            if (++$n > $prodLimit) { $tooMany = true; break; }
+            $items[] = ['kind' => 'production', 'row' => $r, 'done' => false];
+        }
+    } catch (Throwable $e) {
+        // Never take the whole page down for the newer half of it: the cards
+        // above are still worth seeing. Logged, and said on screen below.
+        error_log('[Anima studio tasks] production: ' . $e->getMessage());
+        $prodError = true;
+    }
+
+    // --- finished work, only when asked ---------------------------------------
+    // Off by default (open work is the question), one click away for looking
+    // back: what was finished, and when. Between the From / To dates when given,
+    // else the last 30 days, so the switch can never pull the studio's whole
+    // history onto one page. Archived cards count: a finished card archives
+    // itself after a few days, which is exactly the card somebody looks back for.
+    if ($showDone) {
+        $finFrom = $fromDate !== '' ? $fromDate : date('Y-m-d', strtotime('-30 days'));
+        $finTo   = $toDate   !== '' ? $toDate   : $today;
+        try {
+            $when = 'COALESCE(t.completed_at, t.updated_at)';
+            $sql = preg_replace('/^SELECT t\.\*,/', 'SELECT t.*, ' . $when . ' AS finished_at,', ticket_select_sql(), 1)
+                 . " WHERE st.maps_to = 'approved' AND {$when} >= ? AND {$when} <= ?"
+                 . overhead_exclude_sql($pdo)
+                 . " ORDER BY {$when} DESC LIMIT {$finishedCap}";
+            $f = $pdo->prepare($sql);
+            $f->execute([$finFrom . ' 00:00:00', $finTo . ' 23:59:59']);
+            foreach ($f as $r) $items[] = ['kind' => 'card', 'row' => $r, 'done' => true];
+
+            // ⚠ A PRODUCTION TASK HAS NO "FINISHED ON" DATE. progress keeps only
+            // updated_at, the last time anything on the row changed, so that is
+            // what is shown, and the column says "last changed" for these rows
+            // rather than pretending to a precision the data does not have.
+            $f = $pdo->prepare(
+                "SELECT pr.id AS progress_id, pr.project_id, pr.step_id, pr.item_key, pr.status_id,
+                        pr.crew_id, pr.updated_at, pr.updated_at AS finished_at,
+                        p.code AS project_code, p.name AS project_name,
+                        ps.name AS step_name, ps.color AS step_color, ps.deadline,
+                        s.episode, s.shot_code, a.name AS asset_name,
+                        st.name AS status_name, st.color AS status_color, st.maps_to AS status_maps_to,
+                        st.is_blocked AS status_blocked, NULL AS status_begun,
+                        sc.start_date, sc.end_date, c.name AS crew_name
+                   FROM progress pr
+                   JOIN projects p ON p.id = pr.project_id
+                   JOIN pipeline_steps ps ON ps.id = pr.step_id
+                   JOIN statuses st ON st.id = pr.status_id AND st.maps_to = 'approved'
+                   LEFT JOIN shots  s ON s.id = pr.shot_id
+                   LEFT JOIN assets a ON a.id = pr.asset_id
+                   LEFT JOIN schedule sc ON sc.step_id = pr.step_id AND sc.item_key = pr.item_key
+                   LEFT JOIN crew c ON c.id = pr.crew_id
+                  WHERE pr.updated_at >= ? AND pr.updated_at <= ?
+                  ORDER BY pr.updated_at DESC LIMIT {$finishedCap}"
+            );
+            $f->execute([$finFrom . ' 00:00:00', $finTo . ' 23:59:59']);
+            foreach ($f as $r) $items[] = ['kind' => 'production', 'row' => $r, 'done' => true];
+        } catch (Throwable $e) {
+            error_log('[Anima studio tasks] finished: ' . $e->getMessage());
+        }
+    }
 }
+
+// Second names on production tasks (progress_crew): real work often has two
+// people on it, and dropping the second is what that table exists to stop. One
+// read for all of them rather than one per row.
+$extraCrew = [];
+$prodIds = [];
+foreach ($items as $it) if ($it['kind'] === 'production') $prodIds[(int)$it['row']['progress_id']] = true;
+if ($prodIds) {
+    try {
+        foreach (array_chunk(array_keys($prodIds), 1000) as $chunk) {
+            $in = implode(',', array_map('intval', $chunk));
+            foreach ($pdo->query("SELECT pc.progress_id, c.id, c.name FROM progress_crew pc
+                                    JOIN crew c ON c.id = pc.crew_id
+                                   WHERE pc.progress_id IN ({$in})") as $r) {
+                $extraCrew[(int)$r['progress_id']][(int)$r['id']] = $r['name'];
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[Anima studio tasks] progress_crew: ' . $e->getMessage());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// NORMALISE: every row gets the same handful of fields, so a filter or a time
+// view is written once.
+// ---------------------------------------------------------------------------
+foreach ($items as $i => $it) {
+    $r = $it['row'];
+    if ($it['kind'] === 'card') {
+        $people = $r['assigned_crew_id'] ? [(int)$r['assigned_crew_id'] => (string)$r['crew_name']] : [];
+        $it += [
+            'project_id' => $r['project_id'] !== null ? (int)$r['project_id'] : 0,
+            'project'    => (string)($r['project_code'] ?? ''),
+            'dept'       => (string)($r['step_name'] ?? ''),
+            'status'     => (string)($r['status_name'] ?? ''),
+            'priority'   => (string)$r['priority'],
+            'start'      => '',
+            'due'        => (string)($r['due_date'] ?? ''),
+            'active'     => $isActive($r['status_name'] ?? null, $r['status_maps_to'] ?? null,
+                                      $r['status_blocked'] ?? 0, null),
+        ];
+    } else {
+        $pid = (int)$r['progress_id'];
+        $people = $r['crew_id'] ? [(int)$r['crew_id'] => (string)$r['crew_name']] : [];
+        foreach ($extraCrew[$pid] ?? [] as $cid => $nm) $people[$cid] = $nm;
+        $item = shot_label($r['episode'] ?? '', $r['shot_code'] ?? '');
+        if ($item === '') $item = (string)($r['asset_name'] ?? '');
+        if ($item === '' && function_exists('episode_task_label')) $item = episode_task_label($r['item_key'] ?? null);
+        if ($item === '') $item = 'Whole show';
+        $it += [
+            'project_id' => (int)$r['project_id'],
+            'project'    => (string)$r['project_code'],
+            'dept'       => (string)$r['step_name'],
+            // A task with no status reads as Waiting to start, as Spell and My tasks draw it.
+            'status'     => (string)($r['status_name'] ?? '') !== '' ? (string)$r['status_name'] : 'Waiting to start',
+            'priority'   => '',
+            // The schedule's dates; a task not on the calendar falls back to its
+            // Department's deadline, so it still lands on a day.
+            'start'      => (string)($r['start_date'] ?? ''),
+            'due'        => (string)($r['end_date'] ?? '') !== '' ? (string)$r['end_date'] : (string)($r['deadline'] ?? ''),
+            'item'       => $item,
+            'active'     => $isActive($r['status_name'] ?? null, $r['status_maps_to'] ?? null,
+                                      $r['status_blocked'] ?? 0, $r['status_begun'] ?? null),
+        ];
+    }
+    $it['people']   = $people;
+    $it['finished'] = $it['done'] ? substr((string)($r['finished_at'] ?? ''), 0, 10) : '';
+    $items[$i] = $it;
+}
+
+// ---------------------------------------------------------------------------
+// TIME VIEWS (David, 2026-12-15: "see, filter and check today, future and past
+// tasks being worked globally"). Decided per row, so a row can sit in more than
+// one: a task scheduled 10–20 December that is In progress is Today's work, and
+// one that is In progress but past its date is both Today's and Overdue — late
+// work being done right now is exactly what a manager wants to see twice.
+//
+//   Today    due today, or scheduled across today, or being worked (a status
+//            that has begun, is not on hold and is not waiting on review)
+//   Upcoming starts or is due after today, and is not already Today's
+//   Overdue  past its date and not finished
+//   Finished only with "include finished work" on
+//   All      everything that passed the filters
+// ---------------------------------------------------------------------------
+$inView = function (array $it, string $v) use ($today): bool {
+    if ($v === 'all') return true;
+    if ($v === 'finished') return $it['done'];
+    if ($it['done']) return false;
+    $s = $it['start']; $d = $it['due'];
+    $isToday = $d === $today
+            || ($s !== '' && $s <= $today && ($d === '' || $d >= $today))
+            || $it['active'];
+    if ($v === 'today')    return $isToday;
+    if ($v === 'overdue')  return $d !== '' && $d < $today;
+    if ($v === 'upcoming') return !$isToday && (($s !== '' && $s > $today) || ($d !== '' && $d > $today));
+    return true;
+};
+
+// Filter choices, built from the rows actually loaded, so a show or a person
+// with nothing on the list is not offered as a filter that finds nothing.
+$optProjects = []; $optPeople = []; $optDepts = []; $optStatuses = [];
+foreach ($items as $it) {
+    $optProjects[$it['project_id']] = $it['project'] !== '' ? $it['project'] : 'no project';
+    foreach ($it['people'] as $cid => $nm) $optPeople[$cid] = $nm;
+    if ($it['dept'] !== '')   $optDepts[mb_strtolower($it['dept'])] = $optDepts[mb_strtolower($it['dept'])] ?? $it['dept'];
+    if ($it['status'] !== '') $optStatuses[mb_strtolower($it['status'])] = $optStatuses[mb_strtolower($it['status'])] ?? $it['status'];
+}
+asort($optProjects); asort($optPeople); asort($optDepts); asort($optStatuses);
+
+// Apply the filters. Department and Status match by NAME, lower-cased: every
+// show has its own status and Department rows, and "Animation" on FCM is a
+// different id from "Animation" on MSD but the same question.
+$filtered = [];
+foreach ($items as $it) {
+    if (!filter_hit($fKind, $it['kind'])) continue;
+    if (!filter_hit($fProject, (string)$it['project_id'])) continue;
+    if (!filter_hit($fPerson, $it['people'] ? array_map('strval', array_keys($it['people'])) : ['none'])) continue;
+    if (!filter_hit($fDept, mb_strtolower($it['dept']))) continue;
+    if (!filter_hit($fStatus, mb_strtolower($it['status']))) continue;
+    // Priority is a card's; a production task has none, so picking a priority
+    // narrows to cards (and Exclude keeps them), which is what the words say.
+    if (!filter_hit($fPrio, $it['priority'])) continue;
+    if ($fromDate !== '' || $toDate !== '') {
+        // Finished rows by the day they finished; open ones when their dates
+        // overlap the range. A row with no date at all cannot be in a range.
+        if ($it['done']) {
+            $a = $b = $it['finished'];
+        } else {
+            $a = $it['start'] !== '' ? $it['start'] : $it['due'];
+            $b = $it['due']   !== '' ? $it['due']   : $it['start'];
+        }
+        if ($a === '') continue;
+        if ($toDate   !== '' && $a > $toDate)   continue;
+        if ($fromDate !== '' && $b < $fromDate) continue;
+    }
+    $filtered[] = $it;
+}
+
+$views = ['today' => 'Today', 'upcoming' => 'Upcoming', 'overdue' => 'Overdue'];
+if ($showDone) $views['finished'] = 'Finished';
+$views['all'] = 'All';
+if (!isset($views[$view])) $view = 'today';
+
+$counts = array_fill_keys(array_keys($views), 0);
+$rows = [];
+foreach ($filtered as $it) {
+    foreach ($views as $v => $_) if ($inView($it, $v)) $counts[$v]++;
+    if (!$showSnoozed && !$inView($it, $view)) continue;
+    $rows[] = $it;
+}
+
+// Order: the soonest date first, with no date last, then priority. Upcoming
+// goes by when work STARTS, since that is when somebody has to be free for it.
+// Finished goes newest first: looking back starts from yesterday.
+$prioRank = ['urgent' => 0, 'high' => 1, 'medium' => 2, 'low' => 3, '' => 4];
+usort($rows, function ($a, $b) use ($view, $prioRank) {
+    if ($view === 'finished') return strcmp($b['finished'], $a['finished']);
+    $ka = $view === 'upcoming' && $a['start'] !== '' ? $a['start'] : $a['due'];
+    $kb = $view === 'upcoming' && $b['start'] !== '' ? $b['start'] : $b['due'];
+    if (($ka === '') !== ($kb === '')) return $ka === '' ? 1 : -1;
+    if ($ka !== $kb) return strcmp($ka, $kb);
+    $pa = $prioRank[$a['priority']] ?? 4; $pb = $prioRank[$b['priority']] ?? 4;
+    if ($pa !== $pb) return $pa <=> $pb;
+    return strcmp($a['project'], $b['project']);
+});
+
+// The overview line for the view on screen: how many per show, late, unowned.
+$byProject = []; $overdue = 0; $unowned = 0; $undated = 0;
+foreach ($rows as $it) {
+    $key = $it['project'] !== '' ? $it['project'] : 'no project';
+    if (!isset($byProject[$key])) $byProject[$key] = ['id' => $it['project_id'], 'n' => 0];
+    $byProject[$key]['n']++;
+    if (!$it['done'] && $it['due'] !== '' && $it['due'] < $today) $overdue++;
+    if (!$it['done'] && !$it['people']) $unowned++;
+}
+foreach ($filtered as $it) if (!$it['done'] && $it['start'] === '' && $it['due'] === '' && !$it['active']) $undated++;
+ksort($byProject);
+
+// ⚠ PAGED. The table is the expensive part of this page in the browser — every
+// card row carries two dropdowns and a snooze box — so it is drawn a page at a
+// time. The counts above are over every row; only the drawing is split.
+$perPage = 100;
+$pages = max(1, (int)ceil(count($rows) / $perPage));
+$page = min(max(1, $page), $pages);
+$pageRows = array_slice($rows, ($page - 1) * $perPage, $perPage);
 
 // How many cards are asleep, for the toggle. Overhead cards never count.
 $snoozedCount = 0;
@@ -216,44 +576,97 @@ if ($ready && $hasSnooze) {
     )->fetchColumn();
 }
 
-// Each show's own statuses, read once per project on the page, for the Status
-// dropdowns. Only for people who can change a card; everyone else sees chips.
+// Each show's own statuses, for the Status dropdowns on the cards on THIS page
+// only (a page of 100 rows asks about a handful of shows, not all of them).
+// Only for people who can change a card; everyone else sees chips.
 $statusesByProject = [];
 if (can_edit()) {
-    foreach ($rows as $r) {
-        $pid = $r['project_id'] !== null ? (int)$r['project_id'] : 0;
+    foreach ($pageRows as $it) {
+        if ($it['kind'] !== 'card' || $it['done']) continue;
+        $pid = $it['project_id'];
         if ($pid && !isset($statusesByProject[$pid])) $statusesByProject[$pid] = project_statuses($pdo, $pid);
     }
 }
 
-$open = 0; $overdue = 0; $unowned = 0;
-$today = date('Y-m-d');
-$byProject = [];
-// ⚠ COUNTED SEPARATELY, since migration 041. An unfiled card has no code, and
-// a null array key becomes "" in PHP — so without this the unfiled ones would all
-// pile into one nameless bucket and be counted as a show. They are not a show;
-// they are work that has not been given one.
-$unfiled = 0;
-foreach ($rows as $r) {
-    if (($r['project_code'] ?? '') === '' || $r['project_code'] === null) {
-        $unfiled++;
-    } else {
-        $byProject[$r['project_code']] = ($byProject[$r['project_code']] ?? 0) + 1;
+// LOGGED, the total time everybody has put on each row (David, 2026-12-15: "can
+// we add the total sum of time logged per task in my tasks and studio tasks
+// view?"). For the rows on THIS page only: one grouped read per kind, through
+// the indexed ticket_id / progress_id, rather than a sum over every row loaded.
+//
+// ⚠ logged_by_ticket() arrives in includes/timelog.php with the My tasks change
+// (branch logged-totals). Until it is on master the same SUM is asked here, so
+// this page works whichever of the two merges first, and neither redeclares it.
+$hasLogs = $ready && time_logs_available($pdo);
+$loggedCard = []; $loggedProd = [];
+if ($hasLogs && $pageRows) {
+    $cardIds = []; $progIds = [];
+    foreach ($pageRows as $it) {
+        if ($it['kind'] === 'card') $cardIds[] = (int)$it['row']['id'];
+        else $progIds[] = (int)$it['row']['progress_id'];
     }
-    if (!empty($r['due_date']) && $r['due_date'] < $today) $overdue++;
-    if (empty($r['assigned_crew_id'])) $unowned++;
+    try {
+        $loggedProd = logged_by_progress($pdo, $progIds);
+        if ($cardIds) {
+            if (function_exists('logged_by_ticket')) {
+                $loggedCard = logged_by_ticket($pdo, $cardIds);
+            } else {
+                $in = implode(',', array_map('intval', $cardIds));
+                foreach ($pdo->query("SELECT ticket_id, SUM(minutes) AS m FROM time_logs
+                                       WHERE ticket_id IN ({$in}) GROUP BY ticket_id") as $r) {
+                    $loggedCard[(int)$r['ticket_id']] = (int)$r['m'];
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[Anima studio tasks] logged: ' . $e->getMessage());
+    }
 }
 
 $pageTitle = 'Studio Tasks';
 require __DIR__ . '/includes/header.php';
+// The remembered view (see the script below the table): opened from the menu
+// with nothing in the address, go to the view and filters last used on this
+// computer. Here, straight after the header, so the hop happens before the
+// table is drawn rather than after.
+if (($_SERVER['QUERY_STRING'] ?? '') === '') {
+    echo "<script>try{var s=localStorage.getItem('anima.studiotasks.view');"
+       . "if(s&&/^[\\w%=&.+\\[\\]-]+$/.test(s))location.replace('alltasks.php?'+s);}catch(e){}</script>";
+}
+
+/** A filter <select>, drawn the way includes/filters.php reads it back. */
+function st_filter_select(string $name, string $label, string $any, array $f, array $opts): string {
+    $h = '<select name="' . e($name) . '[]"' . filter_select_attrs($f, $label)
+       . ' onchange="this.form.submit()" aria-label="' . e($label) . '">'
+       . '<option value="">' . e($any) . '</option>';
+    foreach ($opts as $v => $l) {
+        $h .= '<option value="' . e((string)$v) . '"' . filter_sel($f, $v) . '>' . e((string)$l) . '</option>';
+    }
+    return $h . '</select>';
+}
 ?>
+
+<style>
+  /* Local to Studio Tasks, kept out of style.css (a file most features touch). */
+  .st-views { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .st-views a { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border, #3a3f47);
+                text-decoration: none; font-weight: 600; }
+  .st-views a.is-on { background: var(--accent, #4a90d9); border-color: var(--accent, #4a90d9); color: #fff; }
+  .st-views a .st-n { opacity: .75; font-weight: 500; margin-left: 4px; }
+  .st-views a.st-late:not(.is-on) .st-n { color: var(--err, #e74c3c); opacity: 1; }
+  .st-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .st-filters input[type=date] { width: auto; }
+  .st-filters label.inline { display: inline-flex; gap: 4px; align-items: center; }
+  .st-shows a { white-space: nowrap; }
+  .st-kind-prod { color: var(--chip-indigo-ink, #9aa5ff); }
+  .st-pager { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
+</style>
 
 <div class="page-head">
   <?php // "Studio Tasks", not "Tasks" (David, 2026-10-07). Next to "My tasks"
         // the shorter name read as a subset of it; this one says whose they are,
         // which is everybody's. ?>
   <h2 class="wizard-title">Studio Tasks
-    <span class="muted">everything open, across every show</span>
+    <span class="muted"><?= $showSnoozed ? 'snoozed cards' : 'all work, across every show' ?></span>
   </h2>
   <?php // HERE as well as on a project's board, because this is where David went
         // looking for it — and he was right: a meeting is rarely about one show,
@@ -263,16 +676,10 @@ require __DIR__ . '/includes/header.php';
     <a class="button secondary" href="transcript.php"
        title="Read a meeting transcript and turn its action items into cards">Tasks from transcript</a>
   <?php endif; ?>
-  <?php // ⚠ THE BOARD IS tasks.php, NOT A SECOND ONE BUILT HERE. David asked to
-        // "mimic the per project task/ticket UI" on this screen, and the honest
-        // way to do that is to send him to the real one: the Studio is a project
-        // row (migration 045), so its board already has the columns, the filters,
-        // the archive and both create buttons, drawn by the code every other show
-        // uses. A copy of that board living in this file would be the second
-        // implementation this codebase keeps refusing to build — and the one that
-        // would quietly drift.
-        //
-        // This page stays what its own header says it is: a view ACROSS the shows.
+  <?php // ⚠ THE BOARD IS tasks.php, NOT A SECOND ONE BUILT HERE. The Studio is a
+        // project row (migration 045), so its board already has the columns, the
+        // filters, the archive and both create buttons, drawn by the code every
+        // other show uses. This page stays a view ACROSS the shows.
         $studioId = studio_project_id($pdo); ?>
   <?php if (can_edit()): ?>
     <button type="button" class="primary" onclick="openStudioCreate('task')">+ New task</button>
@@ -291,95 +698,140 @@ require __DIR__ . '/includes/header.php';
     <?php if (is_admin()): ?><p><a class="button" href="migrate.php">Review and apply it →</a></p><?php endif; ?>
   </div>
 
-<?php elseif (!$rows): ?>
-  <div class="empty-state">
-    <?php if ($showSnoozed): ?>
-      <h2>Nothing snoozed</h2>
-      <p class="muted">A card snoozed from its detail page or My tasks lands here until its date.</p>
-      <p><a class="button secondary" href="alltasks.php">← Back to open work</a></p>
-    <?php else: ?>
-      <h2><?= $showDone ? 'No cards at all yet' : 'Nothing open' ?></h2>
-      <p class="muted"><?= $showDone
-          ? 'Tasks and tickets are raised on a project\'s Tasks board.'
-          : 'Every card on every show is finished or archived.' ?></p>
-      <?php if (!$showDone): ?>
-        <p><a class="button secondary" href="alltasks.php?done=1">Include finished work</a></p>
-      <?php endif; ?>
-    <?php endif; ?>
-  </div>
-
 <?php else: ?>
 
-  <p class="muted small">
-    <strong><?= count($rows) ?></strong> card<?= count($rows) === 1 ? '' : 's' ?>
-    across <strong><?= count($byProject) ?></strong>
-    show<?= count($byProject) === 1 ? '' : 's' ?><?php
-      if ($unfiled): ?> · <span class="warn-text"><?= $unfiled ?> with no project yet</span><?php endif; ?><?php
-      if ($overdue): ?> · <span class="err"><?= $overdue ?> past its date</span><?php endif; ?><?php
-      if ($unowned): ?> · <span class="warn-text"><?= $unowned ?> with nobody on <?= $unowned === 1 ? 'it' : 'them' ?></span><?php endif; ?>
-    ·
-    <?php if ($showSnoozed): ?>
-      <a href="alltasks.php">← back to open work</a>
-    <?php else: ?>
-      <a href="alltasks.php<?= $showDone ? '' : '?done=1' ?>"><?= $showDone
-          ? 'hide finished work' : 'include finished work' ?></a>
-      <?php if ($hasSnooze && $snoozedCount > 0): ?>
-        · <a href="alltasks.php?snoozed=1">snoozed (<?= $snoozedCount ?>)</a>
-      <?php endif; ?>
+  <?php if ($showSnoozed): ?>
+    <p class="muted small">
+      <strong><?= count($rows) ?></strong> snoozed card<?= count($rows) === 1 ? '' : 's' ?>, hidden from
+      every list until the date each shows. · <a href="<?= e(st_url([])) ?>">← back to all work</a>
+    </p>
+  <?php else: ?>
+
+  <?php // THE TIME VIEWS, with a count each: the overview David asked to open on
+        // (2026-12-15, "today and overview as default"). Each is a link, so a view
+        // can be bookmarked or sent to somebody. ?>
+  <nav class="st-views" aria-label="Time view">
+    <?php foreach ($views as $v => $label): ?>
+      <a href="<?= e(st_url(['view' => $v, 'page' => null])) ?>"
+         class="<?= $v === $view ? 'is-on' : '' ?> <?= $v === 'overdue' && $counts[$v] ? 'st-late' : '' ?>"
+         <?= $v === $view ? 'aria-current="page"' : '' ?>><?= e($label) ?><span class="st-n"><?= (int)$counts[$v] ?></span></a>
+    <?php endforeach; ?>
+  </nav>
+
+  <?php // THE FILTERS, which narrow every view at once (the counts above follow
+        // them). Server-side, in the address, so the counts are true and a link
+        // keeps them. Pick-several with Include / Exclude, the one control every
+        // filter on the platform uses (assets/multi-filter.js). ?>
+  <form method="get" action="alltasks.php" class="st-filters filter-bar" id="stFilters">
+    <input type="hidden" name="view" value="<?= e($view) ?>">
+    <?= st_filter_select('kind', 'Kind', 'Cards and production', $fKind,
+                         ['card' => 'Cards (tickets and tasks)', 'production' => 'Production tasks']) ?>
+    <?= st_filter_select('project', 'Project', 'Any show', $fProject, $optProjects) ?>
+    <?= st_filter_select('person', 'Owner / artist', 'Anybody', $fPerson, ['none' => 'Nobody'] + $optPeople) ?>
+    <?= st_filter_select('dept', 'Department', 'Any Department', $fDept, $optDepts) ?>
+    <?= st_filter_select('status', 'Status', 'Any status', $fStatus, $optStatuses) ?>
+    <?= st_filter_select('prio', 'Priority', 'Any priority', $fPrio,
+                         ['urgent' => 'Urgent', 'high' => 'High', 'medium' => 'Medium', 'low' => 'Low']) ?>
+    <label class="inline muted small">From
+      <input type="date" name="from" value="<?= e($fromDate) ?>" onchange="this.form.submit()"></label>
+    <label class="inline muted small">To
+      <input type="date" name="to" value="<?= e($toDate) ?>" onchange="this.form.submit()"></label>
+    <label class="inline muted small" title="Adds a Finished view: what was finished, and when (the last 30 days unless From / To say otherwise)">
+      <input type="checkbox" name="done" value="1" <?= $showDone ? 'checked' : '' ?> onchange="this.form.submit()">
+      include finished work</label>
+    <noscript><button type="submit">Apply</button></noscript>
+    <a class="muted small" href="alltasks.php?view=today" data-reset>Clear filters</a>
+  </form>
+
+  <p class="muted small st-shows">
+    <strong><?= count($rows) ?></strong> in <?= e(strtolower($views[$view])) ?><?php
+      if ($byProject): ?> ·
+      <?php $bits = [];
+            foreach ($byProject as $code => $b) {
+                $bits[] = '<a href="' . e(st_url(['project' => [(string)$b['id']], 'project_not' => null, 'page' => null]))
+                        . '" title="Only this show">' . e($code) . ' ' . (int)$b['n'] . '</a>';
+            }
+            echo implode(' · ', $bits); ?><?php endif; ?><?php
+      if ($overdue && $view !== 'overdue'): ?> · <span class="err"><?= $overdue ?> past <?= $overdue === 1 ? 'its' : 'their' ?> date</span><?php endif; ?><?php
+      if ($unowned): ?> · <span class="warn-text"><?= $unowned ?> with nobody on <?= $unowned === 1 ? 'it' : 'them' ?></span><?php endif; ?><?php
+      if ($undated && $view !== 'all'): ?> · <?= $undated ?> with no date (in All)<?php endif; ?>
+    <?php if ($hasSnooze && $snoozedCount > 0): ?>
+      · <a href="alltasks.php?snoozed=1">snoozed cards (<?= $snoozedCount ?>)</a>
     <?php endif; ?>
   </p>
 
+  <?php if (!empty($prodError)): ?>
+    <p class="flash flash-warn">Production tasks could not be read just now, so only cards are listed. Nothing is lost; try again in a moment.</p>
+  <?php elseif ($tooMany): ?>
+    <p class="flash flash-warn">There are more than <?= number_format($prodLimit) ?> open production tasks, so only the
+      first <?= number_format($prodLimit) ?> were read. Pick a show or a Department to see the rest.</p>
+  <?php endif; ?>
+  <?php endif; ?>
 
+  <?php if (!$rows): ?>
+    <div class="empty-state">
+      <?php if ($showSnoozed): ?>
+        <h2>Nothing snoozed</h2>
+        <p class="muted">A card snoozed from its detail page or My tasks lands here until its date.</p>
+      <?php else: ?>
+        <h2>Nothing in <?= e(strtolower($views[$view])) ?></h2>
+        <p class="muted"><?= ($fKind['on'] || $fProject['on'] || $fPerson['on'] || $fDept['on'] || $fStatus['on']
+                              || $fPrio['on'] || $fromDate !== '' || $toDate !== '')
+            ? 'Nothing matches these filters here. Try another view, or clear the filters.'
+            : 'Try another view above.' ?></p>
+      <?php endif; ?>
+    </div>
+  <?php else: ?>
 
   <?php // ⚠ CARDS WITH NO PROJECT LIVE HERE, and nowhere else. A project's board
         // filters on project_id, so an unfiled card is on no board at all — this
         // list is the only screen that shows it, which is why it reads "no project"
-        // in words rather than leaving the cell blank: a blank cell looks like a
-        // bug, and the Project filter is built from the words in the cells, so an
-        // empty one could not be picked. David, 2026-10-07: "we should be able to
-        // add them without a project so we can organize them later." Filing one is
-        // the dropdown in its Project cell. ?>
-
+        // in words rather than leaving the cell blank. Filing one is the dropdown
+        // in its Project cell. ?>
   <div class="grid-scroll">
     <table class="grid-table alltasks-table">
       <thead>
         <tr>
-          <th>Ref</th><th>Title</th><th>Project</th><th>Type</th>
-          <th>Status</th><th>Owner</th><th>Priority</th><th>Due</th>
+          <th>Ref</th><th>What</th><th>Project</th><th>Kind</th>
+          <th>Status</th><th>Owner</th><th>Priority</th>
+          <?php if ($hasLogs): ?><th title="Total time logged by everybody">Logged</th><?php endif; ?>
+          <th>Start</th>
+          <th><?= $view === 'finished' ? 'Finished' : 'Due' ?></th>
         </tr>
       </thead>
       <tbody>
-      <?php foreach ($rows as $r):
-        $late = !empty($r['due_date']) && $r['due_date'] < $today;
-        $c = $r['status_color'] ?: '#8a97a3';
+      <?php foreach ($pageRows as $it):
+        $r = $it['row'];
+        $late = !$it['done'] && $it['due'] !== '' && $it['due'] < $today;
+        $c = ($r['status_color'] ?? '') ?: '#8a97a3';
+        $chip = '<span class="status-chip" style="background:' . e($c) . '1a;color:' . e($c) . ';border:1px solid ' . e($c) . '44;">'
+              . e($it['status'] !== '' ? $it['status'] : 'no status') . '</span>';
+        $owners = $it['people'] ? implode(', ', $it['people']) : '—';
       ?>
+        <?php if ($it['kind'] === 'card'): ?>
         <tr class="<?= $late ? 'row-overdue' : '' ?>">
           <td><a href="ticket.php?id=<?= (int)$r['id'] ?>"
                  class="<?= $r['type'] === 'ticket' ? 'ref-ticket' : 'ref-task' ?>"><?= e(ticket_ref($r)) ?></a></td>
           <td><a href="ticket.php?id=<?= (int)$r['id'] ?>"><?= e($r['title']) ?></a>
+            <?php if ($it['dept'] !== ''): ?><span class="ctx-chip ctx-step"><?= e($it['dept']) ?></span><?php endif; ?>
             <?php if (($r['about'] ?? '') === TICKET_ABOUT_PLATFORM): ?>
               <span class="ctx-chip ctx-platform"><?= e(ticket_about_label(TICKET_ABOUT_PLATFORM)) ?></span>
             <?php endif; ?>
           </td>
-          <?php // The dropdown keeps "no project" as an unfiled card's chosen
-                // option, which is what the Project filter reads (see
-                // ticket_project_picker()). Without edit rights it is plain text. ?>
-          <td><?php if ($fileTargets): ?>
+          <td><?php if ($fileTargets && !$it['done']): ?>
                 <?= ticket_project_picker($r, $fileTargets) ?>
-              <?php elseif (($r['project_code'] ?? '') !== ''): ?>
-                <?= e($r['project_code']) ?>
+              <?php elseif ($it['project'] !== ''): ?>
+                <?= e($it['project']) ?>
               <?php else: ?>
                 <span class="warn-text">no project</span>
               <?php endif; ?></td>
           <td class="muted small"><?= $r['type'] === 'ticket' ? 'Ticket' : 'Task' ?></td>
-          <td><?php if (!empty($statusesByProject[(int)$r['project_id']])): ?>
-                <?= ticket_status_picker($r, $statusesByProject[(int)$r['project_id']]) ?>
-              <?php else: ?>
-                <span class="status-chip" style="background:<?= e($c) ?>1a;color:<?= e($c) ?>;border:1px solid <?= e($c) ?>44;">
-                <?= e($r['status_name'] ?? 'no status') ?></span>
-              <?php endif; ?></td>
-          <td class="muted small"><?= e($r['crew_name'] ?: '—') ?></td>
-          <td><span class="prio-dot priority-<?= e($r['priority']) ?>"></span> <?= ucfirst($r['priority']) ?></td>
+          <td><?= !empty($statusesByProject[$it['project_id']])
+                    ? ticket_status_picker($r, $statusesByProject[$it['project_id']]) : $chip ?></td>
+          <td class="muted small"><?= e($owners) ?></td>
+          <td><span class="prio-dot priority-<?= e($r['priority']) ?>"></span> <?= e(ucfirst((string)$r['priority'])) ?></td>
+          <?php if ($hasLogs): ?><td class="muted small"><?= e(fmt_hours($loggedCard[(int)$r['id']] ?? null)) ?></td><?php endif; ?>
+          <td class="muted small">—</td>
           <td class="muted small <?= $late ? 'err' : '' ?>">
             <?php if ($showSnoozed): ?>
               back <?= ($r['snoozed_until'] ?? null) ? date('M j, Y', strtotime($r['snoozed_until'])) : '—' ?>
@@ -391,8 +843,10 @@ require __DIR__ . '/includes/header.php';
                   <button type="submit" class="secondary">Un-snooze</button>
                 </form>
               <?php endif; ?>
+            <?php elseif ($it['done']): ?>
+              <?= e($it['finished'] ?: '—') ?>
             <?php else: ?>
-              <?= e($r['due_date'] ?: '—') ?>
+              <?= e($it['due'] ?: '—') ?>
               <?php if (can_edit() && $hasSnooze): ?>
                 <form method="post" class="snooze-form" style="margin:5px 0 0;"
                       title="Hide until a date; comes back on its own. Due date unchanged.">
@@ -406,52 +860,65 @@ require __DIR__ . '/includes/header.php';
             <?php endif; ?>
           </td>
         </tr>
+        <?php else:
+          $itemUrl = 'item.php?project=' . (int)$r['project_id'] . '&item=' . urlencode((string)$r['item_key']); ?>
+        <?php // A PRODUCTION TASK. Read-only here: its status is set on Spell or
+              // My tasks, under their own rules (who may set what), and a third
+              // place to change it would be a third set of rules to keep in step.
+              // The shot / asset opens its item page, where every Department's
+              // work on it is. ?>
+        <tr class="<?= $late ? 'row-overdue' : '' ?>">
+          <td><a href="<?= e($itemUrl) ?>"><?= e($it['item']) ?></a></td>
+          <td><span class="dot" style="background:<?= e(($r['step_color'] ?? '') ?: '#ccc') ?>"></span>
+              <?= e($it['dept']) ?> <span class="muted small">on <?= e($it['item']) ?></span></td>
+          <td><a href="spell.php?project=<?= (int)$r['project_id'] ?>" title="Open this show on Spell"><?= e($it['project']) ?></a></td>
+          <td class="muted small st-kind-prod">Production</td>
+          <td><?= $chip ?></td>
+          <td class="muted small"><?= e($owners) ?></td>
+          <td class="muted small">—</td>
+          <?php if ($hasLogs): ?><td class="muted small"><?= e(fmt_hours($loggedProd[(int)$r['progress_id']] ?? null)) ?></td><?php endif; ?>
+          <td class="muted small"><?= e($it['start'] ?: '—') ?></td>
+          <td class="muted small <?= $late ? 'err' : '' ?>">
+            <?php if ($it['done']): ?>
+              <span title="Production tasks keep no finished date; this is when the row last changed"><?= e($it['finished'] ?: '—') ?> <span class="muted">(last changed)</span></span>
+            <?php else: ?>
+              <?= e($it['due'] ?: '—') ?>
+              <?php if ($it['due'] !== '' && (string)($r['end_date'] ?? '') === ''): ?>
+                <span class="muted" title="Not on the schedule; this is the Department's deadline">(Department deadline)</span>
+              <?php endif; ?>
+            <?php endif; ?>
+          </td>
+        </tr>
+        <?php endif; ?>
       <?php endforeach; ?>
       </tbody>
     </table>
   </div>
 
+  <?php if ($pages > 1): ?>
+    <div class="st-pager muted small">
+      <?php if ($page > 1): ?><a class="button secondary" href="<?= e(st_url(['page' => $page - 1])) ?>">← Previous</a><?php endif; ?>
+      Page <?= $page ?> of <?= $pages ?> · rows <?= ($page - 1) * $perPage + 1 ?>–<?= ($page - 1) * $perPage + count($pageRows) ?> of <?= count($rows) ?>
+      <?php if ($page < $pages): ?><a class="button secondary" href="<?= e(st_url(['page' => $page + 1])) ?>">Next →</a><?php endif; ?>
+    </div>
+  <?php endif; ?>
+
   <p class="muted small">
     Cards are changed on the card itself, apart from their project and status, which change
-    here too. Each card's Status offers its own project's columns, because every show names
-    them its own way. A card moved to a finished status leaves this list.
+    here too. Production tasks are changed on Spell or My tasks. Each card's Status offers its own
+    project's columns, because every show names them its own way.
   </p>
 
-  <?php // The same filter, sort and count the Artists and Shots grids carry.
-        // Filtering by Project is what turns "everything" into "this show and
-        // that one", which is the question this page exists to answer. ?>
+  <?php // Sortable headings over the page on screen; the filtering is the bar
+        // above, server-side, so the counts stay true across pages. ?>
   <script src="assets/gridtools.js<?= asset_ver('gridtools.js') ?>"></script>
   <script>
     (function () {
       if (!window.GridTools) return;
       var RANK = { urgent: 0, high: 1, medium: 2, low: 3 };
-      var table = document.querySelector('.alltasks-table');
-      // Project, Type and Status are DROPDOWNS, not boxes: each is a short closed
-      // list, and picking "MSD" is the question this page exists to answer.
-      // Built from the values actually present, so a show with nothing open is
-      // not offered as a filter that finds nothing.
-      var PICK = { 2: 1, 3: 1, 4: 1 };
-      window.GridTools.attach(table, {
-        noun: ['card', 'cards'],
-        options: function (col) {
-          if (!PICK[col]) return null;
-          var seen = {}, out = [];
-          Array.prototype.forEach.call(table.tBodies[0].rows, function (tr) {
-            // ⚠ cellText(), NOT textContent. Since the Project column gained a
-            // <select> on unfiled rows, textContent returns every option run
-            // together, "no projectSTUDIOMSDFCM", which would have filled this
-            // filter with one nonsense entry and quietly LOST "no project" as a
-            // choice, on the very column that exists to find those cards.
-            // GridTools.cellText reads a select's chosen option instead.
-            var v = window.GridTools.cellText(tr.cells[col]);
-            if (v === '' || seen[v]) return;
-            seen[v] = true;
-            out.push({ value: v, label: v });
-          });
-          out.sort(function (a, b) { return a.label.localeCompare(b.label); });
-          return out.length ? out : null;
-        },
-        // Priority reads Urgent, High, Medium, Low rather than alphabetically.
+      window.GridTools.attach(document.querySelector('.alltasks-table'), {
+        noun: ['row', 'rows'],
+        sortOnly: true,
         sortKey: function (td, text) {
           var dot = td ? td.querySelector('.prio-dot') : null;
           if (dot) {
@@ -463,6 +930,29 @@ require __DIR__ . '/includes/header.php';
       });
     }());
   </script>
+  <?php endif; ?>
+
+  <?php if (!$showSnoozed): ?>
+  <script>
+    // REMEMBERED PER COMPUTER (localStorage), the way My tasks keeps its status
+    // filter: the view and filters last used here come back when the page is
+    // opened from the menu with nothing in the address. A link that carries its
+    // own view or filters always wins, so a sent link shows what was sent.
+    // The page number is not kept: coming back means starting at the top.
+    (function () {
+      var KEY = 'anima.studiotasks.view';
+      try {
+        var q = location.search.replace(/^\?/, '')
+          .split('&').filter(function (p) { return p && !/^page=/.test(p); }).join('&');
+        if (q) localStorage.setItem(KEY, q);
+      } catch (e) {}
+      var reset = document.querySelector('#stFilters [data-reset]');
+      if (reset) reset.addEventListener('click', function () {
+        try { localStorage.setItem(KEY, 'view=today'); } catch (e) {}
+      });
+    }());
+  </script>
+  <?php endif; ?>
 
 <?php endif; ?>
 
