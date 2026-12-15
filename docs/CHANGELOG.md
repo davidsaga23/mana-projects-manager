@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-15 — Read a transcript: a Due date column *(no migration)*
+
+The action items read out of a meeting now have a **Due** column (David: "let's also add a due date column in this view"). The reader fills it in when the meeting says when ("by Friday" becomes the date, counted from the day it is read) and leaves it empty otherwise; pick or change any date before creating. The cards are created with that due date, and the owner's email shows it. `transcript.php`, `ai_extract_tasks()` in `includes/ai.php`.
+
 ## 2026-12-14 — Videos are .mp4 only *(no migration)*
 
 Anima now refuses any video that is not a .mp4: versions, task and ticket attachments, comments, briefs and bug reports (David: "they should be in .mp4 extension, if they're not a warning should trigger and no video should be able to be uploaded"). Picking, dropping or pasting a .mov (or .webm, .avi, .mkv…) shows a warning and nothing is sent (`assets/upload-guard.js`, on every page); the server refuses the same files whatever sends them (`accept_upload()` in `includes/uploads.php`, where 'mov' and 'webm' left the allowed list). Videos already uploaded are untouched.
