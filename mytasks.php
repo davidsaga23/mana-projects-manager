@@ -964,7 +964,10 @@ require __DIR__ . '/includes/header.php';
   </form>
   <?php $finishedIds = [];
         foreach ($finishedTickets as $ft) $finishedIds[(int)$ft['id']] = $ft['finished_at'];
-        $listed = array_merge($tickets, $finishedTickets); ?>
+        $listed = array_merge($tickets, $finishedTickets);
+        // LOGGED, the card's total by everybody (David, 2026-12-15), the same
+        // figure the Production tasks list below already shows for its rows.
+        $ticketLogged = $canLog ? logged_by_ticket($pdo, array_map(fn($x) => (int)$x['id'], $listed)) : []; ?>
   <?php if (!$listed): ?>
     <p class="muted"><?= $showFinished ? 'Nothing open, and nothing finished in those dates.' : 'No open tasks or tickets are assigned to you.' ?></p>
   <?php else: ?>
@@ -973,7 +976,7 @@ require __DIR__ . '/includes/header.php';
       <thead>
         <tr><th>Ref</th><th>Title</th><th>Project</th><th>Type</th><th>Status</th><th>Priority</th><th>Due</th>
             <?php if ($showFinished): ?><th>Finished</th><?php endif; ?>
-            <?php if ($canLog): ?><th>Log time</th><?php endif; ?>
+            <?php if ($canLog): ?><th class="num">Logged</th><th>Log time</th><?php endif; ?>
             <?php if ($canTimer): ?><th>Timer</th><?php endif; ?></tr>
       </thead>
       <tbody>
@@ -1057,6 +1060,8 @@ require __DIR__ . '/includes/header.php';
             <td class="muted small finished-cell"><?= $isDone ? e(date('Y-m-d', strtotime((string)$finishedIds[(int)$t3['id']]))) : '—' ?></td>
           <?php endif; ?>
           <?php if ($canLog): ?>
+            <?php $tMin = $ticketLogged[(int)$t3['id']] ?? 0; ?>
+            <td class="num muted"><?= $tMin ? e(fmt_hours($tMin)) : '—' ?></td>
             <td>
               <?php // ⚠ NO TIME AGAINST AN UNFILED CARD. Hours are costed to a show
                     // and read by Finance; a row with project_id 0 would be hours

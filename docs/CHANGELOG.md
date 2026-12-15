@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-15 — My tasks: Logged total on tasks and tickets *(no migration)*
+
+The Tasks/Tickets list on My tasks has a **Logged** column: the total time logged on each card by everybody, as the Production tasks list already showed for its rows (David: "add the total sum of time logged per task in my tasks and studio tasks view"). `logged_by_ticket()` in `includes/timelog.php`. Studio Tasks gets the same column in its overview rebuild.
+
 ## 2026-12-15 — Read a transcript: a Due date column *(no migration)*
 
 The action items read out of a meeting now have a **Due** column (David: "let's also add a due date column in this view"). The reader fills it in when the meeting says when ("by Friday" becomes the date, counted from the day it is read) and leaves it empty otherwise; pick or change any date before creating. The cards are created with that due date, and the owner's email shows it. `transcript.php`, `ai_extract_tasks()` in `includes/ai.php`.

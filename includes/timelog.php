@@ -264,6 +264,25 @@ function logged_by_progress(PDO $pdo, array $progressIds): array {
     return $out;
 }
 
+/**
+ * Total minutes logged on each card, by EVERYBODY, keyed by ticket id: the
+ * counterpart to logged_by_progress() for tasks and tickets (David, 2026-12-15:
+ * "add the total sum of time logged per task in my tasks and studio tasks").
+ */
+function logged_by_ticket(PDO $pdo, array $ticketIds): array {
+    $ticketIds = array_values(array_filter(array_map('intval', $ticketIds)));
+    if (!$ticketIds || !time_logs_available($pdo)) return [];
+    $ids = implode(',', $ticketIds);
+    $out = [];
+    foreach ($pdo->query(
+        "SELECT ticket_id, SUM(minutes) AS m FROM time_logs
+          WHERE ticket_id IN ({$ids}) GROUP BY ticket_id"
+    ) as $r) {
+        $out[(int)$r['ticket_id']] = (int)$r['m'];
+    }
+    return $out;
+}
+
 /** One person's entries, newest first. */
 function time_logs_for_crew(PDO $pdo, int $crewId, ?int $projectId = null, int $limit = 40): array {
     if (!time_logs_available($pdo)) return [];
