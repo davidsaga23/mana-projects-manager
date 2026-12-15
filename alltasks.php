@@ -38,7 +38,8 @@ require_once __DIR__ . '/includes/mailer.php';   // create_ticket() emails the a
 require_once __DIR__ . '/includes/tickets.php';
 require_once __DIR__ . '/includes/ai.php';   // ai_configured(), for the transcript button
 require_once __DIR__ . '/includes/studio.php';
-require_once __DIR__ . '/includes/episodes.php';   // episode_task_label(), naming an episode's production task
+require_once __DIR__ . '/includes/episodes.php';
+require_once __DIR__ . '/includes/timelog.php';    // the Logged column: fmt_hours(), logged_by_progress()   // episode_task_label(), naming an episode's production task
 require_login();
 
 $userId = (int)($_SESSION['user_id'] ?? 0);
@@ -587,6 +588,40 @@ if (can_edit()) {
     }
 }
 
+// LOGGED, the total time everybody has put on each row (David, 2026-12-15: "can
+// we add the total sum of time logged per task in my tasks and studio tasks
+// view?"). For the rows on THIS page only: one grouped read per kind, through
+// the indexed ticket_id / progress_id, rather than a sum over every row loaded.
+//
+// ⚠ logged_by_ticket() arrives in includes/timelog.php with the My tasks change
+// (branch logged-totals). Until it is on master the same SUM is asked here, so
+// this page works whichever of the two merges first, and neither redeclares it.
+$hasLogs = $ready && time_logs_available($pdo);
+$loggedCard = []; $loggedProd = [];
+if ($hasLogs && $pageRows) {
+    $cardIds = []; $progIds = [];
+    foreach ($pageRows as $it) {
+        if ($it['kind'] === 'card') $cardIds[] = (int)$it['row']['id'];
+        else $progIds[] = (int)$it['row']['progress_id'];
+    }
+    try {
+        $loggedProd = logged_by_progress($pdo, $progIds);
+        if ($cardIds) {
+            if (function_exists('logged_by_ticket')) {
+                $loggedCard = logged_by_ticket($pdo, $cardIds);
+            } else {
+                $in = implode(',', array_map('intval', $cardIds));
+                foreach ($pdo->query("SELECT ticket_id, SUM(minutes) AS m FROM time_logs
+                                       WHERE ticket_id IN ({$in}) GROUP BY ticket_id") as $r) {
+                    $loggedCard[(int)$r['ticket_id']] = (int)$r['m'];
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[Anima studio tasks] logged: ' . $e->getMessage());
+    }
+}
+
 $pageTitle = 'Studio Tasks';
 require __DIR__ . '/includes/header.php';
 // The remembered view (see the script below the table): opened from the menu
@@ -758,7 +793,9 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
       <thead>
         <tr>
           <th>Ref</th><th>What</th><th>Project</th><th>Kind</th>
-          <th>Status</th><th>Owner</th><th>Priority</th><th>Start</th>
+          <th>Status</th><th>Owner</th><th>Priority</th>
+          <?php if ($hasLogs): ?><th title="Total time logged by everybody">Logged</th><?php endif; ?>
+          <th>Start</th>
           <th><?= $view === 'finished' ? 'Finished' : 'Due' ?></th>
         </tr>
       </thead>
@@ -793,6 +830,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
                     ? ticket_status_picker($r, $statusesByProject[$it['project_id']]) : $chip ?></td>
           <td class="muted small"><?= e($owners) ?></td>
           <td><span class="prio-dot priority-<?= e($r['priority']) ?>"></span> <?= e(ucfirst((string)$r['priority'])) ?></td>
+          <?php if ($hasLogs): ?><td class="muted small"><?= e(fmt_hours($loggedCard[(int)$r['id']] ?? null)) ?></td><?php endif; ?>
           <td class="muted small">—</td>
           <td class="muted small <?= $late ? 'err' : '' ?>">
             <?php if ($showSnoozed): ?>
@@ -838,6 +876,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
           <td><?= $chip ?></td>
           <td class="muted small"><?= e($owners) ?></td>
           <td class="muted small">—</td>
+          <?php if ($hasLogs): ?><td class="muted small"><?= e(fmt_hours($loggedProd[(int)$r['progress_id']] ?? null)) ?></td><?php endif; ?>
           <td class="muted small"><?= e($it['start'] ?: '—') ?></td>
           <td class="muted small <?= $late ? 'err' : '' ?>">
             <?php if ($it['done']): ?>
