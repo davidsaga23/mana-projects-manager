@@ -171,6 +171,33 @@ if ($myCrewId && can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_
     exit;
 }
 
+// --- the due date, changed inline ---------------------------------------------
+//
+// David, 2026-12-15: "add the due date inline in my tasks". The Due cell is a
+// date box now: pick a day and it saves, empty it and the due date is cleared.
+// Production + admins only, the same gate the card page's Due date field and
+// the Snooze box beside it carry (a due date is a commitment Production sets,
+// not one the person doing the work moves), and only cards assigned to the
+// person asking — the same ownership test as Snooze, so the hidden id cannot
+// reach anybody else's card. set_ticket_due_date() writes the change into the
+// card's thread.
+if ($myCrewId && can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_due_date'])) {
+    try {
+        $t = load_ticket($pdo, (int)($_POST['ticket_id'] ?? 0));
+        if (!$t || (int)($t['assigned_crew_id'] ?? 0) !== (int)$myCrewId) {
+            throw new RuntimeException('That card is not assigned to you.');
+        }
+        flash('ok', set_ticket_due_date($pdo, $t, $_POST['due_date'] ?? '', $userId));
+    } catch (Throwable $e) {
+        flash('err', $e->getMessage());
+    }
+    // Back to the same list, Show finished and its dates included: the form posts
+    // to the address it is on.
+    $qs = (string)($_SERVER['QUERY_STRING'] ?? '');
+    header('Location: mytasks.php' . ($qs !== '' ? '?' . $qs : ''));
+    exit;
+}
+
 // --- file or move one card ----------------------------------------------------
 //
 // David, 2026-10-16, pointing at "#38 Explore method to quantify team
@@ -1043,7 +1070,19 @@ require __DIR__ . '/includes/header.php';
           <td style="white-space:nowrap;"><span class="prio-dot priority-<?= e($t3['priority']) ?>"></span> <?= ucfirst($t3['priority']) ?></td>
           <td class="muted small <?= $late ? 'err' : '' ?>">
             <span class="due-cell">
-              <span class="due-date"><?= e($t3['due_date'] ?: '—') ?></span>
+              <?php if (!$isDone && can_edit()): ?>
+                <?php // The due date, editable where it is shown (2026-12-15); see the
+                      // set_due_date handler. Saves on change; emptying it clears it. ?>
+                <form method="post" class="due-form" title="Due date: pick a day to change it, empty it to clear it">
+                  <input type="hidden" name="set_due_date" value="1">
+                  <input type="hidden" name="ticket_id" value="<?= (int)$t3['id'] ?>">
+                  <input type="date" name="due_date" value="<?= e($t3['due_date'] ?? '') ?>"
+                         class="day-input due-input <?= $late ? 'is-late' : '' ?>"
+                         aria-label="Due date for <?= e(ticket_ref($t3)) ?>" onchange="this.form.submit()">
+                </form>
+              <?php else: ?>
+                <span class="due-date"><?= e($t3['due_date'] ?: '—') ?></span>
+              <?php endif; ?>
               <?php if (!$isDone && can_edit() && column_exists($pdo, 'tickets', 'snoozed_until')): ?>
                 <form method="post" class="snooze-form"
                       title="Hide until a date; comes back on its own. Due date unchanged.">
