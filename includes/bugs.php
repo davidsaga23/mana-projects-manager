@@ -181,7 +181,7 @@ function render_bug_button(PDO $pdo): void {
     </label>
     <label>Screenshots or recordings
       <input type="file" name="files[]" multiple
-             accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime,video/webm">
+             accept="image/png,image/jpeg,image/gif,image/webp,video/mp4">
     </label>
     <p class="muted small">Images, GIFs or videos (PNG, JPG, GIF, WebP, MP4, MOV, WebM), up to
       <?= (int)($GLOBALS['config']['upload_max_files'] ?? 5) ?> files of <?= e(human_size((int)$lim['file'])) ?> each.</p>

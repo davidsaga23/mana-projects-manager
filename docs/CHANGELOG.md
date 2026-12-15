@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-14 — Videos are .mp4 only *(no migration)*
+
+Anima now refuses any video that is not a .mp4: versions, task and ticket attachments, comments, briefs and bug reports (David: "they should be in .mp4 extension, if they're not a warning should trigger and no video should be able to be uploaded"). Picking, dropping or pasting a .mov (or .webm, .avi, .mkv…) shows a warning and nothing is sent (`assets/upload-guard.js`, on every page); the server refuses the same files whatever sends them (`accept_upload()` in `includes/uploads.php`, where 'mov' and 'webm' left the allowed list). Videos already uploaded are untouched.
+
 ## 2026-12-14 — Expense projection: rates per day or per second *(no migration)*
 
 Each rate box on Finance management → Expense projection now has a **day / second** picker beside it, and **Set a rate for many rows** has one too (David: "these departments are supposed to be by the second, why isn't it reflected like that in the expense projection?" then "automatic from the pipeline and a switcher between days and seconds"). Automatic: a row with no rate yet on a Department ticked "seconds" starts on per second, so the first rate typed is saved per second; the bulk bar's default does the same for every ticked row (a person on a mix of seconds and non-seconds Departments keeps their unit). Before, the box saved only the amount and every new slot was per day. A per-second row costs rate × its share of the seconds. Existing rates are not changed. `finance_project.php`.

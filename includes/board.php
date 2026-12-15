@@ -2026,7 +2026,7 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
               . '<input type="hidden" name="add_version" value="1">'
               . '<label>' . ($uploadFolded ? '' : '<span class="board-version-title">Upload new version</span>')
               . $namingHint
-              . '<input type="file" name="versions[]" accept="image/*,video/*,.pdf" multiple'
+              . '<input type="file" name="versions[]" accept="image/*,video/mp4,.mp4,.pdf" multiple'
               . ' data-drop="Drop your video or image here" data-drop-paste="no" data-drop-pick="choose a file">'
               . '</label>'
               . ($rule ? '<div class="naming-check" hidden></div>' : '')
