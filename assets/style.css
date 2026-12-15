@@ -1994,6 +1994,10 @@ svg.trend { margin: 0; }
 .mywork-table .due-cell { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
 .mywork-table .due-cell .due-date { min-width: 78px; white-space: nowrap; }
 .log-form, .snooze-form { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+/* The inline due date on My tasks (2026-12-15): a date box that saves on change. */
+.due-form { margin: 0; }
+.due-form .due-input { width: 138px; padding: 4px 6px; font-size: 13px; margin: 0; }
+.due-form .due-input.is-late { color: var(--err, #e74c3c); border-color: var(--err, #e74c3c); }
 .log-form .hrs-input { width: 62px; padding: 4px 6px; font-size: 13px; }
 .log-form .day-input, .snooze-form .day-input { width: 138px; padding: 4px 6px; font-size: 13px; }
 .log-form button, .snooze-form button { margin-top: 0; padding: 4px 10px; font-size: 13px; }

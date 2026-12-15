@@ -314,6 +314,32 @@ function snooze_ticket(PDO $pdo, int $ticketId, ?string $date, ?int $userId): st
     return 'Un-snoozed — it is back on the active lists.';
 }
 
+/**
+ * Change a card's due date, or clear it (null), and say so in the card's thread
+ * in the same words the card page and the board's quick edit use
+ * (describe_ticket_changes()), so the history reads the same whichever screen
+ * changed it. Returns a short sentence for the flash message.
+ *
+ * Added for the inline due date on My tasks (David, 2026-12-15: "add the due
+ * date inline in my tasks"). The caller checks who may change it.
+ *
+ * @throws RuntimeException on a date that is not a real YYYY-MM-DD day
+ */
+function set_ticket_due_date(PDO $pdo, array $t, ?string $date, ?int $userId): string {
+    $date = trim((string)$date);
+    if ($date !== '' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !strtotime($date))) {
+        throw new RuntimeException('That is not a date Anima can read.');
+    }
+    $new = $date !== '' ? $date : null;
+    $old = ($t['due_date'] ?? null) ?: null;
+    if ($new === $old) return ticket_ref($t) . ': due date unchanged.';
+    $pdo->prepare('UPDATE tickets SET due_date = ? WHERE id = ?')->execute([$new, (int)$t['id']]);
+    $line = 'Due date: ' . ($old ? date('M j, Y', strtotime($old)) : 'none')
+          . ' → ' . ($new ? date('M j, Y', strtotime($new)) : 'none');
+    log_ticket_event($pdo, (int)$t['id'], $userId, $line);
+    return ticket_ref($t) . ($new ? ' is now due ' . date('M j, Y', strtotime($new)) . '.' : ': due date cleared.');
+}
+
 /** Is this card snoozed to a day still in the future? */
 function ticket_is_snoozed(array $t): bool {
     $d = $t['snoozed_until'] ?? null;
