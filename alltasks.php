@@ -39,7 +39,8 @@ require_once __DIR__ . '/includes/tickets.php';
 require_once __DIR__ . '/includes/ai.php';   // ai_configured(), for the transcript button
 require_once __DIR__ . '/includes/studio.php';
 require_once __DIR__ . '/includes/episodes.php';
-require_once __DIR__ . '/includes/timelog.php';    // the Logged column: fmt_hours(), logged_by_progress()   // episode_task_label(), naming an episode's production task
+require_once __DIR__ . '/includes/timelog.php';
+require_once __DIR__ . '/includes/project_color.php';   // the line in each show's colour    // the Logged column: fmt_hours(), logged_by_progress()   // episode_task_label(), naming an episode's production task
 require_login();
 
 $userId = (int)($_SESSION['user_id'] ?? 0);
@@ -546,6 +547,31 @@ usort($rows, function ($a, $b) use ($view, $prioRank) {
     return strcmp($a['project'], $b['project']);
 });
 
+// GROUPED BY SHOW, each under a line in its own colour (David, 2026-12-15: "can
+// we divide with a project's color line each one of them vs the global tasks and
+// tickets?"). The Studio's cards, the global work, come first; then each show
+// A–Z; then cards with no project yet. Inside a group the view's order above is
+// kept (usort is not stable in every PHP, so the position is carried along).
+// Done BEFORE paging, so a show's rows stay together across pages.
+$studioPid = (int)(studio_project_id($pdo) ?: 0);
+$groupKey = function (array $it) use ($studioPid): string {
+    if ($it['project_id'] === 0) return '2';
+    if ($studioPid && $it['project_id'] === $studioPid) return '0';
+    return '1' . strtolower($it['project']);
+};
+foreach ($rows as $i => $it) $rows[$i]['pos'] = $i;
+usort($rows, function ($a, $b) use ($groupKey) {
+    $c = strcmp($groupKey($a), $groupKey($b));
+    return $c !== 0 ? $c : $a['pos'] <=> $b['pos'];
+});
+$projColors = project_colors($pdo);
+$projNames = [];
+foreach ($rows as $it) {
+    if ($it['project_id'] && !isset($projNames[$it['project_id']])) {
+        $projNames[$it['project_id']] = (string)($it['row']['project_name'] ?? '');
+    }
+}
+
 // The overview line for the view on screen: how many per show, late, unowned.
 $byProject = []; $overdue = 0; $unowned = 0; $undated = 0;
 foreach ($rows as $it) {
@@ -658,6 +684,12 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
   .st-filters label.inline { display: inline-flex; gap: 4px; align-items: center; }
   .st-shows a { white-space: nowrap; }
   .st-kind-prod { color: var(--chip-indigo-ink, #9aa5ff); }
+  /* Each show's block: a heading row under a line in the show's colour, and a
+     thin stripe of the same colour down the left of each of its rows. */
+  .alltasks-table tr.st-group td { border-top: 3px solid var(--pc); padding: 10px 12px 6px;
+                                   background: color-mix(in srgb, var(--pc) 8%, transparent); }
+  .alltasks-table tr.st-group strong { color: var(--pc); letter-spacing: .02em; }
+  .alltasks-table tr.st-row > td:first-child { box-shadow: inset 3px 0 0 var(--pc); }
   .st-pager { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
 </style>
 
@@ -800,8 +832,32 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
         </tr>
       </thead>
       <tbody>
-      <?php foreach ($pageRows as $it):
+      <?php $lastGroup = null;
+            $groupCounts = [];
+            foreach ($rows as $it) { $g = $groupKey($it); $groupCounts[$g] = ($groupCounts[$g] ?? 0) + 1; }
+            $colCount = $hasLogs ? 10 : 9;
+      foreach ($pageRows as $it):
         $r = $it['row'];
+        $g = $groupKey($it);
+        $pc = $it['project_id'] ? ($projColors[$it['project_id']] ?? '#8a97a3') : '#8a97a3';
+        if ($g !== $lastGroup):
+          $lastGroup = $g; ?>
+        <?php // The group's heading: a line in the show's colour, its code and name,
+              // and how many rows it has in this view (all pages, not just this one). ?>
+        <tr class="st-group" style="--pc:<?= e($pc) ?>;">
+          <td colspan="<?= $colCount ?>">
+            <?php if ($g === '0'): ?>
+              <strong><?= e($it['project']) ?></strong> <span class="muted">· global tasks and tickets</span>
+            <?php elseif ($g === '2'): ?>
+              <strong class="warn-text">No project yet</strong>
+            <?php else: ?>
+              <strong><?= e($it['project']) ?></strong>
+              <?php if (($projNames[$it['project_id']] ?? '') !== '' && strcasecmp($projNames[$it['project_id']], $it['project']) !== 0): ?><span class="muted">· <?= e($projNames[$it['project_id']]) ?></span><?php endif; ?>
+            <?php endif; ?>
+            <span class="muted small">· <?= (int)$groupCounts[$g] ?></span>
+          </td>
+        </tr>
+        <?php endif;
         $late = !$it['done'] && $it['due'] !== '' && $it['due'] < $today;
         $c = ($r['status_color'] ?? '') ?: '#8a97a3';
         $chip = '<span class="status-chip" style="background:' . e($c) . '1a;color:' . e($c) . ';border:1px solid ' . e($c) . '44;">'
@@ -809,7 +865,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
         $owners = $it['people'] ? implode(', ', $it['people']) : '—';
       ?>
         <?php if ($it['kind'] === 'card'): ?>
-        <tr class="<?= $late ? 'row-overdue' : '' ?>">
+        <tr class="st-row <?= $late ? 'row-overdue' : '' ?>" style="--pc:<?= e($pc) ?>;">
           <td><a href="ticket.php?id=<?= (int)$r['id'] ?>"
                  class="<?= $r['type'] === 'ticket' ? 'ref-ticket' : 'ref-task' ?>"><?= e(ticket_ref($r)) ?></a></td>
           <td><a href="ticket.php?id=<?= (int)$r['id'] ?>"><?= e($r['title']) ?></a>
@@ -867,7 +923,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
               // place to change it would be a third set of rules to keep in step.
               // The shot / asset opens its item page, where every Department's
               // work on it is. ?>
-        <tr class="<?= $late ? 'row-overdue' : '' ?>">
+        <tr class="st-row <?= $late ? 'row-overdue' : '' ?>" style="--pc:<?= e($pc) ?>;">
           <td><a href="<?= e($itemUrl) ?>"><?= e($it['item']) ?></a></td>
           <td><span class="dot" style="background:<?= e(($r['step_color'] ?? '') ?: '#ccc') ?>"></span>
               <?= e($it['dept']) ?> <span class="muted small">on <?= e($it['item']) ?></span></td>
@@ -909,27 +965,10 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
     project's columns, because every show names them its own way.
   </p>
 
-  <?php // Sortable headings over the page on screen; the filtering is the bar
-        // above, server-side, so the counts stay true across pages. ?>
-  <script src="assets/gridtools.js<?= asset_ver('gridtools.js') ?>"></script>
-  <script>
-    (function () {
-      if (!window.GridTools) return;
-      var RANK = { urgent: 0, high: 1, medium: 2, low: 3 };
-      window.GridTools.attach(document.querySelector('.alltasks-table'), {
-        noun: ['row', 'rows'],
-        sortOnly: true,
-        sortKey: function (td, text) {
-          var dot = td ? td.querySelector('.prio-dot') : null;
-          if (dot) {
-            var m = /priority-(\w+)/.exec(dot.className || '');
-            if (m && RANK[m[1]] !== undefined) return [0, RANK[m[1]]];
-          }
-          return window.GridTools.sortKey(td, text);
-        }
-      });
-    }());
-  </script>
+  <?php // NO SORTABLE HEADINGS since the rows are grouped by show (2026-12-15): a
+        // click on a heading would have sorted the rows out of their shows and
+        // under the wrong coloured lines. The order is the view's: soonest first
+        // within each show. ?>
   <?php endif; ?>
 
   <?php if (!$showSnoozed): ?>
