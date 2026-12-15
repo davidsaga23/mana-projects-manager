@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-15 — My tasks: change a card's due date where it is shown *(no migration)*
+
+On My tasks the **Due** cell of each open card is now a date box (David: "add the due date inline in my tasks"). Pick a day and it saves; empty it and the due date is cleared. The change is written into the card's thread, in the same words the card page uses. It is for Production and admins on cards assigned to them, the same rule as Snooze and the card page; others see the date as text. `mytasks.php`, `set_ticket_due_date()` in `includes/tickets.php`.
+
 ## 2026-12-15 — Studio Tasks: grouped by show, under each show's colour *(no migration)*
 
 Studio Tasks now groups its rows by show (David: "can we divide with a project's color line each one of them vs the global tasks and tickets?"). The Studio's own tasks and tickets, the global work, come first. Each show follows in A–Z order, then cards with no project yet. Each group opens with a line in the show's colour, giving its code, name and how many rows it has in this view. A thin stripe of the same colour runs down the left of every row. Within a show, rows keep the view's order, soonest first. The column headings no longer sort, because sorting would pull rows out of their groups. `alltasks.php`.
