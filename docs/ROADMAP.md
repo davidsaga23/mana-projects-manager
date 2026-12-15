@@ -1487,3 +1487,10 @@ by David, a running balance from a starting figure, what is coming up and every 
 Later, if wanted: the shows' paid other expenses and Junior's salary as money out; editing a money-in
 entry rather than removing and re-adding it; a forecast of the coming months from the expense
 projections.
+
+## Studio Tasks as the global overview — BUILT 2026-12-15, waiting for David's go-ahead (no migration)
+
+STUDIO-123. Cards and production tasks in one list, with Today / Upcoming / Overdue / All (and Finished)
+and filters by kind, show, person, Department, status, priority and dates. Later, if wanted: a real
+finished date on production tasks (needs a column on progress); changing a production task's status
+from this list; opening Spell's task panel from a production row, as My tasks does.

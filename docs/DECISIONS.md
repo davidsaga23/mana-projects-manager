@@ -6887,3 +6887,27 @@ then "Yes, build it".
   episode's task, not the last one.
 - **Guarded until migration 113**: the choice is shown greyed out ("needs migration 113") and the save
   refuses it, because the old ENUM would refuse or blank the value.
+
+## 2026-12-15 — Studio Tasks is the global overview: cards and production tasks, by time view
+
+**Asked by David:** "let's make studio tasks the global overview page where we can see, filter and
+check today, future and past tasks being work globally" (STUDIO-123). Asked whether production tasks
+belong there: "Yes, include them". Default view: "today and overview as default".
+
+**Decided:**
+- **Production tasks are rows beside the cards**, of kind Production, read-only here (changed on Spell
+  or My tasks, under their own rules). Live shows only (active / setup / signoff, as My tasks), and only
+  work somebody is on or that is on the schedule: every shot times every Department, unassigned and
+  unplanned, is Production's to-do list on Spell, not "work being done".
+- **Time views are decided per row, and can overlap.** Today = due today, scheduled across today, or
+  being worked (a status that has begun, not on hold, not waiting on review). Upcoming = starts or is due
+  later and is not Today's. Overdue = past its date, not finished. Late work being done now is in Today
+  and Overdue both. Rows with no date are only in All, and the page says how many.
+- **Opens on Today**, with the per-view counts and a per-show count line as the overview.
+- **Filters are server-side, in the address**, so the counts are true over every row and a link keeps
+  them; remembered per computer in localStorage (opened with an empty address, the page goes to the
+  last-used view). Department and Status filter by name, since each show has its own rows.
+- **Performance (STUDIO-119):** production read capped at 5,000 rows with a warning; table drawn 100
+  rows a page; status dropdowns loaded only for shows on the page; finished work limited to 30 days
+  (or the picked dates) and 500 rows per kind.
+- **Finished production tasks show "last changed"**: progress has no finished date, only updated_at.
