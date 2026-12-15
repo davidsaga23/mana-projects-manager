@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-15 — Studio Tasks: grouped by show, under each show's colour *(no migration)*
+
+Studio Tasks now groups its rows by show (David: "can we divide with a project's color line each one of them vs the global tasks and tickets?"). The Studio's own tasks and tickets, the global work, come first. Each show follows in A–Z order, then cards with no project yet. Each group opens with a line in the show's colour, giving its code, name and how many rows it has in this view. A thin stripe of the same colour runs down the left of every row. Within a show, rows keep the view's order, soonest first. The column headings no longer sort, because sorting would pull rows out of their groups. `alltasks.php`.
+
 ## 2026-12-15 — My tasks: Logged total on tasks and tickets *(no migration)*
 
 The Tasks/Tickets list on My tasks has a **Logged** column: the total time logged on each card by everybody, as the Production tasks list already showed for its rows (David: "add the total sum of time logged per task in my tasks and studio tasks view"). `logged_by_ticket()` in `includes/timelog.php`. Studio Tasks has the same column since its overview rebuild.
