@@ -177,17 +177,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create'])) {
             $priority = in_array($r['priority'] ?? '', ticket_priorities(), true)
                       ? $r['priority'] : 'medium';
             $type = ($r['type'] ?? 'task') === 'ticket' ? 'ticket' : 'task';
+            // The Due column (David, 2026-12-15). Blank is no due date.
+            $due = ai_clean_date((string)($r['due_date'] ?? ''));
 
             $seq = next_ticket_seq($pdo, $to);     // 0 when there is no project
             $pdo->prepare(
                 'INSERT INTO tickets
                    (project_id, seq, type, title, description, status_id, priority,
-                    assigned_crew_id, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    assigned_crew_id, created_by, due_date)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute([
                 $to ?: null, $seq, $type, mb_substr($title, 0, 255),
                 trim((string)($r['description'] ?? '')) ?: null,
                 $to ? $firstCol[$to] : null, $priority, $crewId, $userId ?: null,
+                $due !== '' ? $due : null,
             ]);
             $made++;
             if ($to) {
@@ -207,7 +210,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create'])) {
                     'title'    => mb_substr($title, 0, 255),
                     'project'  => $to ? ($known[$to]['code'] . ' · ' . $known[$to]['name']) : '',
                     'priority' => $priority,
-                    'due'      => null,   // transcript cards carry no due date yet
+                    'due'      => $due !== '' ? $due : null,
                     'url'      => ticket_url($newId),
                 ];
             }
@@ -391,7 +394,7 @@ require __DIR__ . '/includes/header.php';
       <table class="grid-table">
         <thead>
           <tr><th>Create</th><th>Title</th><th>What was said</th><th>Project</th>
-              <th>Owner</th><th>Priority</th><th>Kind</th></tr>
+              <th>Owner</th><th>Priority</th><th>Due</th><th>Kind</th></tr>
         </thead>
         <tbody>
         <?php foreach ($found as $i => $t): $n = 't[' . $i . ']'; ?>
@@ -434,6 +437,12 @@ require __DIR__ . '/includes/header.php';
                   <option value="<?= e($p) ?>" <?= $t['priority'] === $p ? 'selected' : '' ?>><?= ucfirst($p) ?></option>
                 <?php endforeach; ?>
               </select>
+            </td>
+            <td>
+              <?php // Filled in when the meeting said when; otherwise empty, to pick
+                    // here or leave. ?>
+              <input type="date" name="<?= $n ?>[due_date]" value="<?= e((string)($t['due_date'] ?? '')) ?>"
+                     class="day-input" aria-label="Due date">
             </td>
             <td>
               <select name="<?= $n ?>[type]">
