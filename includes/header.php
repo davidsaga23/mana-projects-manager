@@ -121,6 +121,9 @@ $tourBoot = $fa('tour') ? tour_boot(isset($pdo) && $pdo instanceof PDO ? $pdo : 
       // ticked when it runs. Small, and builds nothing until the page is read. ?>
 <link rel="stylesheet" href="assets/multi-filter.css<?= asset_ver('multi-filter.css') ?>">
 <script src="assets/multi-filter.js<?= asset_ver('multi-filter.js') ?>"></script>
+<?php // Videos are .mp4 only (David, 2026-12-14): warns and stops a .mov before
+      // any uploader sends it. Tiny, no work until a file is picked or dropped. ?>
+<script src="assets/upload-guard.js<?= asset_ver('upload-guard.js') ?>"></script>
 </head>
 <body>
 <div class="wrap">

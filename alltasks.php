@@ -548,7 +548,7 @@ require __DIR__ . '/includes/header.php';
             // create_ticket() saves them through the same checks as the board's form. ?>
       <label>Attachments
         <input type="file" name="attachments[]" multiple data-drop="Drop files here"
-               accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime,video/webm,application/pdf">
+               accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,application/pdf">
         <small>Up to <?= (int)($config['upload_max_files'] ?? 5) ?> files · images, video or PDF ·
                max <?= human_size((int)($config['upload_max_bytes'] ?? 26214400)) ?> each</small>
       </label>
