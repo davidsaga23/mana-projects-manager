@@ -1469,6 +1469,15 @@ CSV import and export, behind the "Commercial" switch (admins only). Decisions i
 - PDF export of a quote.
 - Reminders for overdue follow-ups (the bell is the obvious place).
 
+## Outage backup: Spell in a Google Sheet — BUILT 2026-11-19, merged 2026-12-16 (migration 114)
+
+Hourly copy to Google Sheets and a reviewed catch-up screen (`docs/SHEET_BACKUP.md`). Left for later, if wanted:
+
+- Bringing back more than Status and Assignee (due dates, notes), each with the same review.
+- Status colours in the sheet (conditional formatting per status).
+- Removing tabs of shows that have wrapped.
+- My tasks and the Timeline in the sheet as well as Spell.
+
 ## Pick-several filters — BUILT 2026-11-20 (no migration)
 
 Every filter dropdown picks several and can exclude (DECISIONS.md, 2026-11-20). Left for later:
