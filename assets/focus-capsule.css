@@ -1,0 +1,81 @@
+/* The floating timer capsule (David, 2026-12-16; includes/focus_capsule.php).
+   Its own small file, linked only on a page where a timer is running, so the
+   other few hundred page loads a day pay nothing for it.
+
+   ⚠ BOTTOM-LEFT BY DEFAULT. The bottom-right corner already holds the Report a
+   bug button (bottom 16px) and the log-time reminder above it (bottom 64px).
+   The width is capped short of that corner on a phone, so a capsule nobody has
+   moved never covers either of them. Once dragged it goes wherever it is put. */
+.fcap {
+  position: fixed; left: 16px; bottom: 16px; z-index: 93;
+  display: flex; align-items: center; gap: 10px;
+  max-width: min(460px, calc(100vw - 96px)); box-sizing: border-box;
+  padding: 6px 8px 6px 6px; border-radius: 999px;
+  background: var(--surface-2, #1f1f1f); color: var(--text, #ededed);
+  border: 1px solid var(--primary-border, rgba(95, 178, 255, .45));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+  font-size: 13px; line-height: 1.2;
+}
+.fcap.fcap-dragging { opacity: .9; box-shadow: 0 10px 28px rgba(0, 0, 0, .55); }
+
+/* The dot: a live light while the clock runs, and the hide / show switch. */
+.fcap-dot {
+  flex: none; width: 28px; height: 28px; padding: 0; border-radius: 50%;
+  border: 0; background: var(--primary-tint, rgba(95, 178, 255, .12)); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.fcap-dot span {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--primary, #5fb2ff);
+  animation: fcap-pulse 2s ease-in-out infinite;
+}
+.fcap-break .fcap-dot span { background: var(--ok, #26fe89); }
+.fcap-due .fcap-dot span { background: var(--warn, #f0c33c); }
+@keyframes fcap-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .fcap-dot span { animation: none; } }
+
+/* The grip is the text: what it is on, and the clock. touch-action:none so a
+   finger drags the capsule on a phone instead of scrolling the page under it. */
+.fcap-text { min-width: 0; flex: 1 1 auto; cursor: grab; touch-action: none; user-select: none; }
+.fcap-dragging .fcap-text { cursor: grabbing; }
+.fcap-what { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcap-clock { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Tabular figures, so the seconds ticking over do not shuffle the capsule's
+   width once a second (the same reason the My tasks readout uses them). */
+.fcap-elapsed { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--primary, #5fb2ff); }
+.fcap-break .fcap-elapsed { color: var(--ok, #26fe89); }
+.fcap-sub { color: var(--muted, rgba(255, 255, 255, .6)); font-size: 12px; }
+.fcap-left { font-variant-numeric: tabular-nums; }
+.fcap-due .fcap-sub { color: var(--warn, #f0c33c); }
+
+.fcap-actions { flex: none; display: flex; align-items: center; gap: 6px; }
+.fcap-stop { margin: 0; }
+.fcap-stop button, .fcap-back, .fcap-hide {
+  font: inherit; font-size: 12px; line-height: 1; padding: 7px 10px; border-radius: 999px;
+  border: 1px solid var(--border-strong, #3a3a3a); background: transparent;
+  color: var(--text, #ededed); cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.fcap-stop button { background: var(--primary, #5fb2ff); border-color: var(--primary, #5fb2ff);
+  color: var(--on-primary, #101010); font-weight: 600; }
+.fcap-back:hover, .fcap-hide:hover { border-color: var(--primary-border, rgba(95, 178, 255, .45)); }
+.fcap-back { display: inline-flex; align-items: center; }
+.fcap-hide { padding: 7px 9px; }
+
+/* Hidden ("keep running"): just the light and the clock, a small tab that is
+   still draggable and opens again on a tap. The clock never stops. */
+.fcap.fcap-min { gap: 6px; padding: 4px 10px 4px 4px; }
+.fcap-min .fcap-what, .fcap-min .fcap-sub, .fcap-min .fcap-actions { display: none; }
+.fcap-min .fcap-clock { margin: 0; }
+
+/* A phone: the label gets the room it can, the buttons stay one tap each, and
+   "My tasks" shortens to an arrow rather than disappearing. */
+.fcap-short { display: none; }
+@media (max-width: 640px) {
+  .fcap { gap: 6px; }
+  .fcap-long { display: none; }
+  .fcap-short { display: inline; }
+}
+
+/* The timed row on My tasks, when the capsule's link brought you there. */
+.fcap-here { outline: 2px solid var(--primary, #5fb2ff); outline-offset: -2px;
+  transition: outline-color 1.5s ease 2s; }
+.fcap-here-fade { outline-color: transparent; }
