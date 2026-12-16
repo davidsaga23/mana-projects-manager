@@ -238,7 +238,7 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
                 'start' => (string)($isSup ? $r['start_date'] : ($r['step']['start_date'] ?? '')),
                 'end'   => (string)($isSup ? $r['end_date'] : ($r['step']['deadline'] ?? '')),
                 'cost_now' => 0.0, 'spent' => 0.0, 'invoiced' => 0.0, 'paid' => 0.0, 'logged_value' => 0.0,
-                'people' => 0, 'unpriced_logged' => 0.0,
+                'people' => 0, 'unpriced_logged' => 0.0, 'awaiting' => [],
             ];
         }
         $s =& $steps[$sid];
@@ -280,6 +280,14 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
             $spent = $inv['amount'];
             $s['unpriced_logged'] += (float)$r['actual_days'];
         }
+        // ⚠ EVERY PERSON ON IT HAS INVOICED (David, 2026-12-15, of Comp counted
+        // as saved while Junior's 666.68 was still to come: "if he invoices it,
+        // Comp is $250 over"). A real person with a planned cost on this
+        // department and no invoice for it yet keeps the department's saving
+        // pending, whatever they logged. Slots are not people and invoice nothing.
+        if ($r['crew_id'] && empty($r['is_slot']) && $cost > SV_CENT && $inv['amount'] < SV_CENT) {
+            $s['awaiting'][] = (string)($r['artist'] ?? $r['name'] ?? '');
+        }
         $s['invoiced'] += $inv['amount'];
         $s['paid'] += $inv['paid'];
         $s['spent'] += $spent;
@@ -289,7 +297,7 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
     // ---- per step: done, forecast, result ----------------------------------
     $rows = [];
     $locked = 0.0; $expected = 0.0; $saved = 0.0;
-    $lockedSteps = []; $expectedSteps = []; $savedSteps = [];
+    $lockedSteps = []; $expectedSteps = []; $savedSteps = []; $pendingSteps = [];
     $spentTotal = 0.0; $invoicedTotal = 0.0; $paidTotal = 0.0; $forecastTotal = 0.0; $planTotal = 0.0;
     $earnedPlan = 0.0;
     $logGaps = [];
@@ -355,8 +363,9 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
             if ($diff > SV_CENT) {
                 $locked += $diff; $lockedSteps[] = [$s['name'], $diff];
             } elseif ($diff < -SV_CENT) {
-                if ($s['spent'] < SV_CENT || $s['logged_value'] > SV_CENT) {
+                if ($s['spent'] < SV_CENT || $s['logged_value'] > SV_CENT || $s['awaiting']) {
                     $s['saving_pending'] = true;
+                    $pendingSteps[] = [$s['name'], count($s['awaiting'])];
                 } else {
                     $saved += -$diff; $savedSteps[] = [$s['name'], -$diff];
                 }
@@ -457,6 +466,7 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
         'locked'      => round($locked, 2),   'locked_steps'   => $lockedSteps,
         'expected'    => round($expected, 2), 'expected_steps' => $expectedSteps,
         'saved'       => round($saved, 2),    'saved_steps'    => $savedSteps,
+        'pending_steps' => $pendingSteps,
         'reserve'     => $reserve,
         'reserve_base'=> $budget !== null ? round($budget - $planBase, 2) : null,
         'left'        => $left,
@@ -585,14 +595,19 @@ function render_step_variance_head(array $v): void {
 function step_variance_savings(array $v): array {
     $m = fn(float $x) => fmt_money_plain($x, 'USD');
     $steps = $v['saved_steps'] ?? [];
+    // Departments under plan that still wait for an invoice are named, not
+    // counted (2026-12-15): a saving is only real once everyone has invoiced.
+    $pending = $v['pending_steps'] ?? [];
+    $wait = $pending ? ' Not counted until everyone has invoiced: '
+        . implode(', ', array_map(fn($x) => $x[0], $pending)) . '.' : '';
     if (!$steps || (float)$v['saved'] < SV_CENT) {
-        return ['muted', 'Saved so far', 'No department has finished under its plan yet.'];
+        return ['muted', 'Saved so far', 'No department has finished under its plan with every invoice in yet.' . $wait];
     }
     // ONE FIGURE, no amount per department (David, 2026-12-10: "don't describe
     // how much was saved per department, just one total figure").
     $names = implode(', ', array_map(fn($x) => $x[0], $steps));
     return ['ok', 'Saved ' . $m((float)$v['saved']),
-            $names . ' finished under ' . (count($steps) === 1 ? 'its' : 'their') . ' plan.'];
+            $names . ' finished under ' . (count($steps) === 1 ? 'its' : 'their') . ' plan, every invoice in.' . $wait];
 }
 
 /** The rest of the block, under The money: see render_step_variance_head(). */
