@@ -5,11 +5,16 @@
    ⚠ BOTTOM-LEFT BY DEFAULT. The bottom-right corner already holds the Report a
    bug button (bottom 16px) and the log-time reminder above it (bottom 64px).
    The width is capped short of that corner on a phone, so a capsule nobody has
-   moved never covers either of them. Once dragged it goes wherever it is put. */
+   moved never covers either of them. Once dragged it goes wherever it is put.
+
+   ⚠ THREE FIXED COLUMNS: the light, the text, the buttons (David, 2026-12-16,
+   on the first live version: "let's better align these"). The text column is
+   minmax(0, 1fr), so a long title is cut with "…" inside its own column and can
+   never run under the buttons, which was the collision he struck through. */
 .fcap {
   position: fixed; left: 16px; bottom: 16px; z-index: 93;
-  display: flex; align-items: center; gap: 10px;
-  max-width: min(460px, calc(100vw - 96px)); box-sizing: border-box;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+  width: max-content; max-width: min(460px, calc(100vw - 96px)); box-sizing: border-box;
   padding: 6px 8px 6px 6px; border-radius: 999px;
   background: var(--surface-2, #1f1f1f); color: var(--text, #ededed);
   border: 1px solid var(--primary-border, rgba(95, 178, 255, .45));
@@ -17,13 +22,18 @@
   font-size: 13px; line-height: 1.2;
 }
 .fcap.fcap-dragging { opacity: .9; box-shadow: 0 10px 28px rgba(0, 0, 0, .55); }
+/* ⚠ THE SITE-WIDE `button { margin-top: 16px }` (assets/style.css) pushed Stop
+   and – down while the My tasks link, not a button, stayed put: that is why the
+   first version's buttons did not line up. Undone here for everything inside. */
+.fcap button, .fcap form { margin: 0; }
 
 /* The dot: a live light while the clock runs, and the hide / show switch. */
-.fcap-dot {
-  flex: none; width: 28px; height: 28px; padding: 0; border-radius: 50%;
+.fcap .fcap-dot {
+  width: 28px; height: 28px; padding: 0; border-radius: 50%;
   border: 0; background: var(--primary-tint, rgba(95, 178, 255, .12)); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
 }
+.fcap .fcap-dot:hover { background: var(--primary-fill, rgba(95, 178, 255, .38)); }
 .fcap-dot span {
   width: 10px; height: 10px; border-radius: 50%; background: var(--primary, #5fb2ff);
   animation: fcap-pulse 2s ease-in-out infinite;
@@ -33,12 +43,13 @@
 @keyframes fcap-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .fcap-dot span { animation: none; } }
 
-/* The grip is the text: what it is on, and the clock. touch-action:none so a
-   finger drags the capsule on a phone instead of scrolling the page under it. */
-.fcap-text { min-width: 0; flex: 1 1 auto; cursor: grab; touch-action: none; user-select: none; }
+/* The grip is the text: what it is on, and the clock under it. touch-action:none
+   so a finger drags the capsule on a phone instead of scrolling the page. */
+.fcap-text { min-width: 0; cursor: grab; touch-action: none; user-select: none; }
 .fcap-dragging .fcap-text { cursor: grabbing; }
-.fcap-what { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fcap-clock { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcap-what, .fcap-clock { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcap-what { font-weight: 600; }
+.fcap-clock { margin-top: 2px; }
 /* Tabular figures, so the seconds ticking over do not shuffle the capsule's
    width once a second (the same reason the My tasks readout uses them). */
 .fcap-elapsed { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--primary, #5fb2ff); }
@@ -47,30 +58,34 @@
 .fcap-left { font-variant-numeric: tabular-nums; }
 .fcap-due .fcap-sub { color: var(--warn, #f0c33c); }
 
-.fcap-actions { flex: none; display: flex; align-items: center; gap: 6px; }
-.fcap-stop { margin: 0; }
-.fcap-stop button, .fcap-back, .fcap-hide {
-  font: inherit; font-size: 12px; line-height: 1; padding: 7px 10px; border-radius: 999px;
-  border: 1px solid var(--border-strong, #3a3a3a); background: transparent;
-  color: var(--text, #ededed); cursor: pointer; text-decoration: none; white-space: nowrap;
+/* The buttons: one row, one height, centred on the capsule, evenly spaced. */
+.fcap-actions { display: flex; align-items: center; gap: 6px; }
+.fcap .fcap-act {
+  box-sizing: border-box; height: 28px; padding: 0 12px; margin: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; text-decoration: none;
+  border-radius: 999px; border: 1px solid var(--border-strong, #3a3a3a);
+  background: transparent; color: var(--text, #ededed); cursor: pointer;
 }
-.fcap-stop button { background: var(--primary, #5fb2ff); border-color: var(--primary, #5fb2ff);
+.fcap .fcap-act:hover { background: var(--surface-3, #242424); border-color: var(--primary-border, rgba(95, 178, 255, .45));
+  text-decoration: none; }
+.fcap .fcap-act.fcap-stopbtn { background: var(--primary, #5fb2ff); border-color: var(--primary, #5fb2ff);
   color: var(--on-primary, #101010); font-weight: 600; }
-.fcap-back:hover, .fcap-hide:hover { border-color: var(--primary-border, rgba(95, 178, 255, .45)); }
-.fcap-back { display: inline-flex; align-items: center; }
-.fcap-hide { padding: 7px 9px; }
+.fcap .fcap-act.fcap-stopbtn:hover { background: var(--primary-hover, #8ac8ff); }
+.fcap .fcap-hide { width: 28px; padding: 0; }
 
 /* Hidden ("keep running"): just the light and the clock, a small tab that is
    still draggable and opens again on a tap. The clock never stops. */
-.fcap.fcap-min { gap: 6px; padding: 4px 10px 4px 4px; }
+.fcap.fcap-min { grid-template-columns: auto auto; column-gap: 6px; padding: 4px 10px 4px 4px; }
 .fcap-min .fcap-what, .fcap-min .fcap-sub, .fcap-min .fcap-actions { display: none; }
 .fcap-min .fcap-clock { margin: 0; }
 
-/* A phone: the label gets the room it can, the buttons stay one tap each, and
+/* A phone: the text gets the room it can, the buttons stay one tap each, and
    "My tasks" shortens to an arrow rather than disappearing. */
 .fcap-short { display: none; }
 @media (max-width: 640px) {
-  .fcap { gap: 6px; }
+  .fcap { column-gap: 8px; }
+  .fcap .fcap-act { padding: 0 10px; }
   .fcap-long { display: none; }
   .fcap-short { display: inline; }
 }
@@ -79,3 +94,51 @@
 .fcap-here { outline: 2px solid var(--primary, #5fb2ff); outline-offset: -2px;
   transition: outline-color 1.5s ease 2s; }
 .fcap-here-fade { outline-color: transparent; }
+
+/* --- The open-tasks pop-up (David, 2026-12-16: "when you hit my tasks let's
+   display a pop up listing all the open tasks") ------------------------------
+   A <dialog>, so Esc, focus and the backdrop come from the browser. */
+.fcap-pop {
+  width: min(720px, 94vw); max-height: min(78vh, 720px); padding: 0;
+  background: var(--surface, #191919); color: var(--text, #ededed);
+  border: 1px solid var(--border-strong, #3a3a3a); border-radius: 12px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .6);
+}
+.fcap-pop[open] { display: flex; flex-direction: column; }
+.fcap-pop::backdrop { background: rgba(0, 0, 0, .55); }
+.fcap-pop-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--border, #2b2b2b); }
+.fcap-pop-head h3 { margin: 0; font-size: 16px; flex: 1; }
+.fcap-pop .fcap-pop-x { margin: 0; width: 30px; height: 30px; padding: 0; border-radius: 50%;
+  background: transparent; color: var(--muted, rgba(255, 255, 255, .6)); font-size: 20px; line-height: 1; }
+.fcap-pop .fcap-pop-x:hover { background: var(--surface-3, #242424); color: var(--text, #ededed); }
+.fcap-pop-now { padding: 8px 16px; font-size: 13px; color: var(--muted, rgba(255, 255, 255, .6));
+  border-bottom: 1px solid var(--border-soft, #232323); }
+.fcap-pop-now strong { color: var(--primary, #5fb2ff); }
+.fcap-pop-body { overflow: auto; flex: 1 1 auto; min-height: 60px; }
+.fcap-pop-msg { padding: 18px 16px; color: var(--muted, rgba(255, 255, 255, .6)); margin: 0; }
+.fcap-pop-sec { padding: 10px 16px 4px; margin: 0; font-size: 11px; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--faint, rgba(255, 255, 255, .42)); }
+.fcap-pop-list { list-style: none; margin: 0; padding: 0 0 6px; }
+.fcap-pop-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;
+  column-gap: 12px; padding: 7px 16px; border-top: 1px solid var(--border-soft, #232323); }
+.fcap-pop-row:first-child { border-top: 0; }
+.fcap-pop-row.is-timed { background: var(--primary-tint, rgba(95, 178, 255, .12));
+  box-shadow: inset 3px 0 0 var(--primary, #5fb2ff); }
+.fcap-pop-main { min-width: 0; }
+.fcap-pop-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.fcap-pop-meta { display: block; margin-top: 2px; font-size: 12px; color: var(--muted, rgba(255, 255, 255, .6));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcap-pop-ref { font-variant-numeric: tabular-nums; }
+.fcap-pop-due { font-size: 12px; color: var(--muted, rgba(255, 255, 255, .6)); white-space: nowrap; min-width: 48px; text-align: right; }
+.fcap-pop-due.is-late { color: var(--danger, #ff6b6b); }
+.fcap-pop-row form { margin: 0; }
+.fcap-pop .fcap-pop-go { margin: 0; height: 28px; padding: 0 10px; font-size: 12px; border-radius: 999px;
+  border: 1px solid var(--border-strong, #3a3a3a); background: transparent; color: var(--text, #ededed); white-space: nowrap; }
+.fcap-pop .fcap-pop-go:hover { background: var(--surface-3, #242424); border-color: var(--primary-border, rgba(95, 178, 255, .45)); }
+.fcap-pop-tag { font-size: 12px; font-weight: 600; color: var(--primary, #5fb2ff); white-space: nowrap; padding: 0 4px; }
+.fcap-pop-foot { padding: 10px 16px; border-top: 1px solid var(--border, #2b2b2b); text-align: right; font-size: 13px; }
+@media (max-width: 640px) {
+  .fcap-pop-row { column-gap: 8px; padding: 8px 12px; }
+  .fcap-pop-due { min-width: 0; }
+}

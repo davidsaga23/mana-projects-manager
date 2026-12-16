@@ -182,10 +182,139 @@
   // After the page's own place-keeping (keepplace.js) has had its turn.
   window.addEventListener('load', function () { setTimeout(showRow, 60); });
   window.addEventListener('hashchange', showRow);
-  // Pressing the link while already on My tasks with the hash set changes
-  // nothing the browser would notice, so it is handled here.
+  // --- "My tasks": the open tasks, over this page ----------------------------
+  // David, 2026-12-16, on the live capsule: "when you hit my tasks let's display
+  // a pop up listing all the open tasks". So the button no longer leaves the
+  // page: it opens a list of this person's open cards and production tasks,
+  // with the one being timed marked, a ▶ Focus on every other row, and a link
+  // to My tasks itself at the bottom.
+  //
+  // ⚠ ONE REQUEST PER PRESS, NEVER BEFORE. focus_tasks.php is asked only when
+  // the button is pressed, and nothing refreshes it while it is open: the live
+  // server has 10 PHP processes (PR #312) and a list nobody opened costs none.
+  //
+  // ⚠ EVERY VALUE GOES IN AS TEXT (textContent / setAttribute), never as HTML,
+  // so a card titled "<script>" is shown as those characters. Links are only
+  // followed when they are one of Anima's own pages.
+  //
+  // ▶ Focus is an ordinary form to My tasks' own timer handler, the path the
+  // Focus button on the row uses, with its ownership check: there is still one
+  // way to start a clock. `back` brings the page back to where it was pressed.
+  var pop = null, popBody = null, popNow = null, loading = false;
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+  function hidden(name, value) {
+    var i = document.createElement('input');
+    i.type = 'hidden'; i.name = name; i.value = String(value);
+    return i;
+  }
+  // Only Anima's own pages, relative ("spell.php?…", "ticket.php?id=3").
+  function safeLink(h) { return /^[a-z0-9_\-]+\.php(\?[^\s]*)?$/i.test(String(h || '')) ? String(h) : ''; }
+
+  function buildPop() {
+    pop = el('dialog', 'fcap-pop');
+    pop.setAttribute('aria-labelledby', 'fcapPopTitle');
+    var head = el('div', 'fcap-pop-head');
+    var h = el('h3', '', 'Your open tasks'); h.id = 'fcapPopTitle';
+    var x = el('button', 'fcap-pop-x', '×');
+    x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.title = 'Close (Esc)';
+    x.addEventListener('click', function () { pop.close(); });
+    head.appendChild(h); head.appendChild(x);
+    popNow = el('div', 'fcap-pop-now');
+    popBody = el('div', 'fcap-pop-body');
+    var foot = el('div', 'fcap-pop-foot');
+    var go = el('a', '', 'Go to My tasks →');
+    go.href = 'mytasks.php#timer-running';
+    foot.appendChild(go);
+    pop.appendChild(head); pop.appendChild(popNow); pop.appendChild(popBody); pop.appendChild(foot);
+    // A click on the dimmed backdrop lands on the <dialog> itself (its padding is
+    // 0 and the content fills it), so that is "a click outside". Esc is the
+    // browser's own.
+    pop.addEventListener('click', function (ev) { if (ev.target === pop) pop.close(); });
+    document.body.appendChild(pop);
+  }
+
+  function row(t, timing) {
+    var li = el('li', 'fcap-pop-row' + (t.key === timing ? ' is-timed' : ''));
+    var main = el('div', 'fcap-pop-main');
+    var link = safeLink(t.link);
+    var title = el(link ? 'a' : 'span', 'fcap-pop-title', t.title || '(untitled)');
+    if (link) { title.href = link; title.title = t.title || ''; }
+    main.appendChild(title);
+    var meta = el('span', 'fcap-pop-meta');
+    if (t.ref) meta.appendChild(el('span', 'fcap-pop-ref', t.ref + ' · '));
+    meta.appendChild(document.createTextNode(t.show || ''));
+    main.appendChild(meta);
+    li.appendChild(main);
+    li.appendChild(el('span', 'fcap-pop-due' + (t.late ? ' is-late' : ''), t.due || '—'));
+    if (t.key === timing) {
+      li.appendChild(el('span', 'fcap-pop-tag', '● Timing'));
+    } else {
+      var f = el('form');
+      f.method = 'post'; f.action = 'mytasks.php';
+      f.appendChild(hidden('timer', 'start'));
+      f.appendChild(hidden(t.kind === 'progress' ? 'progress_id' : 'ticket_id', t.id));
+      f.appendChild(hidden('project_id', t.pid));
+      f.appendChild(hidden('back', location.pathname + location.search));
+      var b = el('button', 'fcap-pop-go', '▶ Focus');
+      b.type = 'submit';
+      b.title = 'Switch the timer to this. The one running now is stopped and logged first.';
+      f.appendChild(b);
+      li.appendChild(f);
+    }
+    return li;
+  }
+
+  function draw(data) {
+    popBody.textContent = '';
+    if (!data || !data.ok) {
+      popBody.appendChild(el('p', 'fcap-pop-msg', (data && data.error) || 'Your tasks could not be loaded just now.'));
+      return;
+    }
+    var timing = data.timing || '';
+    var groups = [['ticket', 'Tasks / Tickets'], ['progress', 'Production tasks']];
+    var any = false;
+    groups.forEach(function (g) {
+      var list = (data.tasks || []).filter(function (t) { return t.kind === g[0]; });
+      if (!list.length) return;
+      any = true;
+      popBody.appendChild(el('p', 'fcap-pop-sec', g[1] + ' (' + list.length + ')'));
+      var ul = el('ul', 'fcap-pop-list');
+      list.forEach(function (t) { ul.appendChild(row(t, timing)); });
+      popBody.appendChild(ul);
+    });
+    if (!any) popBody.appendChild(el('p', 'fcap-pop-msg', 'Nothing open is assigned to you right now.'));
+  }
+
+  function openPop() {
+    if (!pop) buildPop();
+    var what = cap.querySelector('.fcap-what');
+    popNow.textContent = '';
+    popNow.appendChild(document.createTextNode('Timing now: '));
+    popNow.appendChild(el('strong', '', what ? what.textContent : ''));
+    popBody.textContent = '';
+    popBody.appendChild(el('p', 'fcap-pop-msg', 'Loading your tasks…'));
+    pop.showModal();
+    if (loading) return;
+    loading = true;
+    fetch('focus_tasks.php', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(draw, function () { draw({ ok: false, error: 'Your tasks could not be loaded just now. Try again, or open My tasks.' }); })
+      .then(function () { loading = false; }, function () { loading = false; });
+  }
+
   var back = cap.querySelector('.fcap-back');
-  if (back) back.addEventListener('click', function (ev) {
-    if (onMyTasks && location.hash === '#timer-running') { ev.preventDefault(); showRow(); }
-  });
+  if (back && window.HTMLDialogElement && window.fetch && document.createElement('dialog').showModal) {
+    back.addEventListener('click', function (ev) {
+      // A new tab or window (Ctrl/Cmd/middle click) still opens My tasks itself.
+      if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1) return;
+      ev.preventDefault();
+      openPop();
+    });
+  }
 }());
