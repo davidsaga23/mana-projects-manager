@@ -183,11 +183,15 @@ function render_focus_capsule(array $s): void {
   <div class="fcap-actions">
     <form method="post" action="mytasks.php" class="fcap-stop">
       <input type="hidden" name="back" value="<?= e($here) ?>">
-      <button type="submit" name="timer" value="stop" title="<?= e($stopTitle) ?>"><?= $isBreak ? 'End' : '■ Stop' ?></button>
+      <button type="submit" name="timer" value="stop" class="fcap-act fcap-stopbtn" title="<?= e($stopTitle) ?>"><?= $isBreak ? 'End' : '■ Stop' ?></button>
     </form>
-    <a class="fcap-back" href="mytasks.php#timer-running" title="Back to My tasks, at the row being timed"
-       aria-label="Back to My tasks"><span class="fcap-long">My tasks</span><span class="fcap-short" aria-hidden="true">↩</span></a>
-    <button type="button" class="fcap-hide" data-fcap-toggle title="Hide the capsule. The clock keeps running."
+    <?php // A link, so it still goes to My tasks with no script. With the script it
+          // opens the list of open tasks over this page instead (David, 2026-12-16:
+          // "when you hit my tasks let's display a pop up listing all the open
+          // tasks"); see assets/focus-capsule.js and focus_tasks.php. ?>
+    <a class="fcap-act fcap-back" href="mytasks.php#timer-running" title="Your open tasks"
+       aria-haspopup="dialog" aria-label="My tasks: your open tasks"><span class="fcap-long">My tasks</span><span class="fcap-short" aria-hidden="true">☰</span></a>
+    <button type="button" class="fcap-act fcap-hide" data-fcap-toggle title="Hide the capsule. The clock keeps running."
             aria-label="Hide the timer capsule">–</button>
   </div>
 </div>

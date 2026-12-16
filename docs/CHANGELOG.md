@@ -14,6 +14,20 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-16 — Timer capsule: tidier layout, and My tasks opens your open tasks *(no migration)*
+
+**Asked by David** on the first live version: "let's better align these and when you hit my tasks let's
+display a pop up listing all the open tasks".
+
+- **Aligned:** the title and the clock sit on the left, and a long title is cut with "…" before the buttons.
+  Stop, My tasks and – now sit on one line at the same height, on desktop and on a phone.
+- **My tasks opens a list over the page** instead of leaving it. The list shows your open Tasks/Tickets and
+  Production tasks, each with ref, title, show and due date (red when late), and links to the task. The one
+  being timed is marked. **▶ Focus** on any other row switches the timer to that row, through the same
+  server path as My tasks, which stops and logs the running timer first. "Go to My tasks" is at the bottom.
+  Close it with Esc, a click outside, or ×.
+- **Loaded only when you press the button:** one request each time, and nothing in the background.
+
 ## 2026-12-16 — Realm: Close works again on profiles and other windows *(no migration)*
 
 Close on a profile (and on the chest, the camp windows and other Realm windows) did nothing: the message-actions script took every Close click and only closed its own forward/delete/saved window. It now handles only Close inside that window. `assets/realm_msgact.js`.
