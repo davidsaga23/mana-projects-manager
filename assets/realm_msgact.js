@@ -315,7 +315,11 @@ document.addEventListener('click', function (e) {
   if ((b = t.closest('[data-fwdto]'))) { e.stopPropagation(); FW.to = b.getAttribute('data-fwdto'); fwdList($('fwdFind') ? $('fwdFind').value : ''); if ($('fwdGo')) $('fwdGo').disabled = false; return; }
   if (t.closest('#fwdGo')) { e.stopPropagation(); doForward(); return; }
   if ((b = t.closest('[data-delgo]'))) { e.stopPropagation(); doDelete(+b.getAttribute('data-delgo')); return; }
-  if (t.closest('[data-dlgclose]')) { e.stopPropagation(); if (dlg) dlg.close(); return; }
+  /* ONLY OUR OWN DIALOG'S Close. Every Realm dialog uses data-dlgclose, and this listener runs before
+     assets/realm.js's: taking them all closed nothing but this (often unopened) dialog, so Close on a
+     profile did nothing (David, 2026-12-16: "in realm the close button is not working"). The others
+     are left to realm.js, which closes whichever dialog the button is in. */
+  if (dlg && t.closest('[data-dlgclose]') && dlg.contains(t)) { e.stopPropagation(); dlg.close(); return; }
   if (menu && !menu.hidden && !t.closest('.rmenu')) menuClose();
   /* TOUCH: a tap on a message (not on a link or button in it) shows its bar, and hides the others'. */
   if (TOUCH && (m = t.closest('.rmsg[data-msg]')) && !t.closest('button, a, form')) {

@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-16 — Realm: Close works again on profiles and other windows *(no migration)*
+
+Close on a profile (and on the chest, the camp windows and other Realm windows) did nothing: the message-actions script took every Close click and only closed its own forward/delete/saved window. It now handles only Close inside that window. `assets/realm_msgact.js`.
+
 ## 2026-12-16 — Floating timer capsule on every page *(no migration)*
 
 **Asked by David:** "once you hit focus time on any task, let's have a floating capsule you can move around
