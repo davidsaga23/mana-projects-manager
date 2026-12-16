@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-15 — Financial summary: a "Cost by department" title on the department table *(no migration)*
+
+The department table on Finance management → Overview now has the heading **Cost by department** (David, marking it on a screenshot). `includes/step_variance.php`.
+
 ## 2026-12-15 — Financial summary: the Final balance explanation is gone *(no migration)*
 
 The paragraph under the Final balance cards ("Final balance is the approved production budget less what the show has actually cost…") is removed (David: "delete this text"). `finance_project.php`.

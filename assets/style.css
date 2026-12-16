@@ -5713,3 +5713,6 @@ a.sv-verdict:hover { border-color: var(--border-strong); }
 
 /* Expense projection: the day / second picker beside a rate (2026-12-14). */
 select.rate-unit-pick { width: auto; min-height: 0; padding: .1rem .3rem; font-size: .8rem; margin: 0; }
+
+/* Finance Overview: the "Cost by department" heading over the department table (2026-12-15). */
+.sv-table-title { margin: 1.2rem 0 .5rem; }

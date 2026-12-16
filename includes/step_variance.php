@@ -652,6 +652,9 @@ function render_step_variance(array $v): void {
 
 <?php // The colour key above the table went with the tiles (David, 2026-12-09, crossed
       // out on the same screenshot). ?>
+<?php // A TITLE FOR THE TABLE (David, 2026-12-15, marking the spot on a screenshot:
+      // "Cost by department ... new title goes here"). ?>
+<h3 class="sv-table-title">Cost by department</h3>
 <div class="sv-table" id="sv-departments">
 <table>
   <thead><tr>
