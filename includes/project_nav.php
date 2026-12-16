@@ -253,7 +253,9 @@ function project_section_nav(array $project, string $section, string $tab = ''):
           <?php foreach ($others as $o): $oid = (int)$o['id']; ?>
             <option value="<?= $oid === $projectId ? '' : e(project_switch_href($oid, $section, $tab)) ?>"
                     <?= $oid === $projectId ? 'selected' : '' ?>><?= e($o['name']) ?> (<?= e($o['code']) ?>)<?php
-              if ($o['status'] !== 'active') echo ' · ' . e(project_status_label($o['status'])); ?></option>
+              // Not on the show you are on (David, 2026-12-15): the badge beside
+              // the name says it once, and "· wrap" cut off at the end said it twice.
+              if ($o['status'] !== 'active' && $oid !== $projectId) echo ' · ' . e(project_status_label($o['status'])); ?></option>
           <?php endforeach; ?>
         </select>
       <?php else: ?>
@@ -261,7 +263,7 @@ function project_section_nav(array $project, string $section, string $tab = ''):
         <span class="muted">(<?= e($project['code']) ?>)</span>
       <?php endif; ?>
       <?php if (isset($project['status'])): ?>
-        <span class="status status-<?= e($project['status']) ?>"><?= e(project_status_label($project['status'])) ?></span>
+        <span class="status status-<?= e($project['status']) ?>"><?= e(ucfirst(project_status_label($project['status']))) ?></span>
       <?php endif; ?>
       <?php if ($section === 'finance'): ?>
         <span class="admin-only-tag">administrators only</span>

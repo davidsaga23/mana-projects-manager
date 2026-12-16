@@ -1220,10 +1220,12 @@ button.linkish:hover { background: none; color: var(--primary-hover); }
    width: auto against the global `select { width: 100% }`, which would otherwise
    stretch it across the bar. */
 .proj-switch {
-  width: auto; margin: 0; padding: 1px 4px; font-size: inherit; font-weight: 700;
+  width: auto; margin: 0; padding: 1px 4px; font-size: 17px; font-weight: 700;
   color: var(--text); background: none; border: 1px solid transparent;
-  border-radius: var(--radius-sm); cursor: pointer; max-width: 42ch;
+  border-radius: var(--radius-sm); cursor: pointer; max-width: min(64ch, 100%);
 }
+/* The project name, bigger and never cut off (David, 2026-12-15). */
+.proj-bar-title > strong { font-size: 17px; }
 .proj-switch:hover, .proj-switch:focus-visible {
   border-color: var(--border-strong); background: var(--surface-2);
 }
@@ -5698,6 +5700,10 @@ tr.cashflow-detail > td { background: var(--surface-2); padding: 8px 14px 12px; 
 /* Finance Overview: the verdict and the savings card side by side (2026-12-10). */
 .sv-verdicts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-top: 10px; }
 .sv-verdicts .sv-verdict { margin: 0; }
+/* The department card is a link to the table (2026-12-15): keep its text colours. */
+a.sv-verdict { display: block; color: inherit; text-decoration: none; }
+a.sv-verdict:hover { border-color: var(--border-strong); }
+.sv-result { margin: 2px 0 0; font-size: 18px; }
 @media (max-width: 760px) { .sv-verdicts { grid-template-columns: 1fr; } }
 
 /* Expense projection: the day / second picker beside a rate (2026-12-14). */

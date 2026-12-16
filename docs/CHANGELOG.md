@@ -14,6 +14,16 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-15 — Finance Overview: Budget result, Financial summary, clearer header *(no migration)*
+
+- David's finance wording table, items 1-3 and 5. The project name in the header is bigger and no
+  longer cut off, with a single status badge ("Wrapped", not "· wrap" and "wrapped").
+  "Is the money on track · every department against its own plan…" is now **Budget result**, with
+  the show's result on one line under it ("Over budget by $8,875.00" / "Under budget by …"). The
+  red card says "6 departments over plan: +$10,964.98" (no more "Over budget already", which read
+  as the show's total) and clicking it jumps to the department table. "The money" is now
+  **Financial summary**.
+
 ## 2026-12-15 — My tasks: change a card's due date where it is shown *(no migration)*
 
 On My tasks the **Due** cell of each open card is now a date box (David: "add the due date inline in my tasks"). Pick a day and it saves; empty it and the due date is cleared. The change is written into the card's thread, in the same words the card page uses. It is for Production and admins on cards assigned to them, the same rule as Snooze and the card page; others see the date as text. `mytasks.php`, `set_ticket_due_date()` in `includes/tickets.php`.
