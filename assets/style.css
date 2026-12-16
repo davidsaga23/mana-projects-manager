@@ -2182,8 +2182,11 @@ svg.trend { margin: 0; }
 .money-bars .mb-paid   { background: var(--ok); }
 .money-bars .mb-unpaid { background: var(--ok-border); }
 .money-bars .mb-over   { background: repeating-linear-gradient(135deg, var(--danger) 0 3px, transparent 3px 7px); }
-.money-bars .mb-commit { background: var(--chip-indigo-ink); }
-.money-bars .mb-tocome { background: var(--chip-indigo-bg); }
+/* The forecast bar is ORANGE (David, 2026-12-15: "let's change the color on one of
+   these so there's no confusion"): the lavender it had read as the violet of
+   "other". Orange is the one hue no other piece of these bars uses. */
+.money-bars .mb-commit { background: var(--chip-orange-ink); }
+.money-bars .mb-tocome { background: var(--chip-orange-bg); }
 /* EVERY BAR EXPLAINS ITSELF (David, 2026-12-08). Hover a piece for what it is:
    the box is the piece's own data-tip, drawn in CSS, line breaks kept. Each row
    is a <details>, so a click opens the list its total is the sum of; the
