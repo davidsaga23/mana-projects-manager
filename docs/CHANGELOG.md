@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-15 — Financial summary: the Final balance explanation is gone *(no migration)*
+
+The paragraph under the Final balance cards ("Final balance is the approved production budget less what the show has actually cost…") is removed (David: "delete this text"). `finance_project.php`.
+
 ## 2026-12-15 — Financial summary: a "Paid invoices" card *(no migration)*
 
 - David: "include a card stating all the paid invoices and the amount". A third card beside the two
