@@ -14,6 +14,12 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-15 — Finance Overview: the forecast bar is orange *(no migration)*
+
+- David: "let's change the color on one of these so there's no confusion". "Committed so far" (the
+  Forecast at the actual pace bar) was lavender and read as the violet of "other"; it is now orange,
+  with "still to come" a pale orange, in the bar, the key and the lists.
+
 ## 2026-12-15 — Finance Overview: Budget result, Financial summary, clearer header *(no migration)*
 
 - David's finance wording table, items 1-3 and 5. The project name in the header is bigger and no
