@@ -174,6 +174,9 @@ Applied status is "✅ applied" up to and including 046 (confirmed live), and "�
 | 108 | task_subscriptions | ⏳ **Subscribing to tasks on Spell** (`task_subscriptions`, and `update` added to `notifications.kind`). Until it runs Spell draws no tick boxes, the task panel no Subscribe bell, and the bell works exactly as before. Safe to re-run. |
 | 109 | shot_thumbnails | ⏳ **A picture per shot** (`shot_thumbnails`). Until it runs the breakdown shows the versions' pictures but offers no **+ Picture** button. Safe to re-run. |
 | 110 | studio_days | ⏳ **Studio days and Supervision days** (`projects.studio_days`, `supervision_positions.days`). Until it runs Dates & headcount says so and Supervision counts its dates as before. Run once; a second run stops with "Duplicate column name", which is harmless. |
+| 111 | project_signoff_status | ⏳ **A Sign-off project status** (`projects.status` gains `signoff`, between setup and active). Until it runs the projects list does not offer Sign-off, and a project waiting for sign-off stays in Setup; Finish in the wizard already leaves it in Setup. Changes no rows. Safe to re-run. |
+| 112 | pto_allowance | ⏳ **PTO and Sick days** (`studio_settings`, `pto_carryovers`, `pto_notices`, and `kind` on `day_off_requests` and `crew_absences`). Until it runs Home shows no balances, Request days off has no PTO / Sick day choice, and nobody is told anything in December. Run once; a second run stops with "Duplicate column name", which is harmless. |
+| 113 | episode_departments | ⏳ **Departments that apply to Episodes** (`applies_to` gains `episode` on `pipeline_steps`, `pipeline_template_steps`, `step_library` and `quota_standards`; `step_library` also gains `project`, which it never had). Until it runs Applies to shows Episodes greyed out, "needs migration 113", and nothing else changes. Changes no rows. Safe to re-run. |
 | 057 | progress_link | ⏳ **The Board's Link column** (`progress.link`) — a Replay or LucidLink address per task. The Board itself works without it; only that one column is switched off. |
 | 060 | notifications | ⏳ **The bell** beside your name (shares the number 060 with crew_absences; both run, they are recorded by filename). |
 | 061 | comment_files | ⏳ **Files on a Board comment.** |
@@ -204,6 +207,7 @@ The ✅/⏳ marks below were kept by hand and may be stale: `migrate.php` now sh
 | finance_install_18 | ⏳ **Invoice details** (`invoice_details`): the legal name, address, tax ID and bank details on a freelancer's invoice template (invoice.php). Apply from migrate.php → Finance database updates. Until it is, the invoice prints its lines without them and the details panel says so. |
 | finance_install_19 | ⏳ **Invoice move log** (`invoice_moves`): who moved an invoice to another project, when, from where to where. Apply from migrate.php → Finance database updates. Optional: until it is, a move still works and is written in the invoice's note. |
 | finance_install_20 | ⏳ **Studio fixed costs and the studio day rate** (`studio_cost_pools` with one "Studio" row: headcount 3, 21 days; `studio_fixed_costs`; `studio_cost_members`). Apply from migrate.php → Finance database updates. Until it is, Studio finances says so and no show's forecast changes. |
+| finance_install_21 | ⏳ **Cashflow: money in and a starting balance** (`cash_receipts`, `cash_opening_balance`). Apply from migrate.php → Finance database updates. Until it is, the Cashflow tab on Studio finances shows money out only and says so. |
 
 ---
 

@@ -537,6 +537,15 @@ function digest_run(PDO $pdo, string $via, array $opt = []): array {
     if (!digest_available($pdo)) { $out['status'] = 'Database update 104 has not been applied yet.'; return $out; }
 
     $now  = $opt['now'] ?? digest_now();
+
+    // The 1 December PTO notice rides on this run (David, 2026-12-09;
+    // includes/pto.php): the cron job starts it every 15 minutes, so the first
+    // run from 9 am Pacific on the 1st tells everybody, and pto_notices makes
+    // every later run a no-op. Before any "is a summary due" check, which would
+    // return early. Never throws.
+    require_once __DIR__ . '/pto.php';
+    foreach (pto_december_notice_run($pdo, $now, !empty($opt['dry'])) as $l) $out['lines'][] = $l;
+
     $slot = !empty($opt['slot']) && isset(DIGEST_SLOTS[$opt['slot']]) ? digest_slot($now, $opt['slot']) : digest_due_slot($now);
     if (!$slot) { $out['status'] = 'No summary is due at ' . $now->format('g:i a') . ' Pacific.'; return $out; }
     $out['slot'] = $slot['key'];

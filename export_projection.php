@@ -452,7 +452,7 @@ if ($firstDataRow !== null) {
           ['f' => 'IFERROR(F' . $grandRow . '/' . (int)DAYS_PER_MONTH . ',0)',
            'v' => round($grandDays / DAYS_PER_MONTH, 2), 's' => XLSX_NUM_CALC]]);
 }
-$put([['v' => 'Projected cost', 's' => XLSX_TEXT],
+$put([['v' => 'Expense projection', 's' => XLSX_TEXT],
       ['f' => 'H' . $grandRow, 'v' => round($grandCost, 2), 's' => XLSX_MONEY_CALC]]);
 
 if ($budget && $budget['budget_amount'] !== null) {
@@ -460,14 +460,14 @@ if ($budget && $budget['budget_amount'] !== null) {
                        ['v' => round((float)$budget['budget_amount'], 2), 's' => XLSX_MONEY]]);
     // Same rename as the screen, so a spreadsheet mailed to somebody does not
     // call it profit when the page it came from does not.
-    $put([['v' => 'Budget variance', 's' => XLSX_TEXT],
+    $put([['v' => 'Budget vs Expenses', 's' => XLSX_TEXT],
           ['f' => 'B' . $budgetRow . '-H' . $grandRow,
            'v' => round((float)$budget['budget_amount'] - $grandCost, 2), 's' => XLSX_MONEY_CALC]]);
 }
 if ($proj['unpriced_days'] > 0) {
     $put([['v' => 'Person-days with NO rate behind them', 's' => XLSX_WARN],
           ['v' => round((float)$proj['unpriced_days'], 2), 's' => XLSX_NUM],
-          ['v' => 'The projected cost counts only what it could price. It is a floor, not a total.',
+          ['v' => 'The expense projection counts only what it could price. It is a floor, not a total.',
            's' => XLSX_NOTE]]);
 }
 if ($proj['mixed_currency']) {

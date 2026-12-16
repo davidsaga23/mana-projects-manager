@@ -171,6 +171,33 @@ if ($myCrewId && can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_
     exit;
 }
 
+// --- the due date, changed inline ---------------------------------------------
+//
+// David, 2026-12-15: "add the due date inline in my tasks". The Due cell is a
+// date box now: pick a day and it saves, empty it and the due date is cleared.
+// Production + admins only, the same gate the card page's Due date field and
+// the Snooze box beside it carry (a due date is a commitment Production sets,
+// not one the person doing the work moves), and only cards assigned to the
+// person asking — the same ownership test as Snooze, so the hidden id cannot
+// reach anybody else's card. set_ticket_due_date() writes the change into the
+// card's thread.
+if ($myCrewId && can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_due_date'])) {
+    try {
+        $t = load_ticket($pdo, (int)($_POST['ticket_id'] ?? 0));
+        if (!$t || (int)($t['assigned_crew_id'] ?? 0) !== (int)$myCrewId) {
+            throw new RuntimeException('That card is not assigned to you.');
+        }
+        flash('ok', set_ticket_due_date($pdo, $t, $_POST['due_date'] ?? '', $userId));
+    } catch (Throwable $e) {
+        flash('err', $e->getMessage());
+    }
+    // Back to the same list, Show finished and its dates included: the form posts
+    // to the address it is on.
+    $qs = (string)($_SERVER['QUERY_STRING'] ?? '');
+    header('Location: mytasks.php' . ($qs !== '' ? '?' . $qs : ''));
+    exit;
+}
+
 // --- file or move one card ----------------------------------------------------
 //
 // David, 2026-10-16, pointing at "#38 Explore method to quantify team
@@ -360,8 +387,21 @@ if ($myCrewId && overhead_available($pdo) && $_SERVER['REQUEST_METHOD'] === 'POS
 
         // The card for a posted key, or a refusal. One place, so the timer and
         // the manual log agree on what a valid category is.
-        $cardFor = function (?string $key) use ($cards, $role): array {
+        $cardFor = function (?string $key) use ($cards, $role, $pdo, $myCrewId): array {
             $key = (string)$key;
+            // Desk time on a show (David, 2026-11-30): 'desk:<project id>'. Only
+            // for salaried staff, and only on a show the picker offers, checked
+            // here again so a typed id cannot reach any other project.
+            $deskPid = show_desk_project_of($key);
+            if ($deskPid > 0) {
+                if (!show_desk_offered($pdo, (int)$myCrewId)
+                    || !isset(show_desk_projects($pdo)[$deskPid])) {
+                    throw new RuntimeException('Desk time on that show is not open to you.');
+                }
+                $card = show_desk_card($pdo, $deskPid);
+                if (!$card) throw new RuntimeException('Could not set up Desk time on that show, try again.');
+                return $card;
+            }
             if ($key === '' || !overhead_key_for_role($key, $role)) {
                 throw new RuntimeException('That is not a time category you can log against.');
             }
@@ -381,7 +421,9 @@ if ($myCrewId && overhead_available($pdo) && $_SERVER['REQUEST_METHOD'] === 'POS
                 $card = $cardFor($_POST['overhead_cat'] ?? '');
                 flash('ok', start_timer($pdo, [
                     'crew_id'    => $myCrewId,
-                    'project_id' => $studioId,
+                    // The card's own project: the Studio for a category, the
+                    // show for Desk time on a show.
+                    'project_id' => (int)$card['project_id'] ?: $studioId,
                     'ticket_id'  => (int)$card['id'],
                     'entered_by' => $userId,
                 ]));
@@ -389,7 +431,7 @@ if ($myCrewId && overhead_available($pdo) && $_SERVER['REQUEST_METHOD'] === 'POS
         } else {
             $card = $cardFor($_POST['overhead_cat'] ?? '');
             flash('ok', log_time($pdo, [
-                'project_id' => $studioId,
+                'project_id' => (int)$card['project_id'] ?: $studioId,
                 'ticket_id'  => (int)$card['id'],
                 'crew_id'    => $myCrewId,
                 'hours'      => $_POST['hours'] ?? '',
@@ -420,7 +462,9 @@ $tickets = []; $tasks = []; $candidates = []; $entries = []; $statusesByProject 
 $mentions = []; $unseenMentions = 0;
 $myCrewName = '';
 $overheadCats = []; $overheadCards = []; $overheadTodayByCard = [];
+$deskShows = []; $deskCards = [];
 $snoozedTickets = [];
+$showFinished = false; $finFrom = ''; $finTo = ''; $finishedTickets = [];
 
 if ($ready && $myCrewId) {
     $n = $pdo->prepare('SELECT name FROM crew WHERE id = ?');
@@ -428,6 +472,24 @@ if ($ready && $myCrewId) {
     $myCrewName = (string)$n->fetchColumn();
 
     $tickets = tickets_for_crew($pdo, $myCrewId);
+    // FINISHED CARDS, OFF BY DEFAULT (David, 2026-12-09). Only when the switch
+    // above the list is on, between the two dates if given. Read from the URL,
+    // so a bookmark or the back button keeps the choice.
+    $okDate = function ($v) {
+        $v = trim((string)$v);
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) ? $v : '';
+    };
+    $showFinished = !empty($_GET['finished']);
+    $finFrom = $okDate($_GET['fin_from'] ?? '');
+    $finTo   = $okDate($_GET['fin_to'] ?? '');
+    $finishedTickets = [];
+    if ($showFinished) {
+        try {
+            $finishedTickets = finished_tickets_for_crew($pdo, $myCrewId, $finFrom, $finTo);
+        } catch (Throwable $e) {
+            error_log('[Anima my tasks] finished: ' . $e->getMessage());
+        }
+    }
     // The cards you snoozed, so they can be found and woken early. Editors only,
     // the same gate the snooze button carries.
     if (can_edit()) $snoozedTickets = snoozed_tickets_for_crew($pdo, $myCrewId);
@@ -458,7 +520,7 @@ if ($ready && $myCrewId) {
                 st.name AS status_name, st.color AS status_color, st.is_blocked,
                 sc.end_date
            FROM progress pr
-           JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup')
+           JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff')
            JOIN pipeline_steps ps ON ps.id = pr.step_id
            LEFT JOIN shots  s ON s.id = pr.shot_id
            LEFT JOIN assets a ON a.id = pr.asset_id
@@ -499,8 +561,20 @@ if ($ready && $myCrewId) {
     // How much this person has already put against each category today, so the
     // panel shows the day filling up rather than a row of bare buttons.
     $overheadTodayByCard = [];
-    if ($overheadCards) {
-        $ids = implode(',', array_map(fn($c) => (int)$c['id'], $overheadCards));
+    // Desk time on a show, for salaried staff (David, 2026-11-30). The cards are
+    // only those already made; a show's card is created on its first Start or Log.
+    $deskShows = ($overheadOn && show_desk_offered($pdo, (int)$myCrewId)) ? show_desk_projects($pdo) : [];
+    $deskCards = [];
+    if ($deskShows) {
+        $keys = array_map(fn($pid) => SHOW_DESK_PREFIX . $pid, array_keys($deskShows));
+        $in   = implode(',', array_fill(0, count($keys), '?'));
+        $q = $pdo->prepare("SELECT * FROM tickets WHERE overhead_key IN ({$in})");
+        $q->execute($keys);
+        foreach ($q as $r) $deskCards[(int)$r['project_id']] = $r;
+    }
+    $todayCards = array_merge(array_values($overheadCards), array_values($deskCards));
+    if ($todayCards) {
+        $ids = implode(',', array_map(fn($c) => (int)$c['id'], $todayCards));
         $q = $pdo->prepare(
             "SELECT ticket_id, COALESCE(SUM(minutes),0) AS m FROM time_logs
               WHERE crew_id = ? AND log_date = ? AND ticket_id IN ({$ids})
@@ -891,45 +965,188 @@ require __DIR__ . '/includes/header.php';
     </p>
   <?php endif; ?>
 
-  <?php // --- Studio time: the standing overhead categories (migration 052) ---
-        // David, 2026-10-19. The categories a role may log against are
-        // overhead_categories_for_role(); the hidden Studio card behind each is
-        // in $overheadCards. The timer and the log here cost their hours to the
-        // Studio, so "where did the week go" totals them beside everything else.
-        if ($overheadOn && $overheadCats && $overheadCards): ?>
-    <h3>Studio time <span class="muted">· overhead</span></h3>
-    <p class="muted small">
-      Log time that is not a shot, an asset or a card, meetings, desk time and the rest.
-      Start a timer, or type the hours straight in. It all goes to the Studio, so it adds up
-      beside your show hours.
-    </p>
-    <table class="mywork-table">
+  <?php // THE ORDER (David, 2026-12-01: "this should be the top section, then desk time on a show,
+        // then studio time, recently logged and finally mentioned"): Tasks/Tickets and its
+        // Snoozed list, Production tasks, Desk time on a show, Studio time, Recently logged,
+        // Mentioned. ?>
+  <h3>Tasks/Tickets <span class="muted">· <?= count($tickets) ?><?php if ($showFinished): ?> open, <?= count($finishedTickets) ?> finished<?php endif; ?></span></h3>
+  <?php // SHOW FINISHED (David, 2026-12-09): off by default; on, the cards you
+        // finished join the list, greyed, with the date you finished each, and
+        // the two dates narrow them to a stretch. A plain GET form, so it works
+        // with no script and the URL keeps the choice. ?>
+  <form method="get" class="mytasks-finished-form">
+    <label><input type="checkbox" name="finished" value="1" <?= $showFinished ? 'checked' : '' ?>
+                  onchange="this.form.submit()"> Show finished</label>
+    <?php if ($showFinished): ?>
+      <label>finished from <input type="date" name="fin_from" value="<?= e($finFrom) ?>" class="day-input"></label>
+      <label>to <input type="date" name="fin_to" value="<?= e($finTo) ?>" class="day-input"></label>
+      <button type="submit" class="secondary">Apply</button>
+      <?php if ($finFrom !== '' || $finTo !== ''): ?>
+        <a href="?finished=1" class="small">any date</a>
+      <?php endif; ?>
+      <?php if (count($finishedTickets) >= 300): ?>
+        <span class="muted small">showing the latest 300; pick dates to see older ones</span>
+      <?php endif; ?>
+    <?php endif; ?>
+  </form>
+  <?php $finishedIds = [];
+        foreach ($finishedTickets as $ft) $finishedIds[(int)$ft['id']] = $ft['finished_at'];
+        $listed = array_merge($tickets, $finishedTickets);
+        // LOGGED, the card's total by everybody (David, 2026-12-15), the same
+        // figure the Production tasks list below already shows for its rows.
+        $ticketLogged = $canLog ? logged_by_ticket($pdo, array_map(fn($x) => (int)$x['id'], $listed)) : []; ?>
+  <?php if (!$listed): ?>
+    <p class="muted"><?= $showFinished ? 'Nothing open, and nothing finished in those dates.' : 'No open tasks or tickets are assigned to you.' ?></p>
+  <?php else: ?>
+    <?php // mytickets-table: the one list here with column filters, see the script at the foot. ?>
+    <table class="mywork-table mytickets-table">
       <thead>
-        <tr><th>Category</th><th>Today</th>
-            <th>Timer</th><th>Log time</th></tr>
+        <tr><th>Ref</th><th>Title</th><th>Project</th><th>Type</th><th>Status</th><th>Priority</th><th>Due</th>
+            <?php if ($showFinished): ?><th>Finished</th><?php endif; ?>
+            <?php if ($canLog): ?><th class="num">Logged</th><th>Log time</th><?php endif; ?>
+            <?php if ($canTimer): ?><th>Timer</th><?php endif; ?></tr>
       </thead>
       <tbody>
-      <?php foreach ($overheadCats as $key => $label):
-        $card = $overheadCards[$key] ?? null;
-        if (!$card) continue;   // not created yet, nothing to log against
-        $cardId   = (int)$card['id'];
-        $todayMin = $overheadTodayByCard[$cardId] ?? 0;
+      <?php foreach ($listed as $t3):
+        $isDone = isset($finishedIds[(int)$t3['id']]);
+        // A finished card is never "late": the red is for work still to do.
+        $late = !$isDone && $t3['due_date'] && $t3['due_date'] < $today;
+        $c = $t3['status_color'] ?: '#8a97a3';
       ?>
-        <tr>
-          <td><strong><?= e($label) ?></strong></td>
-          <td class="<?= $todayMin > 0 ? '' : 'muted' ?>"><?= e(fmt_hours($todayMin)) ?></td>
-          <td><?= overhead_timer_control($timer, $card, (int)$card['project_id'], pomodoro_available($pdo)) ?></td>
+        <tr class="<?= $late ? 'row-overdue' : '' ?><?= $isDone ? ' row-finished' : '' ?>">
+          <td><a href="ticket.php?id=<?= (int)$t3['id'] ?>" class="<?= $t3['type'] === 'ticket' ? 'ref-ticket' : 'ref-task' ?>"><?= e(ticket_ref($t3)) ?></a></td>
+          <td><a href="ticket.php?id=<?= (int)$t3['id'] ?>"><?= e($t3['title']) ?></a></td>
+          <td class="muted small"><?php if (can_edit()): ?>
+                <?= ticket_project_picker($t3, ticket_file_targets($pdo)) ?>
+              <?php elseif (($t3['project_code'] ?? '') !== ''): ?>
+                <?= e($t3['project_code']) ?>
+              <?php else: ?>
+                <span class="warn-text">no project</span>
+              <?php endif; ?></td>
+          <td class="muted small"><?= $t3['type'] === 'ticket' ? 'Ticket' : 'Task' ?></td>
+          <?php // The same control the production tasks below carry, for the same
+                // reason: this is the screen an artist opens to say where their
+                // work has got to, and a ticket is half of what is on it. Still
+                // a coloured chip when it cannot be changed — a disabled select
+                // reads as broken, not as read-only. ?>
           <td>
-            <?php // A quick manual entry, for the meeting you forgot to time. The
-                  // date defaults to today; hours accept "1.5", "1,5" or "90m". ?>
-            <form method="post" class="log-form">
-              <input type="hidden" name="overhead_log" value="1">
-              <input type="hidden" name="overhead_cat" value="<?= e($key) ?>">
-              <input type="text" name="hours" size="4" placeholder="e.g. 1.5"
-                     aria-label="Hours on <?= e($label) ?>">
-              <input type="date" name="log_date" value="<?= e(date('Y-m-d')) ?>" max="<?= e(date('Y-m-d')) ?>"
-                     aria-label="Date for <?= e($label) ?>">
-              <button type="submit" class="secondary">Log</button>
+            <?php // ⚠ NO PICKER WITHOUT A PROJECT. Statuses are a show's own, so an
+                  // unfiled card has none to offer — an empty dropdown would read as
+                  // broken. Said in words, with the way out. ?>
+            <?php if (!$t3['project_id']): ?>
+              <?php if (can_edit()): ?>
+                <span class="muted small"
+                      title="Statuses belong to a show, so they appear once it has one">pick a project first</span>
+              <?php else: ?>
+                <a class="muted small" href="ticket.php?id=<?= (int)$t3['id'] ?>"
+                   title="Open the card and file it on a show">no project yet</a>
+              <?php endif; ?>
+            <?php elseif ($canSetStatus): ?>
+              <form method="post" class="inline-form" style="margin:0;">
+                <input type="hidden" name="set_ticket_status" value="1">
+                <input type="hidden" name="ticket_id" value="<?= (int)$t3['id'] ?>">
+                <select name="status_id" onchange="this.form.submit()"
+                        style="border-color:<?= e($c) ?>44;color:<?= e($c) ?>;">
+                  <?php // Same limit as the production tasks below. ?>
+                  <?php if (can_edit() || $t3['status_id'] === null): ?>
+                    <option value="" <?= can_edit() ? '' : 'disabled' ?>>no status</option>
+                  <?php endif; ?>
+                  <?php foreach (($statusesByProject[(int)$t3['project_id']] ?? []) as $sid => $st): ?>
+                    <?php if ((int)($st['is_excluded'] ?? 0) === 1) continue; ?>
+                    <?php $isNow = (int)$t3['status_id'] === (int)$sid;
+                          $open  = status_self_serve($st);
+                          if (!$open && !$isNow) continue; ?>
+                    <option value="<?= (int)$sid ?>" <?= $isNow ? 'selected' : '' ?> <?= $open ? '' : 'disabled' ?>>
+                      <?= e($st['name']) ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </form>
+            <?php else: ?>
+              <span class="status-chip" style="background:<?= e($c) ?>1a;color:<?= e($c) ?>;border:1px solid <?= e($c) ?>44;">
+                <?= e($t3['status_name'] ?? 'no status') ?></span>
+            <?php endif; ?>
+          </td>
+          <td style="white-space:nowrap;"><span class="prio-dot priority-<?= e($t3['priority']) ?>"></span> <?= ucfirst($t3['priority']) ?></td>
+          <td class="muted small <?= $late ? 'err' : '' ?>">
+            <span class="due-cell">
+              <?php if (!$isDone && can_edit()): ?>
+                <?php // The due date, editable where it is shown (2026-12-15); see the
+                      // set_due_date handler. Saves on change; emptying it clears it. ?>
+                <form method="post" class="due-form" title="Due date: pick a day to change it, empty it to clear it">
+                  <input type="hidden" name="set_due_date" value="1">
+                  <input type="hidden" name="ticket_id" value="<?= (int)$t3['id'] ?>">
+                  <input type="date" name="due_date" value="<?= e($t3['due_date'] ?? '') ?>"
+                         class="day-input due-input <?= $late ? 'is-late' : '' ?>"
+                         aria-label="Due date for <?= e(ticket_ref($t3)) ?>" onchange="this.form.submit()">
+                </form>
+              <?php else: ?>
+                <span class="due-date"><?= e($t3['due_date'] ?: '—') ?></span>
+              <?php endif; ?>
+              <?php if (!$isDone && can_edit() && column_exists($pdo, 'tickets', 'snoozed_until')): ?>
+                <form method="post" class="snooze-form"
+                      title="Hide until a date; comes back on its own. Due date unchanged.">
+                  <input type="hidden" name="snooze" value="set">
+                  <input type="hidden" name="ticket_id" value="<?= (int)$t3['id'] ?>">
+                  <input type="date" name="snoozed_until" min="<?= date('Y-m-d', strtotime('+1 day')) ?>"
+                         class="day-input" aria-label="Snooze until" required>
+                  <button type="submit" class="secondary">Snooze</button>
+                </form>
+              <?php endif; ?>
+            </span>
+          </td>
+          <?php if ($showFinished): ?>
+            <td class="muted small finished-cell"><?= $isDone ? e(date('Y-m-d', strtotime((string)$finishedIds[(int)$t3['id']]))) : '—' ?></td>
+          <?php endif; ?>
+          <?php if ($canLog): ?>
+            <?php $tMin = $ticketLogged[(int)$t3['id']] ?? 0; ?>
+            <td class="num muted"><?= $tMin ? e(fmt_hours($tMin)) : '—' ?></td>
+            <td>
+              <?php // ⚠ NO TIME AGAINST AN UNFILED CARD. Hours are costed to a show
+                    // and read by Finance; a row with project_id 0 would be hours
+                    // belonging to nothing, quietly missing from every total. ?>
+              <?php if (!$t3['project_id']): ?>
+                <span class="muted small" title="Hours are costed to a show, so the card needs one first">—</span>
+              <?php else: ?>
+              <form method="post" class="log-form">
+                <input type="hidden" name="log_time" value="1">
+                <input type="hidden" name="ticket_id" value="<?= (int)$t3['id'] ?>">
+                <input type="hidden" name="project_id" value="<?= (int)$t3['project_id'] ?>">
+                <input name="hours" placeholder="1.5" class="hrs-input" inputmode="decimal" <?= can_log_own_time() ? '' : 'disabled' ?>>
+                <input type="date" name="log_date" value="<?= $today ?>" max="<?= $today ?>"
+                       class="day-input" <?= can_log_own_time() ? '' : 'disabled' ?>>
+                <button type="submit" class="secondary" <?= can_log_own_time() ? '' : 'disabled' ?>>Log</button>
+              </form>
+              <?php endif; ?>
+            </td>
+          <?php endif; ?>
+          <?php if ($canTimer): ?>
+            <td><?= timer_cell($timer, 'ticket', (int)$t3['id'], (int)$t3['project_id']) ?></td>
+          <?php endif; ?>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+  <?php endif; ?>
+
+  <?php // SNOOZED — the cards you hid to a future date (migration 054). Listed so
+        // they are never lost: each shows when it comes back and can be woken now. ?>
+  <?php if (can_edit() && $snoozedTickets): ?>
+    <h3>Snoozed <span class="muted">· <?= count($snoozedTickets) ?></span></h3>
+    <table class="mywork-table">
+      <thead><tr><th>Ref</th><th>Title</th><th>Project</th><th>Comes back</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($snoozedTickets as $sz): ?>
+        <tr>
+          <td><a href="ticket.php?id=<?= (int)$sz['id'] ?>" class="<?= $sz['type'] === 'ticket' ? 'ref-ticket' : 'ref-task' ?>"><?= e(ticket_ref($sz)) ?></a></td>
+          <td><a href="ticket.php?id=<?= (int)$sz['id'] ?>"><?= e($sz['title']) ?></a></td>
+          <td class="muted small"><?= e($sz['project_code'] ?? '—') ?></td>
+          <td class="muted small"><?= date('M j, Y', strtotime($sz['snoozed_until'])) ?></td>
+          <td>
+            <form method="post" class="inline-form" style="margin:0;">
+              <input type="hidden" name="snooze" value="clear">
+              <input type="hidden" name="ticket_id" value="<?= (int)$sz['id'] ?>">
+              <button type="submit" class="secondary">Un-snooze</button>
             </form>
           </td>
         </tr>
@@ -938,12 +1155,41 @@ require __DIR__ . '/includes/header.php';
     </table>
   <?php endif; ?>
 
-  <h3>Production tasks <span class="muted">· <?= count($tasks) ?></span></h3>
-  <?php if (!$tasks): ?>
-    <p class="muted">Nothing unfinished is assigned to you. Tasks appear here when somebody is
-       named on a department, from a Plaky import, the tracking grid or an item page.</p>
-  <?php else: ?>
-    <table class="mywork-table">
+  <?php // PRODUCTION TASKS ONLY WHEN THERE ARE SOME (David, 2026-12-01, pointing at the empty
+        // "Production tasks · 0" heading: "let's delete the production tasks here"). An artist
+        // with work assigned still gets the list; nobody gets an empty heading and its paragraph. ?>
+  <?php if ($tasks): ?>
+  <?php // A STATUS FILTER (David, 2026-12-03: "can you add a filter for the status there in
+        // My tasks?"). Each row carries the NAME of its status, because status rows are per
+        // show and "Retake" on FCM is not the same id as "Retake" on MSF; the list offers
+        // each name once. The shared pick-several control (assets/multi-filter.js, loaded
+        // by the header), so Exclude works too ("everything but Ready for approval"). It
+        // runs in the browser over the rows already here; the choice is remembered on this
+        // computer only. A task with no status reads as Waiting to start, as its dropdown does.
+        $taskStatusName = function (array $row) use ($statusesByProject): string {
+            $all = $statusesByProject[(int)$row['project_id']] ?? [];
+            if ($row['status_id'] !== null && isset($all[(int)$row['status_id']])) {
+                return (string)$all[(int)$row['status_id']]['name'];
+            }
+            $w = status_waiting(array_values($all));
+            return $w ? (string)$w['name'] : 'Waiting to start';
+        };
+        $statusNames = [];
+        foreach ($tasks as $tr) {
+            $n = $taskStatusName($tr);
+            $statusNames[mb_strtolower(trim($n))] = $statusNames[mb_strtolower(trim($n))] ?? $n;
+        }
+        ksort($statusNames); ?>
+  <div class="mytasks-head">
+    <h3>Production tasks <span class="muted" id="mytasks-count">· <?= count($tasks) ?></span></h3>
+    <select id="mytasks-status" data-multi data-multi-label="Status" aria-label="Filter production tasks by status">
+      <option value="">Any status</option>
+      <?php foreach ($statusNames as $key => $label): ?>
+        <option value="<?= e($key) ?>"><?= e($label) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+    <table class="mywork-table" id="mytasks-production">
       <thead>
         <tr><th>What</th><th>Project</th><th>Status</th><th>Due</th>
             <?php if ($canLog): ?><th>Logged</th><th>Log time</th><?php endif; ?>
@@ -952,11 +1198,14 @@ require __DIR__ . '/includes/header.php';
       <tbody>
       <?php foreach ($tasks as $row):
         $item = shot_label($row['episode'] ?? '', $row['shot_code'] ?? '');
-        if ($item === '') $item = (string)($row['asset_name'] ?? 'Whole show');
+        if ($item === '') $item = (string)($row['asset_name'] ?? '');
+        // One episode's task (2026-12-14) is named by its episode.
+        if ($item === '') $item = episode_task_label($row['item_key'] ?? null);
+        if ($item === '') $item = 'Whole show';
         $late = !empty($row['end_date']) && $row['end_date'] < $today;
         $pid  = (int)$row['project_id'];
       ?>
-        <tr class="<?= $late ? 'row-overdue' : '' ?>">
+        <tr class="<?= $late ? 'row-overdue' : '' ?>" data-status="<?= e(mb_strtolower(trim($taskStatusName($row)))) ?>">
           <td>
             <?php // OPENS SPELL'S TASK PANEL, here (David, 2026-10-29): "the side
                   // panel should open, the same way it opens in spell, so they can
@@ -1034,179 +1283,92 @@ require __DIR__ . '/includes/header.php';
     </table>
   <?php endif; ?>
 
-  <?php // MENTIONED, before the lists, because it is the only thing on this page
-        // somebody else put there — the rest is work already assigned. Unread
-        // first and drawn only when there is something to read; a permanent
-        // "0 mentions" heading is furniture. ?>
-  <?php if ($mentions): ?>
-    <h3>Mentioned <span class="muted">· <?= count($mentions) ?><?php
-      if ($unseenMentions): ?>, <strong class="warn-text"><?= $unseenMentions ?> new</strong><?php endif; ?></span></h3>
+  <?php // --- Desk time on a show (David, 2026-11-30) ---------------------
+        // Salaried staff only. Time logged here goes on the show with no
+        // Department, so for David, Tim and Renata it draws down the show's
+        // Studio days on the Budget pool. The Studio's own Desk time below
+        // stays separate: that is time for the studio, this is time for a show.
+        if ($deskShows): ?>
+    <h3 id="desk-time">Desk time on a show</h3>
+    <p class="muted small">
+      Emails, planning, calls and other desk work for one show. It is logged on that show, not on the
+      Studio, so it counts against the show's studio days. The Studio's own Desk time, under Studio time below, is for work
+      that is not for any one show.
+    </p>
     <table class="mywork-table">
-      <thead><tr><th>Ref</th><th>What</th><th>Project</th><th>Said by</th><th>What</th><th>When</th></tr></thead>
-      <tbody>
-      <?php foreach ($mentions as $m): ?>
-        <?php
-        // Where this was said, and so where the link goes. A mention lives on a
-        // ticket or on a board task (migration 059); the row is otherwise
-        // identical, because to the person reading it the two are one list.
-        $onTask = empty($m['ticket_id']) && !empty($m['board_step']);
-        $where = $onTask
-            ? 'spell.php?project=' . (int)$m['board_project']
-              . '&open=' . rawurlencode($m['board_step'] . ':' . $m['board_item'])
-            : 'ticket.php?id=' . (int)$m['ticket_id'] . '#c' . (int)$m['comment_id'];
-        $what = $onTask
-            ? trim((string)$m['board_step_name']) . ' · ' . trim((string)$m['board_item_name'])
-            : (string)$m['title'];
-        ?>
-        <tr class="<?= $m['seen_at'] === null ? 'mention-new' : '' ?>">
-          <td><a href="<?= e($where) ?>"
-                 class="<?= $onTask ? 'ref-task' : ($m['type'] === 'ticket' ? 'ref-ticket' : 'ref-task') ?>"><?=
-                 e($onTask ? 'Spell' : ticket_ref($m)) ?></a></td>
-          <td><a href="<?= e($where) ?>"><?= e($what) ?></a></td>
-          <td class="muted small"><?= e($m['project_code']) ?></td>
-          <td class="muted small"><?= e($m['said_by'] ?: 'Someone') ?></td>
-          <td class="muted small"><?= e(mb_substr(trim((string)$m['body']), 0, 90))
-                ?><?= mb_strlen(trim((string)$m['body'])) > 90 ? '…' : '' ?></td>
-          <td class="muted small"><?= e(date('M j', strtotime($m['created_at']))) ?></td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
-  <?php endif; ?>
-
-  <h3>Tasks/Tickets <span class="muted">· <?= count($tickets) ?></span></h3>
-  <?php if (!$tickets): ?>
-    <p class="muted">No open tasks or tickets are assigned to you.</p>
-  <?php else: ?>
-    <?php // mytickets-table: the one list here with column filters, see the script at the foot. ?>
-    <table class="mywork-table mytickets-table">
       <thead>
-        <tr><th>Ref</th><th>Title</th><th>Project</th><th>Type</th><th>Status</th><th>Priority</th><th>Due</th>
-            <?php if ($canLog): ?><th>Log time</th><?php endif; ?>
-            <?php if ($canTimer): ?><th>Timer</th><?php endif; ?></tr>
+        <tr><th>Show</th><th>Today</th><th>Timer</th><th>Log time</th></tr>
       </thead>
       <tbody>
-      <?php foreach ($tickets as $t3):
-        $late = $t3['due_date'] && $t3['due_date'] < $today;
-        $c = $t3['status_color'] ?: '#8a97a3';
+      <?php foreach ($deskShows as $pid => $showLabel):
+        $dCard    = $deskCards[$pid] ?? null;
+        $dKey     = SHOW_DESK_PREFIX . $pid;
+        $todayMin = $dCard ? ($overheadTodayByCard[(int)$dCard['id']] ?? 0) : 0;
+        // Before its first use the card does not exist yet: the timer control is
+        // drawn for a stand-in with the key, so Start creates it server-side.
+        $ctlCard  = $dCard ?: ['id' => 0, 'overhead_key' => $dKey, 'title' => 'Desk time on ' . $showLabel];
+        if ($dCard) $ctlCard['title'] = 'Desk time on ' . $showLabel;
       ?>
-        <tr class="<?= $late ? 'row-overdue' : '' ?>">
-          <td><a href="ticket.php?id=<?= (int)$t3['id'] ?>" class="<?= $t3['type'] === 'ticket' ? 'ref-ticket' : 'ref-task' ?>"><?= e(ticket_ref($t3)) ?></a></td>
-          <td><a href="ticket.php?id=<?= (int)$t3['id'] ?>"><?= e($t3['title']) ?></a></td>
-          <td class="muted small"><?php if (can_edit()): ?>
-                <?= ticket_project_picker($t3, ticket_file_targets($pdo)) ?>
-              <?php elseif (($t3['project_code'] ?? '') !== ''): ?>
-                <?= e($t3['project_code']) ?>
-              <?php else: ?>
-                <span class="warn-text">no project</span>
-              <?php endif; ?></td>
-          <td class="muted small"><?= $t3['type'] === 'ticket' ? 'Ticket' : 'Task' ?></td>
-          <?php // The same control the production tasks above carry, for the same
-                // reason: this is the screen an artist opens to say where their
-                // work has got to, and a ticket is half of what is on it. Still
-                // a coloured chip when it cannot be changed — a disabled select
-                // reads as broken, not as read-only. ?>
+        <tr>
+          <td><strong><?= e($showLabel) ?></strong></td>
+          <td class="<?= $todayMin > 0 ? '' : 'muted' ?>"><?= e(fmt_hours($todayMin)) ?></td>
+          <td><?= overhead_timer_control($timer, $ctlCard, (int)$pid, pomodoro_available($pdo)) ?></td>
           <td>
-            <?php // ⚠ NO PICKER WITHOUT A PROJECT. Statuses are a show's own, so an
-                  // unfiled card has none to offer — an empty dropdown would read as
-                  // broken. Said in words, with the way out. ?>
-            <?php if (!$t3['project_id']): ?>
-              <?php if (can_edit()): ?>
-                <span class="muted small"
-                      title="Statuses belong to a show, so they appear once it has one">pick a project first</span>
-              <?php else: ?>
-                <a class="muted small" href="ticket.php?id=<?= (int)$t3['id'] ?>"
-                   title="Open the card and file it on a show">no project yet</a>
-              <?php endif; ?>
-            <?php elseif ($canSetStatus): ?>
-              <form method="post" class="inline-form" style="margin:0;">
-                <input type="hidden" name="set_ticket_status" value="1">
-                <input type="hidden" name="ticket_id" value="<?= (int)$t3['id'] ?>">
-                <select name="status_id" onchange="this.form.submit()"
-                        style="border-color:<?= e($c) ?>44;color:<?= e($c) ?>;">
-                  <?php // Same limit as the production tasks above. ?>
-                  <?php if (can_edit() || $t3['status_id'] === null): ?>
-                    <option value="" <?= can_edit() ? '' : 'disabled' ?>>no status</option>
-                  <?php endif; ?>
-                  <?php foreach (($statusesByProject[(int)$t3['project_id']] ?? []) as $sid => $st): ?>
-                    <?php if ((int)($st['is_excluded'] ?? 0) === 1) continue; ?>
-                    <?php $isNow = (int)$t3['status_id'] === (int)$sid;
-                          $open  = status_self_serve($st);
-                          if (!$open && !$isNow) continue; ?>
-                    <option value="<?= (int)$sid ?>" <?= $isNow ? 'selected' : '' ?> <?= $open ? '' : 'disabled' ?>>
-                      <?= e($st['name']) ?>
-                    </option>
-                  <?php endforeach; ?>
-                </select>
-              </form>
-            <?php else: ?>
-              <span class="status-chip" style="background:<?= e($c) ?>1a;color:<?= e($c) ?>;border:1px solid <?= e($c) ?>44;">
-                <?= e($t3['status_name'] ?? 'no status') ?></span>
-            <?php endif; ?>
+            <form method="post" class="log-form">
+              <input type="hidden" name="overhead_log" value="1">
+              <input type="hidden" name="overhead_cat" value="<?= e($dKey) ?>">
+              <input type="text" name="hours" size="4" placeholder="e.g. 1.5"
+                     aria-label="Desk time hours on <?= e($showLabel) ?>">
+              <input type="date" name="log_date" value="<?= e(date('Y-m-d')) ?>" max="<?= e(date('Y-m-d')) ?>"
+                     aria-label="Date for desk time on <?= e($showLabel) ?>">
+              <button type="submit" class="secondary">Log</button>
+            </form>
           </td>
-          <td style="white-space:nowrap;"><span class="prio-dot priority-<?= e($t3['priority']) ?>"></span> <?= ucfirst($t3['priority']) ?></td>
-          <td class="muted small <?= $late ? 'err' : '' ?>">
-            <span class="due-cell">
-              <span class="due-date"><?= e($t3['due_date'] ?: '—') ?></span>
-              <?php if (can_edit() && column_exists($pdo, 'tickets', 'snoozed_until')): ?>
-                <form method="post" class="snooze-form"
-                      title="Hide until a date; comes back on its own. Due date unchanged.">
-                  <input type="hidden" name="snooze" value="set">
-                  <input type="hidden" name="ticket_id" value="<?= (int)$t3['id'] ?>">
-                  <input type="date" name="snoozed_until" min="<?= date('Y-m-d', strtotime('+1 day')) ?>"
-                         class="day-input" aria-label="Snooze until" required>
-                  <button type="submit" class="secondary">Snooze</button>
-                </form>
-              <?php endif; ?>
-            </span>
-          </td>
-          <?php if ($canLog): ?>
-            <td>
-              <?php // ⚠ NO TIME AGAINST AN UNFILED CARD. Hours are costed to a show
-                    // and read by Finance; a row with project_id 0 would be hours
-                    // belonging to nothing, quietly missing from every total. ?>
-              <?php if (!$t3['project_id']): ?>
-                <span class="muted small" title="Hours are costed to a show, so the card needs one first">—</span>
-              <?php else: ?>
-              <form method="post" class="log-form">
-                <input type="hidden" name="log_time" value="1">
-                <input type="hidden" name="ticket_id" value="<?= (int)$t3['id'] ?>">
-                <input type="hidden" name="project_id" value="<?= (int)$t3['project_id'] ?>">
-                <input name="hours" placeholder="1.5" class="hrs-input" inputmode="decimal" <?= can_log_own_time() ? '' : 'disabled' ?>>
-                <input type="date" name="log_date" value="<?= $today ?>" max="<?= $today ?>"
-                       class="day-input" <?= can_log_own_time() ? '' : 'disabled' ?>>
-                <button type="submit" class="secondary" <?= can_log_own_time() ? '' : 'disabled' ?>>Log</button>
-              </form>
-              <?php endif; ?>
-            </td>
-          <?php endif; ?>
-          <?php if ($canTimer): ?>
-            <td><?= timer_cell($timer, 'ticket', (int)$t3['id'], (int)$t3['project_id']) ?></td>
-          <?php endif; ?>
         </tr>
       <?php endforeach; ?>
       </tbody>
     </table>
   <?php endif; ?>
 
-  <?php // SNOOZED — the cards you hid to a future date (migration 054). Listed so
-        // they are never lost: each shows when it comes back and can be woken now. ?>
-  <?php if (can_edit() && $snoozedTickets): ?>
-    <h3>Snoozed <span class="muted">· <?= count($snoozedTickets) ?></span></h3>
+  <?php // --- Studio time: the standing overhead categories (migration 052) ---
+        // David, 2026-10-19. The categories a role may log against are
+        // overhead_categories_for_role(); the hidden Studio card behind each is
+        // in $overheadCards. The timer and the log here cost their hours to the
+        // Studio, so "where did the week go" totals them beside everything else.
+        if ($overheadOn && $overheadCats && $overheadCards): ?>
+    <h3>Studio time <span class="muted">· overhead</span></h3>
+    <p class="muted small">
+      Log time that is not a shot, an asset or a card, meetings, desk time and the rest.
+      Start a timer, or type the hours straight in. It all goes to the Studio, so it adds up
+      beside your show hours.
+    </p>
     <table class="mywork-table">
-      <thead><tr><th>Ref</th><th>Title</th><th>Project</th><th>Comes back</th><th></th></tr></thead>
+      <thead>
+        <tr><th>Category</th><th>Today</th>
+            <th>Timer</th><th>Log time</th></tr>
+      </thead>
       <tbody>
-      <?php foreach ($snoozedTickets as $sz): ?>
+      <?php foreach ($overheadCats as $key => $label):
+        $card = $overheadCards[$key] ?? null;
+        if (!$card) continue;   // not created yet, nothing to log against
+        $cardId   = (int)$card['id'];
+        $todayMin = $overheadTodayByCard[$cardId] ?? 0;
+      ?>
         <tr>
-          <td><a href="ticket.php?id=<?= (int)$sz['id'] ?>" class="<?= $sz['type'] === 'ticket' ? 'ref-ticket' : 'ref-task' ?>"><?= e(ticket_ref($sz)) ?></a></td>
-          <td><a href="ticket.php?id=<?= (int)$sz['id'] ?>"><?= e($sz['title']) ?></a></td>
-          <td class="muted small"><?= e($sz['project_code'] ?? '—') ?></td>
-          <td class="muted small"><?= date('M j, Y', strtotime($sz['snoozed_until'])) ?></td>
+          <td><strong><?= e($label) ?></strong></td>
+          <td class="<?= $todayMin > 0 ? '' : 'muted' ?>"><?= e(fmt_hours($todayMin)) ?></td>
+          <td><?= overhead_timer_control($timer, $card, (int)$card['project_id'], pomodoro_available($pdo)) ?></td>
           <td>
-            <form method="post" class="inline-form" style="margin:0;">
-              <input type="hidden" name="snooze" value="clear">
-              <input type="hidden" name="ticket_id" value="<?= (int)$sz['id'] ?>">
-              <button type="submit" class="secondary">Un-snooze</button>
+            <?php // A quick manual entry, for the meeting you forgot to time. The
+                  // date defaults to today; hours accept "1.5", "1,5" or "90m". ?>
+            <form method="post" class="log-form">
+              <input type="hidden" name="overhead_log" value="1">
+              <input type="hidden" name="overhead_cat" value="<?= e($key) ?>">
+              <input type="text" name="hours" size="4" placeholder="e.g. 1.5"
+                     aria-label="Hours on <?= e($label) ?>">
+              <input type="date" name="log_date" value="<?= e(date('Y-m-d')) ?>" max="<?= e(date('Y-m-d')) ?>"
+                     aria-label="Date for <?= e($label) ?>">
+              <button type="submit" class="secondary">Log</button>
             </form>
           </td>
         </tr>
@@ -1246,6 +1408,46 @@ require __DIR__ . '/includes/header.php';
       <em>Imported</em> next to a figure means it came from Plaky as one running total rather
       than being logged here.
     </p>
+  <?php endif; ?>
+
+  <?php // MENTIONED, last since 2026-12-01 (it used to sit before the lists, as the only thing on this page
+        // somebody else put there — the rest is work already assigned. Unread
+        // first and drawn only when there is something to read; a permanent
+        // "0 mentions" heading is furniture. ?>
+  <?php if ($mentions): ?>
+    <h3>Mentioned <span class="muted">· <?= count($mentions) ?><?php
+      if ($unseenMentions): ?>, <strong class="warn-text"><?= $unseenMentions ?> new</strong><?php endif; ?></span></h3>
+    <table class="mywork-table">
+      <thead><tr><th>Ref</th><th>What</th><th>Project</th><th>Said by</th><th>What</th><th>When</th></tr></thead>
+      <tbody>
+      <?php foreach ($mentions as $m): ?>
+        <?php
+        // Where this was said, and so where the link goes. A mention lives on a
+        // ticket or on a board task (migration 059); the row is otherwise
+        // identical, because to the person reading it the two are one list.
+        $onTask = empty($m['ticket_id']) && !empty($m['board_step']);
+        $where = $onTask
+            ? 'spell.php?project=' . (int)$m['board_project']
+              . '&open=' . rawurlencode($m['board_step'] . ':' . $m['board_item'])
+            : 'ticket.php?id=' . (int)$m['ticket_id'] . '#c' . (int)$m['comment_id'];
+        $what = $onTask
+            ? trim((string)$m['board_step_name']) . ' · ' . trim((string)$m['board_item_name'])
+            : (string)$m['title'];
+        ?>
+        <tr class="<?= $m['seen_at'] === null ? 'mention-new' : '' ?>">
+          <td><a href="<?= e($where) ?>"
+                 class="<?= $onTask ? 'ref-task' : ($m['type'] === 'ticket' ? 'ref-ticket' : 'ref-task') ?>"><?=
+                 e($onTask ? 'Spell' : ticket_ref($m)) ?></a></td>
+          <td><a href="<?= e($where) ?>"><?= e($what) ?></a></td>
+          <td class="muted small"><?= e($m['project_code']) ?></td>
+          <td class="muted small"><?= e($m['said_by'] ?: 'Someone') ?></td>
+          <td class="muted small"><?= e(mb_substr(trim((string)$m['body']), 0, 90))
+                ?><?= mb_strlen(trim((string)$m['body'])) > 90 ? '…' : '' ?></td>
+          <td class="muted small"><?= e(date('M j', strtotime($m['created_at']))) ?></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
   <?php endif; ?>
 
   <form method="post" class="inline-form" style="margin-top:22px;">
@@ -1336,7 +1538,7 @@ require __DIR__ . '/includes/header.php';
               // create_ticket() saves them through the same checks as the board's form. ?>
         <label>Attachments
           <input type="file" name="attachments[]" multiple data-drop="Drop files here"
-                 accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime,video/webm,application/pdf">
+                 accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,application/pdf">
           <small>Up to <?= (int)($config['upload_max_files'] ?? 5) ?> files · images, video or PDF ·
                  max <?= human_size((int)($config['upload_max_bytes'] ?? 26214400)) ?> each</small>
         </label>
@@ -1594,7 +1796,7 @@ require __DIR__ . '/includes/header.php';
     // closed set. Ref and Title keep their sort and get no filter.
     var tickets = document.querySelector('.mytickets-table');
     if (!tickets) return;
-    var FILTERED = { 'Project': 1, 'Type': 1, 'Status': 1, 'Priority': 1, 'Due': 1 };
+    var FILTERED = { 'Project': 1, 'Type': 1, 'Status': 1, 'Priority': 1, 'Due': 1, 'Finished': 1 };
     var cols = {};
     Array.prototype.forEach.call(tickets.tHead.rows[0].cells, function (th) {
       var label = th.textContent.trim();
@@ -1635,6 +1837,8 @@ require __DIR__ . '/includes/header.php';
           });
         } else if (cols[col] === 'Due') {
           out.sort();
+        } else if (cols[col] === 'Finished') {
+          out.sort().reverse();   // the latest first
         } else {
           out.sort(function (a, b) { return a.localeCompare(b); });
         }
@@ -1684,4 +1888,41 @@ require __DIR__ . '/includes/header.php';
   }());
 </script>
 <?php endif; ?>
+<script>
+// The status filter over Production tasks (David, 2026-12-03). See the comment above
+// the table. Remembered per computer; a private window simply starts with everything.
+(function () {
+  var sel = document.getElementById('mytasks-status');
+  var table = document.getElementById('mytasks-production');
+  var count = document.getElementById('mytasks-count');
+  if (!sel || !table) return;
+  var KEY = 'anima.mytasks.status';
+  var rows = Array.prototype.slice.call(table.querySelectorAll('tbody > tr[data-status]'));
+  function apply() {
+    var shown = 0;
+    rows.forEach(function (tr) {
+      var ok = window.MultiFilter ? window.MultiFilter.matches(sel, tr.getAttribute('data-status')) : true;
+      tr.hidden = !ok;
+      if (ok) shown++;
+    });
+    if (count) count.textContent = '· ' + (shown === rows.length ? rows.length : shown + ' of ' + rows.length);
+    try {
+      var st = window.MultiFilter ? window.MultiFilter.state(sel) : { values: [], exclude: false };
+      localStorage.setItem(KEY, JSON.stringify(st));
+    } catch (e) {}
+  }
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (saved && window.MultiFilter && Array.isArray(saved.values)) {
+      var known = saved.values.filter(function (v) {
+        return Array.prototype.some.call(sel.options, function (o) { return o.value === v; });
+      });
+      window.MultiFilter.set(sel, known, !!saved.exclude);
+    }
+  } catch (e) {}
+  sel.addEventListener('input', apply);
+  sel.addEventListener('change', apply);
+  apply();
+})();
+</script>
 </body></html>

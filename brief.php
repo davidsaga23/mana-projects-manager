@@ -244,7 +244,7 @@ require __DIR__ . '/includes/header.php';
   <?php if (can_edit()): ?>
     <label>Attach files
       <input type="file" name="attachments[]" multiple data-filepicker
-             accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime,video/webm,application/pdf">
+             accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,application/pdf">
       <small>The client's PDF, a reference board, a signed scope. Up to
              <?= (int)($config['upload_max_files'] ?? 5) ?> files, max
              <?= human_size((int)($config['upload_max_bytes'] ?? 26214400)) ?> each.</small>

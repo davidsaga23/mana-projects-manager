@@ -38,6 +38,15 @@ function wizard_pipeline_apply_edits(PDO $pdo, int $projectId): int {
         $rawApplies = $_POST['applies_to'][$id]
             ?? applies_to_value($before['applies_to'], $before['applies_to_asset_type'] ?? null);
         [$appliesTo, $assetType] = parse_applies_to($rawApplies);
+        // Episodes needs migration 113 (2026-12-14). The menu greys it out
+        // until then; this is the lock behind that, so a hand-made POST cannot
+        // write a value the old ENUM would refuse or blank.
+        if ($appliesTo === 'episode' && $before['applies_to'] !== 'episode' && !applies_to_episode_ready($pdo)) {
+            flash('warn', '"' . $name . '" was left on ' . applies_to_phrase($before['applies_to'], $before['applies_to_asset_type'] ?? null)
+                        . ': Episodes needs migration ' . EPISODE_MIGRATION . ', run it from the database updates page first.');
+            $appliesTo = $before['applies_to'];
+            $assetType = $before['applies_to_asset_type'] ?? '';
+        }
         $tracks = !empty($_POST['tracks_seconds'][$id]) ? 1 : 0;
         $color  = trim($_POST['color'][$id] ?? '') ?: null;
         $dept   = $hasDept ? trim($_POST['department'][$id] ?? '') : '';
@@ -62,7 +71,7 @@ function wizard_pipeline_apply_edits(PDO $pdo, int $projectId): int {
             // Names only have to be unique within what they apply to, so this
             // means a clash with a step of the SAME scope.
             flash('warn', 'Could not rename "' . $before['name'] . '" to "' . $name .
-                          '", another department for ' . applies_to_phrase($appliesTo, $assetType) .
+                          '", another department (' . applies_to_phrase($appliesTo, $assetType) . ')' .
                           ' is already called that. The same name is fine on a different scope.');
         }
     }
@@ -122,6 +131,11 @@ function wizard_save_pipeline(PDO $pdo, ?array $project): string {
             return wizard_pipeline_url($pdo, $projectId);
         }
         [$appliesTo, $assetType] = parse_applies_to($_POST['new_applies_to'] ?? 'shot');
+        if ($appliesTo === 'episode' && !applies_to_episode_ready($pdo)) {
+            // The same lock as the edits above: Episodes waits on migration 113.
+            flash('err', 'Episodes needs migration ' . EPISODE_MIGRATION . ' first. Run it from the database updates page, then add "' . $name . '" again.');
+            return wizard_pipeline_url($pdo, $projectId);
+        }
         $tracks = !empty($_POST['new_tracks_seconds']) ? 1 : 0;
         $hasDeptCol = column_exists($pdo, 'pipeline_steps', 'department');
         // Typed, or failing that whatever the library already knows this step's
@@ -148,8 +162,8 @@ function wizard_save_pipeline(PDO $pdo, ?array $project): string {
             $newId = (int)$pdo->lastInsertId();
         } catch (PDOException $e) {
             throw new RuntimeException('This project already has a department called "' . $name .
-                                       '" for ' . applies_to_phrase($appliesTo, $assetType) .
-                                       '. The same name is fine on a different scope.');
+                                       '" (' . applies_to_phrase($appliesTo, $assetType) .
+                                       '). The same name is fine on a different scope.');
         }
         // Give it somewhere sensible in the graph; the workflow screen refines it.
         link_new_step($pdo, $projectId, $newId);
@@ -345,6 +359,10 @@ function wizard_render_pipeline(PDO $pdo, ?array $project): void {
       work that passes over shots <em>and</em> assets, 2D colour, where characters and shots
       are both coloured. <em>The whole project</em> is for one-off deliverables like an
       animatic, a music track or the final mix, which belong to no particular shot.
+      <em>Episodes</em> is the same, once per episode: one animatic for EP01, one for EP02, and so on.
+      <?php if (!applies_to_episode_ready($pdo)): ?>
+        It can be chosen once migration <?= e(EPISODE_MIGRATION) ?> has been run from the database updates page.
+      <?php endif; ?>
     </p>
 
     <form method="post">
@@ -447,7 +465,8 @@ function wizard_render_pipeline(PDO $pdo, ?array $project): void {
           <?php endif; ?>
           <td>
             <select name="applies_to[<?= $id ?>]"><?=
-              applies_to_options(applies_to_value($s['applies_to'], $s['applies_to_asset_type'] ?? null), $assetTypes)
+              applies_to_options(applies_to_value($s['applies_to'], $s['applies_to_asset_type'] ?? null), $assetTypes,
+                                 applies_to_episode_ready($pdo))
             ?></select>
           </td>
           <td>
@@ -524,7 +543,7 @@ function wizard_render_pipeline(PDO $pdo, ?array $project): void {
         <input name="new_department" id="new-step-department" list="dept-options"
                size="14" placeholder="Phase">
       <?php endif; ?>
-      <select name="new_applies_to" id="new-step-applies-to"><?= applies_to_options('shot', $assetTypes) ?></select>
+      <select name="new_applies_to" id="new-step-applies-to"><?= applies_to_options('shot', $assetTypes, applies_to_episode_ready($pdo)) ?></select>
       <label class="inline">
         <input type="checkbox" name="new_tracks_seconds" id="new-step-seconds" value="1"> measured in seconds
       </label>

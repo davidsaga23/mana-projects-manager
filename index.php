@@ -41,7 +41,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['anima'])
 // meeting it is supposed to follow.
 $canArchive    = enum_has_value($pdo, 'projects', 'status', 'archived');
 $canPostmortem = enum_has_value($pdo, 'projects', 'status', 'postmortem');
-$statuses      = ['setup', 'active', 'on_hold', 'wrapped'];
+//
+// 'signoff' arrives with migration 111 (David, 2026-12-01), between setup and
+// active because that is where it happens: frozen and waiting for the first
+// kick-off sign-off. Choosing it opens the sign-off pop-up; it is never a
+// plain save. Gated like the two above.
+$canSignoff    = kickoff_signoff_status_ready($pdo);
+$statuses      = $canSignoff ? ['setup', 'signoff', 'active', 'on_hold', 'wrapped']
+                             : ['setup', 'signoff', 'active', 'on_hold', 'wrapped'];
 if ($canPostmortem) $statuses[] = 'postmortem';
 if ($canArchive)    $statuses[] = 'archived';
 
@@ -103,6 +110,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // off and comes back from On hold is a plain change. &send=1 opens the
             // signer pop-up straight away. Before migration 049 the old one-click
             // change stands.
+            //
+            // SIGN-OFF (David, 2026-12-01). Choosing Sign-off is how a project is
+            // sent for its first sign-off: it opens the same pop-up, and the
+            // status only changes when the pop-up is sent (Cancel leaves it in
+            // Setup). Leaving Sign-off for Setup withdraws the request and tells
+            // the people asked; it can't be made Active by hand while it waits,
+            // since it turns active by itself once everybody has approved.
+            $kickOpen = kickoff_ready($pdo) ? kickoff_current($pdo, $id) : null;
+            if ($kickOpen && !in_array($kickOpen['state'], ['pending', 'changes_requested'], true)) $kickOpen = null;
+            if ($project['status'] === 'signoff' && $status === 'setup') {
+                if ($kickOpen) {
+                    foreach (kickoff_reopen($pdo, $project, $kickOpen) as $m) flash('ok', $m);
+                }
+                $pdo->prepare("UPDATE projects SET status = 'setup' WHERE id = ?")->execute([$id]);
+                flash('ok', '"' . $project['name'] . '" is back in setup and can be edited again.');
+                header('Location: index.php');
+                exit;
+            }
+            if ($project['status'] === 'signoff' && $status === 'active' && kickoff_approved($pdo, $id) === null) {
+                throw new RuntimeException('"' . $project['name'] . '" is waiting for sign-off. It turns active by '
+                    . 'itself once everybody asked has approved; see where it stands on its Kick-off page.');
+            }
+            if ($status === 'signoff' && $project['status'] !== 'signoff') {
+                if (kickoff_approved($pdo, $id) !== null) {
+                    throw new RuntimeException('"' . $project['name'] . '" has already been signed off. To have a '
+                        . 're-plan approved, send it from its Kick-off page; the project keeps its status meanwhile.');
+                }
+                // Already frozen and waiting (sent before Sign-off existed):
+                // the status just catches up with it.
+                if ($kickOpen && $kickOpen['state'] === 'pending' && kickoff_kind($kickOpen) !== 'replan') {
+                    $pdo->prepare("UPDATE projects SET status = 'signoff' WHERE id = ?")->execute([$id]);
+                    flash('ok', '"' . $project['name'] . '" is waiting for sign-off.');
+                    header('Location: index.php');
+                    exit;
+                }
+                if (!kickoff_should_prompt($pdo, $project, $status)) {
+                    throw new RuntimeException('Only a project in setup or on hold can be sent for sign-off.');
+                }
+            }
             if (kickoff_should_prompt($pdo, $project, $status)) {
                 if ($project['status'] !== 'setup') {
                     $pdo->prepare("UPDATE projects SET status = 'setup' WHERE id = ?")->execute([$id]);
@@ -112,7 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $pdo->prepare('UPDATE projects SET status = ? WHERE id = ?')->execute([$status, $id]);
             flash('ok', sprintf('"%s" is now %s.',
-                                $project['name'], str_replace('_', ' ', $status)));
+                                $project['name'], project_status_label($status)));
 
         } elseif ($action === 'rename') {
             // The name is part of what a kick-off freezes (David, 2026-10-16).
@@ -230,7 +276,7 @@ $projects = $pdo->query(
               WHERE st.project_id = p.id AND st.setting_key = 'wizard_step') AS wizard_step
      FROM projects p
      {$whereArchived}
-     ORDER BY FIELD(p.status, 'active','setup','on_hold','wrapped','postmortem','archived'),
+     ORDER BY FIELD(p.status, 'active','setup','signoff','on_hold','wrapped','postmortem','archived'),
               p.created_at DESC"
 )->fetchAll();
 
@@ -392,17 +438,22 @@ require __DIR__ . '/includes/header.php';
                   // A signed-off project can't return to setup: the option is
                   // shown GREYED OUT rather than removed, so the rule is visible
                   // (David, 2026-10-19). Its own current status stays selectable.
-                  $lockSetup = $s === 'setup' && $p['status'] !== 'setup' && isset($kickoffSignedOff[$pid]); ?>
-                <option value="<?= e($s) ?>" <?= $p['status'] === $s ? 'selected' : '' ?> <?= $lockSetup ? 'disabled' : '' ?>>
-                  <?= e(str_replace('_', ' ', $s)) ?><?= $lockSetup ? ' (signed off)' : '' ?>
+                  $lockSetup = $s === 'setup' && $p['status'] !== 'setup' && isset($kickoffSignedOff[$pid]);
+                  // Sign-off is only for a project not signed off yet, from setup or on
+                  // hold (David, 2026-12-01); elsewhere it is greyed out the same way.
+                  $lockSignoff = $s === 'signoff' && $p['status'] !== 'signoff'
+                      && (isset($kickoffSignedOff[$pid]) || !in_array($p['status'], ['setup', 'on_hold'], true));
+                  $lock = $lockSetup || $lockSignoff; ?>
+                <option value="<?= e($s) ?>" <?= $p['status'] === $s ? 'selected' : '' ?> <?= $lock ? 'disabled' : '' ?>>
+                  <?= e(project_status_label($s)) ?><?= $lock && isset($kickoffSignedOff[$pid]) ? ' (signed off)' : '' ?>
                 </option>
               <?php endforeach; ?>
             </select>
           </form>
         <?php else: ?>
-          <span class="status status-<?= e($p['status']) ?>"><?= e(str_replace('_', ' ', $p['status'])) ?></span>
+          <span class="status status-<?= e($p['status']) ?>"><?= e(project_status_label($p['status'])) ?></span>
         <?php endif; ?>
-        <?php if (isset($kickoffOpen[$pid]) && $p['status'] === 'setup'): ?>
+        <?php if (isset($kickoffOpen[$pid]) && project_prelaunch($p)): ?>
           <a class="muted small status-note" href="kickoff.php?project=<?= $pid ?>"><?=
             $kickoffOpen[$pid] === 'pending' ? 'waiting for sign-off' : 'changes asked for' ?></a>
         <?php endif; ?>

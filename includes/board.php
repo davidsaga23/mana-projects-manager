@@ -120,9 +120,9 @@ function board_tint(string $hex, float $alpha = 0.15): string {
 function board_projects(PDO $pdo): array {
     $rows = $pdo->query(
         "SELECT id, code, name, status FROM projects
-          WHERE status IN ('setup', 'active', 'on_hold')"
+          WHERE status IN ('setup', 'signoff', 'active', 'on_hold')"
         . studio_exclude_sql($pdo, '')
-        . " ORDER BY FIELD(status, 'active', 'setup', 'on_hold'), name"
+        . " ORDER BY FIELD(status, 'active', 'setup', 'signoff', 'on_hold'), name"
     )->fetchAll();
 
     // visible_project_ids() is the per-user scope added with PR #26; it returns
@@ -456,7 +456,8 @@ function board_data(PDO $pdo, int $projectId): array {
         // The header says "N shots and assets", so a whole-show deliverable
         // (Animatic, Color Script) is not one of them, though its task still
         // counts below (David, 2026-10-29: "shots should be 21 not 23" on MSD).
-        if ($item['kind'] !== 'project') $counts['items']++;
+        // An episode's deliverable (2026-12-14) is the same: a task, not a shot.
+        if (!in_array($item['kind'], DELIVERABLE_SCOPES, true)) $counts['items']++;
         // A whole-show deliverable IS one task, so it contributes itself; a shot
         // contributes the tasks under it. Either way the group's bar is made of
         // exactly the work the group holds.
@@ -496,6 +497,39 @@ function board_data(PDO $pdo, int $projectId): array {
                 'color' => $row['status_color'] ?: 'var(--violet)',
             ],
         ]);
+    }
+
+    // ---- one deliverable per episode ---------------------------------------
+    //
+    // David, 2026-12-14: "one animatic per episode". The same shape as the
+    // whole-show rows above, once per episode: the step on that episode IS the
+    // item, one row each, nothing nested. They sit in the department's own
+    // phase, in natural episode order, so an Animatic reads EP01, EP02, EP03
+    // straight down. A show with no episodes gets one row, the whole show.
+    $episodes = null;
+    foreach ($steps as $step) {
+        if (($step['applies_to'] ?? '') !== 'episode') continue;
+        if ($episodes === null) $episodes = project_episodes($pdo, $projectId);
+        $dept = board_dept_name(trim((string)($step['department'] ?? '')) ?: 'Post-production');
+        foreach ($episodes as $ep) {
+            $row = $task($step, $ep['key']);
+            $add('d:' . strtolower($dept), $dept, '', [
+                'kind'      => 'episode',
+                'id'        => (int)$step['id'],
+                'item_key'  => $ep['key'],
+                'name'      => (string)$step['name'] . ' · ' . episode_display($ep),
+                'scope'     => $ep['label'] !== ''
+                               ? ($ep['shots'] . ' shot' . ($ep['shots'] === 1 ? '' : 's'))
+                               : 'one deliverable',
+                'frames'    => null,
+                'tasks'     => [],
+                'self'      => $row,        // this row IS the work, as above
+                'status'    => [
+                    'name'  => $row['status_name'] ?: 'Waiting to start',
+                    'color' => $row['status_color'] ?: 'var(--violet)',
+                ],
+            ]);
+        }
     }
 
     // ---- shots -------------------------------------------------------------
@@ -913,7 +947,8 @@ function board_task_detail(PDO $pdo, int $projectId, int $stepId, string $itemKe
 
     $kind = substr($itemKey, 0, 1);
     $itemId = (int)substr($itemKey, 1);
-    if (!in_array($kind, ['s', 'a', 'p'], true) || $itemId <= 0) return null;
+    // 'e' is one episode's task (includes/episodes.php, 2026-12-14).
+    if (!in_array($kind, ['s', 'a', 'p', 'e'], true) || $itemId <= 0) return null;
 
     $item = ['name' => '', 'group' => '', 'frames' => null, 'kind' => $kind];
     if ($kind === 's') {
@@ -932,6 +967,16 @@ function board_task_detail(PDO $pdo, int $projectId, int $stepId, string $itemKe
         if (!$row) return null;
         $item['name']  = (string)$row['name'];
         $item['group'] = trim((string)$row['asset_type']) ?: 'Pre-production';
+    } elseif ($kind === 'e') {
+        // Led by the project id, so the 'p' test below holds for it too; then
+        // the episode must be one of this show's.
+        if ($itemId !== $projectId) return null;
+        $ep = episode_by_key($pdo, $projectId, $itemKey);
+        if ($ep === null) return null;
+        // Just the episode: the panel's heading is already the Department,
+        // and a review reads "Animatic on EP01".
+        $item['name']  = episode_display($ep);
+        $item['group'] = board_dept_name(trim((string)($step['department'] ?? '')) ?: 'Post-production');
     } else {
         if ($itemId !== $projectId) return null;
         $item['name']  = (string)$step['name'];
@@ -944,7 +989,7 @@ function board_task_detail(PDO $pdo, int $projectId, int $stepId, string $itemKe
         $t->execute([$itemId]);
         $itemRow['asset_type'] = $t->fetchColumn() ?: null;
     }
-    $scope = ['s' => 'shot', 'a' => 'asset', 'p' => 'project'][$kind];
+    $scope = ['s' => 'shot', 'a' => 'asset', 'p' => 'project', 'e' => 'episode'][$kind];
     if (!step_covers_item($step, $itemRow, $scope)) return null;
 
     // The cell itself, built by the same code the board rows are built from, so
@@ -1411,6 +1456,16 @@ function board_comments_html(PDO $pdo, int $projectId, int $stepId, string $item
             board_task_path($cProject, $cStep, $cItem, 'comments', 'bc' . $cid),
             'this comment', true
         );
+        // EDIT, for whoever wrote it and nobody else (David, 2026-12-02: "an
+        // edit button for the comments for the people that send that comment").
+        // Not admins: changing somebody else's words under their name is not
+        // tidying up. The text rides along so the box opens with it, exactly as
+        // saved; board_comment.php checks authorship again.
+        if ($mayPost && $myUserId > 0 && (int)($c['user_id'] ?? 0) === $myUserId) {
+            $raw = (string)$c['body'] === '(attachment)' ? '' : (string)$c['body'];
+            $h .= '<button type="button" class="comment-reply-btn board-comment-edit" data-comment="' . $cid . '"'
+                . ' data-body="' . e($raw) . '" title="Change what this ' . ($depth > 0 ? 'reply' : 'comment') . ' says">Edit</button>';
+        }
         // DELETE, for whoever wrote it and for admins (David, 2026-10-29: "only
         // who posted and admin can delete those"). board_comment.php checks the
         // same rule again; this only decides whether the button is drawn.
@@ -1451,16 +1506,33 @@ function board_comments_html(PDO $pdo, int $projectId, int $stepId, string $item
         return $h;
     };
 
-    $out = '';
+    // NEWEST AT THE TOP (David, 2026-12-02: "show the newest comments on the top
+    // of the bar and the older ones at the bottom"). A conversation is placed by
+    // its LATEST word, so a fresh reply to an old comment brings that thread back
+    // up rather than leaving it buried; inside a thread the replies still read
+    // oldest first, under the comment they answer. The box to write in sits
+    // above the list, next to where the new comment will land.
+    $latest = function (array $c): string {
+        $t = (string)$c['created_at'] . sprintf('%012d', (int)$c['id']);
+        foreach (($c['replies'] ?? []) as $r) {
+            $rt = (string)$r['created_at'] . sprintf('%012d', (int)$r['id']);
+            if ($rt > $t) $t = $rt;
+        }
+        return $t;
+    };
+    usort($threaded, fn($a, $b) => strcmp($latest($b), $latest($a)));
+
+    $list = '';
     foreach ($threaded as $c) {
-        $out .= $one($c, 0);
-        foreach (($c['replies'] ?? []) as $r) $out .= $one($r, 1);
+        $list .= $one($c, 0);
+        foreach (($c['replies'] ?? []) as $r) $list .= $one($r, 1);
     }
-    if ($out === '') {
-        $out = '<p class="muted small">Nothing said about this task yet. Anything written here is the '
-             . 'same conversation that shows on My tasks, so naming somebody reaches them there too.</p>';
+    if ($list === '') {
+        $list = '<p class="muted small">Nothing said about this task yet. Anything written here is the '
+              . 'same conversation that shows on My tasks, so naming somebody reaches them there too.</p>';
     }
 
+    $out = '';
     if ($mayPost) {
         $out .= '<form class="comment-form board-comment-form" method="post"'
               . ' enctype="multipart/form-data"'
@@ -1493,7 +1565,7 @@ function board_comments_html(PDO $pdo, int $projectId, int $stepId, string $item
                             JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
               . '</script>';
     }
-    return $out;
+    return $out . $list;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1617,7 +1689,7 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
     $replies = [];      // note id => [reply rows], oldest first
     if ($reviewsOn && $progressId) {
         $q = $pdo->prepare(
-            'SELECT c.id, c.version_id, c.body, c.created_at, u.display_name'
+            'SELECT c.id, c.version_id, c.user_id, c.body, c.created_at, u.display_name'
             . (board_review_pins_available($pdo) ? ', c.review_frame, c.pin_x, c.pin_y' : '') . '
                FROM ticket_comments c
                LEFT JOIN users u ON u.id = c.user_id
@@ -1797,8 +1869,23 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
                           . board_copy_button(
                                 board_task_path($projectId, $stepId, $itemKey, 'versions', 'bc' . $cid),
                                 'these review notes', true
-                            )
-                          . '</div>';
+                            );
+                    // EDIT AND DELETE (David, 2026-12-03: "please add an edit and
+                    // delete button for the review notes"). Drawn here, so the
+                    // viewer's side bar, which is a copy of this thread, has them
+                    // too. Edit is the writer's alone, as for any comment; delete
+                    // is the writer's or an admin's. board_version.php checks both.
+                    $noteMine = $myUserId > 0 && (int)($r['user_id'] ?? 0) === $myUserId;
+                    if ($mayPost && $noteMine) {
+                        $rawNote = (string)$r['body'] === '(attachment)' ? '' : (string)$r['body'];
+                        $out .= '<button type="button" class="comment-reply-btn review-note-edit" data-note="' . $cid . '"'
+                              . ' data-body="' . e($rawNote) . '" title="Change what this note says">Edit</button>';
+                    }
+                    if ($mayPost && ($noteMine || is_admin())) {
+                        $out .= '<button type="button" class="link-danger review-note-del" data-note="' . $cid . '"'
+                              . ' title="Delete this note, its drawing and its files">Delete</button>';
+                    }
+                    $out .= '</div>';
                     // "(attachment)" is the placeholder for a review that is only
                     // a picture; the picture says it, so the word is not drawn.
                     if ((string)$r['body'] !== '(attachment)') {
@@ -1939,7 +2026,7 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
               . '<input type="hidden" name="add_version" value="1">'
               . '<label>' . ($uploadFolded ? '' : '<span class="board-version-title">Upload new version</span>')
               . $namingHint
-              . '<input type="file" name="versions[]" accept="image/*,video/*,.pdf" multiple'
+              . '<input type="file" name="versions[]" accept="image/*,video/mp4,.mp4,.pdf" multiple'
               . ' data-drop="Drop your video or image here" data-drop-paste="no" data-drop-pick="choose a file">'
               . '</label>'
               . ($rule ? '<div class="naming-check" hidden></div>' : '')
@@ -2193,7 +2280,7 @@ function board_timeline_html(PDO $pdo, int $projectId, int $stepId, string $item
                 $pop = '<p class="tl-pop-change">' . ($from !== '' ? e($from) : '<span class="muted">Not started</span>')
                      . ' <span class="panel-sep">→</span> <strong>' . e($to) . '</strong></p>'
                      . '<p class="muted small">By ' . $who
-                     . (($r['source'] ?? '') === 'import' ? ', from the Plaky import' : '')
+                     . (($r['source'] ?? '') === 'import' ? ', from a bulk import' : '')
                      . (($r['change_type'] ?? '') === 'retake' ? '. This sent it back: a retake.' : '.') . '</p>';
                 break;
 

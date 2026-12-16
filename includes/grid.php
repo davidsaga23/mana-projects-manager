@@ -37,6 +37,11 @@ function step_covers_item(array $step, array $item, string $scope): bool {
     // every shot, which is the mistake that migration existed to undo.
     if ($scope === 'project') return $appliesTo === 'project';
     if ($appliesTo === 'project') return false;
+    // One task per episode (David, 2026-12-14: "one animatic per episode").
+    // The same rule one level down: an Episodes department covers episodes
+    // and only episodes, never a shot inside one.
+    if ($scope === 'episode') return $appliesTo === 'episode';
+    if ($appliesTo === 'episode') return false;
 
     if ($scope === 'shot') {
         return in_array($appliesTo, ['shot', 'both'], true);
@@ -53,19 +58,21 @@ function step_covers_item(array $step, array $item, string $scope): bool {
 
 /** The steps that can appear as columns for one scope, in pipeline order. */
 function grid_steps(PDO $pdo, int $projectId, string $scope): array {
-    if ($scope === 'project') {
+    if ($scope === 'project' || $scope === 'episode') {
+        // Bound rather than written in: $scope is one of the two literals
+        // checked on the line above.
         $stmt = $pdo->prepare(
             'SELECT * FROM pipeline_steps
-              WHERE project_id = ? AND applies_to = \'project\'
+              WHERE project_id = ? AND applies_to = ?
               ORDER BY step_order, name'
         );
-        $stmt->execute([$projectId]);
+        $stmt->execute([$projectId, $scope]);
         return $stmt->fetchAll();
     }
 
     $stmt = $pdo->prepare(
         'SELECT * FROM pipeline_steps
-          WHERE project_id = ? AND applies_to <> \'project\'
+          WHERE project_id = ? AND applies_to NOT IN (\'project\', \'episode\')
           ORDER BY step_order, name'
     );
     $stmt->execute([$projectId]);
@@ -102,6 +109,23 @@ function grid_items(PDO $pdo, int $projectId, string $scope): array {
             'group'      => 'Whole show',
             'asset_type' => null,
         ]];
+    }
+
+    if ($scope === 'episode') {
+        // One row per episode, in natural order, keyed the way
+        // includes/episodes.php explains ('e'+project id+'-'+episode). A show
+        // with no episodes gets one row for the whole show.
+        $out = [];
+        foreach (project_episodes($pdo, $projectId) as $ep) {
+            $out[] = [
+                'id'         => $projectId,
+                'item_key'   => $ep['key'],
+                'name'       => episode_display($ep),
+                'group'      => 'Episodes',
+                'asset_type' => null,
+            ];
+        }
+        return $out;
     }
 
     if ($scope === 'shot') {
@@ -364,12 +388,25 @@ function grid_slices(array $grid, string $group): array {
  *
  * Returns null when the key names nothing in this project. `item_key` is the
  * convention the importer and scheduler already use: 's'+shot id, 'a'+asset id,
- * 'p'+project id for a whole-show deliverable.
+ * 'p'+project id for a whole-show deliverable, 'e'+project id+'-'+episode for
+ * one episode's (includes/episodes.php, 2026-12-14).
  */
 function load_grid_item(PDO $pdo, int $projectId, string $itemKey): ?array {
     $kind = substr($itemKey, 0, 1);
     $id   = (int)substr($itemKey, 1);
-    if (!in_array($kind, ['s', 'a', 'p'], true) || $id <= 0) return null;
+    if (!in_array($kind, ['s', 'a', 'p', 'e'], true) || $id <= 0) return null;
+
+    if ($kind === 'e') {
+        // The project id leads the key, so this is the same ownership check
+        // as 'p' just below, then the episode must be one this show has.
+        if ($id !== $projectId) return null;
+        $ep = episode_by_key($pdo, $projectId, $itemKey);
+        if ($ep === null) return null;
+        return ['id' => $projectId, 'item_key' => $itemKey, 'name' => episode_display($ep),
+                'scope' => 'episode', 'group' => 'Episodes', 'asset_type' => null,
+                'episode' => $ep['label'] !== '' ? $ep['label'] : null,
+                'seconds' => null, 'notes' => null];
+    }
 
     if ($kind === 'p') {
         if ($id !== $projectId) return null;

@@ -25,13 +25,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && studio_costs_handle_post(current_us
     exit;
 }
 
+// THE CASHFLOW TAB (David, 2026-12-09: "a new tab in the studio finances with a
+// basic cashflow to see what was paid per month, when a new payment was made
+// and how are we looking with the cash flow"). Its own file; it returns before
+// the projects below are priced, because pricing every show is the slow part
+// of this page and the cashflow uses none of it.
+require_once __DIR__ . '/includes/cashflow_view.php';
+$tab = (string)($_GET['tab'] ?? '') === 'cashflow' ? 'cashflow' : 'overview';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && cashflow_handle_post($pdo, current_user_display())) {
+    header('Location: finance.php?tab=cashflow');
+    exit;
+}
+
+/** The two tabs of Studio finances. */
+$financeTabs = function (string $current): void { ?>
+  <nav class="proj-tabs studio-finance-tabs">
+    <a href="finance.php" class="proj-tab<?= $current === 'overview' ? ' current" aria-current="page' : '' ?>">Shows &amp; studio costs</a>
+    <a href="finance.php?tab=cashflow" class="proj-tab<?= $current === 'cashflow' ? ' current" aria-current="page' : '' ?>">Cashflow</a>
+  </nav>
+<?php };
+
+if ($tab === 'cashflow') {
+    $pageTitle = 'Cashflow · Studio finances';
+    require __DIR__ . '/includes/header.php';
+    ?>
+    <p class="crumb"><a href="index.php">← Projects</a></p>
+    <h2 class="wizard-title">Studio finances <span class="admin-only-tag">administrators only</span></h2>
+    <?php $financeTabs('cashflow'); ?>
+    <?php if (!finance_configured()): ?>
+      <div class="empty-state"><p><strong>The finance database isn't set up yet.</strong></p></div>
+    <?php else: cashflow_render($pdo); endif; ?>
+    </div>
+    </body></html>
+    <?php
+    exit;
+}
+
 // ⚠ THE STUDIO IS NOT COSTED. It has no budget, no invoices and no staffing,
 // and a row of dashes among the shows on the money screen would be read as a
 // show nobody had filled in. See includes/studio.php.
 $projects = $pdo->query(
     "SELECT * FROM projects"
     . studio_where_sql($pdo, '')
-    . " ORDER BY FIELD(status, 'active','setup','on_hold','wrapped','postmortem','archived'), created_at DESC"
+    . " ORDER BY FIELD(status, 'active','setup','signoff','on_hold','wrapped','postmortem','archived'), created_at DESC"
 )->fetchAll();
 
 $ids = array_map(fn($p) => (int)$p['id'], $projects);
@@ -54,6 +90,7 @@ require __DIR__ . '/includes/header.php';
 
 <p class="crumb"><a href="index.php">← Projects</a></p>
 <h2 class="wizard-title">Studio finances <span class="admin-only-tag">administrators only</span></h2>
+<?php $financeTabs('overview'); ?>
 
 <?php // A REPORT, not a home (David, 2026-08-17). This screen used to be a
       // top-bar destination, which made it a second list of the same projects
@@ -110,9 +147,9 @@ require __DIR__ . '/includes/header.php';
   <thead>
     <tr><th>Project</th><th>Status</th><th>Starts</th><th>Delivery</th>
         <th class="num" title="What we are internally allowed to spend on this show. Not what the client pays.">Approved budget</th>
-        <th class="num" title="Worked out afresh every time this page loads, from the current pipeline: person-days per department, the lanes staffed on it, and each person's rate. Never stored, so it cannot go stale when somebody changes a headcount.">Current forecast cost</th>
+        <th class="num" title="Worked out afresh every time this page loads, from the current pipeline: person-days per department, the lanes staffed on it, and each person's rate. Never stored, so it cannot go stale when somebody changes a headcount.">Expense projection</th>
         <th class="num" title="The part of the forecast that is studio days: the leadership days booked on Dates &amp; headcount at the studio day rate, or the days logged when more than that.">of which studio days</th>
-        <th class="num" title="Approved production budget minus the current forecast cost: positive is under, negative is over. Not profit — the client fee takes no part in it. Means nothing until both exist.">Budget variance</th>
+        <th class="num" title="Approved production budget minus the expense projection: positive is under, negative is over. Not profit — the client fee takes no part in it. Means nothing until both exist.">Budget vs Expenses</th>
         <th class="num">Invoiced</th><th class="num">Paid</th><th></th></tr>
   </thead>
   <tbody>
@@ -144,7 +181,7 @@ require __DIR__ . '/includes/header.php';
     <tr>
       <td><a href="finance_project.php?project=<?= $pid ?>"><?= e($p['name']) ?></a>
           <small class="muted"><?= e($p['code']) ?></small></td>
-      <td><span class="status status-<?= e($p['status']) ?>"><?= e(str_replace('_', ' ', $p['status'])) ?></span></td>
+      <td><span class="status status-<?= e($p['status']) ?>"><?= e(project_status_label($p['status'])) ?></span></td>
       <?php // The span the money is being spent across. A cost with no dates
             // beside it cannot be judged: the same figure is comfortable over a
             // year and impossible over a month. ?>

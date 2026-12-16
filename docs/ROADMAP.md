@@ -317,7 +317,13 @@ entered by Production by dragging across days. `crew_days_off_between()` is the 
 Realm streak reads.
 
 ✅ **2026-11-16: asking for days off** (migration 101): a Request days off button on Home, answered
-on Bookings → Days off; only approved days count anywhere. The original note:
+on Bookings → Days off; only approved days count anywhere.
+
+✅ **2026-12-09: PTO and Sick days** (migration 112, `includes/pto.php`): 15 PTO and 10 sick days a
+year for salaried people, counted from 2027, balances on Home and beside each request, the
+1 December notice and carry-over of up to 3 PTO days. **Not done:** a per-person override (a
+different allowance for one person), and a report of everybody's balances for Production. The
+original note:
 
 
 `working_days_between()` currently counts Mon–Fri and nothing else. If someone
@@ -729,6 +735,10 @@ the two. `kickoff.php`, `includes/kickoff.php`; DECISIONS 2026-10-16 says why. T
 version; Kick-off vs now compares with the latest and lists the earlier ones (DECISIONS 2026-11-06).
 Later the same day: a re-plan sent for sign-off again (not frozen) and an approved budget request each
 make the next version, and a dropdown compares the original with any later version.
+
+**2026-12-01: a Sign-off status after all (migration 111).** Finish in the wizard no longer sends a show for
+sign-off; it stays in Setup until David chooses **Sign-off** on the projects list, which opens the same pop-up
+and, once sent, holds the show in `signoff` until everybody approves (DECISIONS 2026-12-01).
 
 > *"A project should have a planning status until we get a sign off from the CEO and COO, once that
 > happens, everything from that project will have to be stored as a first entry. Things like overall
@@ -1470,3 +1480,17 @@ Every filter dropdown picks several and can exclude (DECISIONS.md, 2026-11-20). 
 - The old `.rq-filter-toggle` / `.review-shows` phone rules in `assets/style.css` are no longer
   drawn by Reviews and can be removed in a quiet moment.
 
+## Studio cashflow — BUILT 2026-12-09 (finance_install_21)
+
+The Cashflow tab on Studio finances: paid out per month (invoices + studio fixed costs), money in typed
+by David, a running balance from a starting figure, what is coming up and every payment newest first.
+Later, if wanted: the shows' paid other expenses and Junior's salary as money out; editing a money-in
+entry rather than removing and re-adding it; a forecast of the coming months from the expense
+projections.
+
+## Studio Tasks as the global overview — BUILT 2026-12-15, waiting for David's go-ahead (no migration)
+
+STUDIO-123. Cards and production tasks in one list, with Today / Upcoming / Overdue / All (and Finished)
+and filters by kind, show, person, Department, status, priority and dates. Later, if wanted: a real
+finished date on production tasks (needs a column on progress); changing a production task's status
+from this list; opening Spell's task panel from a production row, as My tasks does.

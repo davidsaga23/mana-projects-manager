@@ -55,6 +55,37 @@ $pace     = dashboard_pace($pdo, $projectId, $delivery, $today);
 $others = $visible;
 $overall = dashboard_overall($steps, $delivery, $pace, $today);
 
+// "Approved today" / "Delivered today", from the status-change log, Pacific
+// midnight to midnight (David, 2026-12-07; activity_movement()). Beside today,
+// the working day before it, so a quiet morning still shows what moved.
+$prevDay = date('Y-m-d', strtotime($today . ' -1 day'));
+for ($i = 0; $i < 10 && !is_working_day($prevDay); $i++) {
+    $prevDay = date('Y-m-d', strtotime($prevDay . ' -1 day'));
+}
+$overall['moved_today'] = activity_movement($pdo, $projectId, $today);
+$overall['moved_prev']  = activity_movement($pdo, $projectId, $prevDay);
+$overall['prev_day']    = $prevDay;
+
+// ⚠ THE CHART'S LAST DOT IS THE LIVE COUNT, the same one Overall progress
+// shows. David's Numbers review, 2026-12-07 (F5): the chart ended at 129 while
+// Overall progress said 132, because the chart only drew the once-a-day counts
+// and three tasks were approved after that day's count. Today's dot is replaced
+// (or added) with the live figures, so the line always ends where the headline
+// is. Only while the show is still counted (active, on hold): a wrapped show's
+// line ends on its last day, not stretched to today.
+if ($pace && in_array($project['status'] ?? '', ['active', 'on_hold'], true)) {
+    $livePoint = ['snapshot_date' => $today,
+                  'approved'  => (int)$overall['approved'],
+                  'delivered' => (int)$overall['delivered'],
+                  'total'     => (int)$overall['applicable']];
+    $lastIdx = count($pace['points']) - 1;
+    if ($pace['points'][$lastIdx]['snapshot_date'] === $today) {
+        $pace['points'][$lastIdx] = $livePoint;
+    } elseif ($pace['points'][$lastIdx]['snapshot_date'] < $today) {
+        $pace['points'][] = $livePoint;
+    }
+}
+
 $shotCount  = (int)$pdo->query("SELECT COUNT(*) FROM shots  WHERE project_id = $projectId")->fetchColumn();
 $assetCount = (int)$pdo->query("SELECT COUNT(*) FROM assets WHERE project_id = $projectId")->fetchColumn();
 $runtime    = (float)$pdo->query("SELECT COALESCE(SUM(placeholder_seconds),0) FROM shots WHERE project_id = $projectId")->fetchColumn();
@@ -89,9 +120,30 @@ require __DIR__ . '/includes/header.php';
 <div class="dash-hero">
   <div>
     <h2 class="wizard-title"><?= e($project['name']) ?> <span class="muted">· Dashboard</span></h2>
+    <?php
+    // ⚠ DATES IN WORDS, AND TODAY NEVER LOOKS LIKE A DEADLINE. David's Wording
+    // review, 2026-12-07 (W1, W2): "Fri Nov 20, 2026" sat next to
+    // "Delivery 2026-11-20" and read as two dates of the same kind. Today is
+    // labelled and set apart; delivery is spelled out, and its colour says how
+    // close it is: normal past 7 days, yellow with "5 days left" inside 7, bold
+    // red "DUE TODAY" on the day (and red "N days late" once it has passed).
+    // Counted in calendar days, the way anyone reads "5 days left".
+    $deliveryLeft = $delivery
+        ? (int)round((strtotime($delivery) - strtotime($today)) / 86400) : null;
+    ?>
     <p class="muted">
-      <?= date('D M j, Y', strtotime($today)) ?> ·
-      Delivery <strong><?= e($delivery ?: 'not set') ?></strong>
+      <strong class="dash-today">Today: <?= e(date('D, M j', strtotime($today))) ?></strong> ·
+      <?php if (!$delivery): ?>
+        Delivery: <strong>not set</strong>
+      <?php elseif ($deliveryLeft === 0): ?>
+        <strong class="dash-due-today">Delivery: <?= e(date('l, F j, Y', strtotime($delivery))) ?> · DUE TODAY</strong>
+      <?php elseif ($deliveryLeft < 0): ?>
+        <strong class="dash-due-today">Delivery: <?= e(date('l, F j, Y', strtotime($delivery))) ?> · <?= -$deliveryLeft ?> day<?= $deliveryLeft === -1 ? '' : 's' ?> late</strong>
+      <?php elseif ($deliveryLeft <= 7): ?>
+        <span class="warn-text">Delivery: <strong><?= e(date('l, F j, Y', strtotime($delivery))) ?></strong> · <strong><?= $deliveryLeft ?> day<?= $deliveryLeft === 1 ? '' : 's' ?> left</strong></span>
+      <?php else: ?>
+        Delivery: <strong><?= e(date('l, F j, Y', strtotime($delivery))) ?></strong>
+      <?php endif; ?>
       <?php if ($runtime > 0): ?> · Runtime <strong><?= e(fmt_secs($runtime)) ?></strong><?php endif; ?>
       · <strong><?= $shotCount ?></strong> shots · <strong><?= $assetCount ?></strong> assets
     </p>
@@ -132,7 +184,7 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
 <?php render_overall_progress($overall); ?>
 
 <?php // --- a card per step, each carrying its quota ------------------------ ?>
-<h3>Every department, and what it needs per day</h3>
+<h3>Department progress</h3>
 <div class="step-cards">
   <?php foreach ($others as $s): ?>
     <?php
@@ -148,17 +200,20 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
     <article class="step-card <?= $done ? 'done' : ($s['overdue'] ? 'overdue' : '') ?>">
       <div class="step-card-head">
         <h4><a href="step.php?project=<?= $projectId ?>&step=<?= (int)$s['step']['id'] ?>"><?= e($s['step']['name']) ?></a></h4>
-        <span class="unit-badge"><?= e(applies_to_phrase($s['step']['applies_to'], $s['step']['applies_to_asset_type'] ?? null)) ?></span>
+        <?php // W10 (David, 2026-12-07): the tag says "Project", not "The whole
+              // project"; applies_to_phrase() keeps its wording for sentences. ?>
+        <span class="unit-badge"><?= e($s['step']['applies_to'] === 'project' ? 'Project'
+            : applies_to_phrase($s['step']['applies_to'], $s['step']['applies_to_asset_type'] ?? null)) ?></span>
       </div>
       <?php // The bar carries the step's own colour, as it does on the timeline,
             // until the step is finished: then it is green like everything else
             // that means done here. ?>
       <div class="mini-bar"><span style="width:<?= (float)($s['pct'] ?? 0) ?>%;background:<?= $done ? 'var(--ok)' : e($s['step']['color'] ?: 'var(--step-default)') ?>"></span></div>
       <div class="mini-num">
-        <?= e(fmt_unit($s['approved_v'], $s['unit'])) ?><span class="mini-total">/<?= e(fmt_unit($s['target'], $s['unit'])) ?></span>
+        <?= e(fmt_count($s['approved_v'], $s['unit'])) ?><span class="mini-total"> of <?= e(fmt_count($s['target'], $s['unit'])) ?></span>
       </div>
       <div class="muted small">
-        <?= e(fmt_unit($s['remaining'], $s['unit'])) ?> to go<?php if ($s['blocked']): ?>
+        <?= e(fmt_count($s['remaining'], $s['unit'])) ?> to go<?php if ($s['blocked']): ?>
           · <span class="warn-text"><?= (int)$s['blocked'] ?> blocked</span><?php endif; ?>
       </div>
       <?php if (!empty($s['seconds_missing'])): ?>
@@ -217,7 +272,7 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
         <?php endforeach; ?>
       </tr>
       <?php foreach ($t['groups'] as $g): ?>
-      <tr>
+      <tr<?= !empty($g['is_total']) ? ' class="grid-total"' : '' ?>>
         <td><strong><?= e($g['name']) ?></strong></td>
         <td class="num muted"><?= (int)$g['count'] ?></td>
         <?php foreach ($t['steps'] as $st):
@@ -237,10 +292,12 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
   </div>
 <?php endforeach; ?>
 <p class="muted small legend-key">
-  <span class="hdot green"></span> On target ·
+  <?php // W15 (David, 2026-12-07): the same three names everywhere, plus
+        // "Finished": On track, At risk, Behind. ?>
+  <span class="hdot green"></span> On track ·
   <span class="hdot amber"></span> At risk ·
-  <span class="hdot red"></span> Critical,
-  judged against how much of the department's time has elapsed, not a flat percentage.
+  <span class="hdot red"></span> Behind.
+  Status compares progress to how much of the department's scheduled time has passed.
 </p>
 
 <?php // --- trend + workload -------------------------------------------------- ?>
@@ -250,7 +307,7 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
   <?= dashboard_burnup_svg($pace['points'], $delivery, (int)$overall['applicable'], $today) ?>
   <script defer src="assets/chart-hover.js<?= asset_ver('chart-hover.js') ?>"></script>
   <?php if (!$pace['confident']): ?>
-    <p class="muted small">Two readings is arithmetic, not a trend, this firms up over a few days.</p>
+    <p class="muted small">Two days counted is arithmetic, not a trend, this firms up over a few days.</p>
   <?php endif; ?>
 <?php endif; ?>
 
@@ -258,7 +315,10 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
       // the import no longer reads that column, and David chose to hide the old figures
       // rather than show numbers that will never move again. ?>
 
-<h3>Status changes<?= $activityTotal ? ' · ' . $activityTotal : '' ?></h3>
+<?php // W16 (David, 2026-12-07): "Activity log", with the count said once:
+      // "Activity log · 10 changes today" (or "on Fri, Nov 20" for another day). ?>
+<h3>Activity log<?php if ($activityTotal): ?> <span class="muted small">· <?= $activityTotal ?> change<?= $activityTotal === 1 ? '' : 's' ?>
+  <?= $activityDay === $today ? 'today' : 'on ' . e(date('D, M j', strtotime($activityDay))) ?></span><?php endif; ?></h3>
 
 <?php if (!activity_available($pdo)): ?>
   <p class="muted">
@@ -286,15 +346,20 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
   </form>
 
   <?php if (!$activityTotal): ?>
-    <p class="muted">Nothing changed status on <?= e($activityDay) ?>.</p>
+    <p class="muted">Nothing changed status on <?= e(date('D, M j', strtotime($activityDay))) ?>.</p>
   <?php else: ?>
+    <?php // The phase headings only when the day has more than one phase in it (W16):
+          // a day of nothing but shots needs no "Production · 10" under the title. ?>
+    <?php $bucketsUsed = count(array_filter([$activity['asset'], $activity['shot'], $activity['project']])); ?>
     <?php foreach (['asset' => 'Pre-production', 'shot' => 'Production', 'project' => 'Post-production'] as $bucket => $label): ?>
       <?php $rowsA = $activity[$bucket]; if (!$rowsA) continue; ?>
+      <?php if ($bucketsUsed > 1): ?>
       <h4 class="phase-head"><?= e($label) ?> <span class="muted small">· <?= count($rowsA) ?></span></h4>
+      <?php endif; ?>
       <table class="activity-table">
         <thead>
           <tr><th><?= $bucket === 'shot' ? 'Shot' : ($bucket === 'asset' ? 'Asset' : 'Deliverable') ?></th>
-              <th>Department</th><th>Was</th><th></th><th>Now</th><th>Type</th><th>Who</th><th>Source</th></tr>
+              <th>Department</th><th>From</th><th></th><th>To</th><th>Type</th><th>Status today</th><th>Source</th></tr>
         </thead>
         <tbody>
         <?php foreach ($rowsA as $a): ?>
@@ -304,21 +369,28 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
             <td class="muted"><?= e($a['old_status_name'] ?: 'nothing recorded') ?></td>
             <td class="muted">&rarr;</td>
             <td><strong><?= e($a['new_status_name'] ?: 'cleared') ?></strong></td>
-            <td class="<?= e(change_type_class($a['change_type'])) ?>"><?= e(ucfirst($a['change_type'])) ?></td>
-            <td class="muted"><?= e($a['crew_name'] ?: '—') ?></td>
-            <td class="muted small"><?= e($a['source'] === 'import' ? 'Plaky import' : ($a['source'] === 'grid' ? 'Tracking grid' : 'Item page')) ?><?php
-              if (!empty($a['changed_by'])): ?> · <?= e($a['changed_by']) ?><?php endif; ?></td>
+            <?php // W18: Approved, Delivered, Retake, or a dash for everything else. ?>
+            <td class="<?= e(change_type_class($a['change_type'])) ?>"><?= e($a['change_type'] === 'other' ? '—' : ucfirst($a['change_type'])) ?></td>
+            <td><?php if ($a['current_status_name'] !== null): ?>
+                  <span class="<?= e(change_type_class((string)$a['current_maps_to'])) ?>"><?= e($a['current_status_name']) ?></span>
+                <?php else: ?><span class="muted">—</span><?php endif; ?></td>
+            <?php // "Who" (the task's assignee) removed, David 2026-12-07: Source already names who changed it. ?>
+            <?php // David, 2026-12-07: "keep 'Spell' and the people who changed the
+                  // status". Every screen that moves a status today is part of Spell;
+                  // only imports keep their own name, since they were not.
+                  // W20 (David, 2026-12-07): "Spell · Renata Ruiz", and "Bulk import"
+                  // for imports. ?>
+            <td class="muted small"><?php if ($a['source'] === 'import'): ?>Bulk import<?php else: ?>Spell<?php
+              if (!empty($a['changed_by'])): ?> · <?= e($a['changed_by']) ?><?php endif; endif; ?></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
       </table>
     <?php endforeach; ?>
     <p class="muted small">
-      <strong>Type</strong> is worked out from your own status vocabulary, not from the words in
-      a name: <em>approved</em> and <em>delivered</em> follow <code>maps_to</code>, and
-      <em>retake</em> means the work had reached delivered or approved and is now neither,
-      so it is caught whatever the show happens to call that state.
-      <strong>Source</strong> separates an import moving 140 rows from a person moving one.
+      <?php // W18 (David, 2026-12-07): the exact wording. ?>
+      Type shows what each change means for progress. Approved: signed off. Delivered: handed in,
+      waiting for review. Retake: sent back for changes. A dash: still being worked on.
     </p>
   <?php endif; ?>
 <?php endif; ?>
@@ -329,7 +401,9 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
     <a href="crew.php?project=<?= $projectId ?>">crew screen</a>.</p>
 <?php else: ?>
   <table class="review-table">
-    <tr><th>Who</th><th class="num">Tasks</th><th class="num">Still to do</th><th>Runs</th></tr>
+    <?php // W22 (David, 2026-12-07): Artist, Total, Done, Open, Overdue, Due dates. ?>
+    <tr><th>Artist</th><th class="num">Total</th><th class="num">Done</th><th class="num">Open</th>
+        <th class="num">Overdue</th><th>Due dates</th></tr>
     <?php foreach ($workload as $w):
       // A number that opens the tasks behind it (David, 2026-11-16: "if you click
       // the number you can see the list of those tasks missing"), from
@@ -346,8 +420,16 @@ if ($unmatched) $attention[] = [$unmatched . ' imported name or status didn\'t m
       <td><strong><?= e($w['name']) ?></strong>
         <?php if ((int)$w['is_placeholder'] === 1): ?><span class="est-tag">slot</span><?php endif; ?></td>
       <td class="num"><?= $wlCell((int)$w['tasks'], 'tasks', 'tasks') ?></td>
-      <td class="num"><?= $wlCell((int)$w['remaining'], 'remaining', 'still to do', true) ?></td>
-      <td class="muted small"><?= e($w['first_start']) ?> → <?= e($w['last_end']) ?></td>
+      <td class="num"><?= $wlCell(max(0, (int)$w['tasks'] - (int)$w['remaining']), 'done', 'done') ?></td>
+      <td class="num"><?= $wlCell((int)$w['remaining'], 'remaining', 'open', true) ?></td>
+      <td class="num<?= (int)$w['overdue'] > 0 ? ' err' : '' ?>"><?= $wlCell((int)$w['overdue'], 'overdue', 'overdue') ?></td>
+      <?php // Dates in words (David, 2026-12-07): "Oct 29 → Nov 19", the year only
+            // when it is not this one. ?>
+      <?php $wlDay = function ($d) use ($today) {
+                if (!$d) return '—';
+                return date(substr($d, 0, 4) === substr($today, 0, 4) ? 'M j' : 'M j, Y', strtotime($d));
+            }; ?>
+      <td class="muted small"><?= e($wlDay($w['first_start'])) ?> → <?= e($wlDay($w['last_end'])) ?></td>
     </tr>
     <?php endforeach; ?>
   </table>

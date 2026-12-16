@@ -315,8 +315,8 @@ function realm_camp_brief(PDO $pdo, int $projectId): array {
  * (a status id, 0 for nothing recorded yet, -1 where the step does not apply).
  * Who is on each cell is not sent.
  *
- * $scope is 'shot', 'asset' or 'project' (the screen's Production,
- * Pre-production and Post-production tabs); anything else picks the first of
+ * $scope is 'shot', 'asset', 'episode' or 'project' (the screen's Production,
+ * Pre-production, Per episode and Post-production tabs); anything else picks the first of
  * shots, assets that the show has any of.
  */
 function realm_camp_tracking(PDO $pdo, int $projectId, string $scope): array {
@@ -332,7 +332,12 @@ function realm_camp_tracking(PDO $pdo, int $projectId, string $scope): array {
     $q = $pdo->prepare("SELECT COUNT(*) FROM pipeline_steps WHERE project_id = ? AND applies_to = 'project'");
     $q->execute([$projectId]);
     $counts['project'] = (int)$q->fetchColumn();
-    if (!in_array($scope, ['shot', 'asset', 'project'], true)) {
+    // Departments done once per episode (David, 2026-12-14), the grid's
+    // 'episode' scope: a row per episode. Counted as departments, like 'project'.
+    $q = $pdo->prepare("SELECT COUNT(*) FROM pipeline_steps WHERE project_id = ? AND applies_to = 'episode'");
+    $q->execute([$projectId]);
+    $counts['episode'] = (int)$q->fetchColumn();
+    if (!in_array($scope, ['shot', 'asset', 'episode', 'project'], true)) {
         $scope = $counts['shot'] > 0 ? 'shot' : ($counts['asset'] > 0 ? 'asset' : 'shot');
     }
 

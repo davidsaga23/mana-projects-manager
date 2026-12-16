@@ -222,6 +222,10 @@ td.num, th.num { font-variant-numeric: tabular-nums; }
 
 .status { padding: 2px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; }
 .status-setup   { background: var(--chip-indigo-bg); color: var(--chip-indigo-ink); }
+/* Sign-off (migration 111, David 2026-12-01): frozen, waiting for the first
+   kick-off approval. Teal sits between setup's indigo and active's green and no
+   other status chip uses it. */
+.status-signoff { background: var(--chip-teal-bg); color: var(--chip-teal-ink); }
 .status-active  { background: var(--ok-tint); color: var(--ok); }
 .status-on_hold { background: var(--warn-tint); color: var(--warn); }
 .status-wrapped { background: var(--surface-3); color: var(--text-2); }
@@ -776,11 +780,13 @@ p.crumb a { white-space: normal; }
 .cat-chip-asset   { background: var(--chip-teal-bg); color: var(--chip-teal-ink); }
 .cat-chip-both    { background: var(--chip-violet-bg); color: var(--chip-violet-ink); }
 .cat-chip-project { background: var(--chip-orange-bg); color: var(--chip-orange-ink); }
+.cat-chip-episode { background: var(--chip-indigo-bg); color: var(--chip-indigo-ink); } /* one per episode, 2026-12-14 */
 .cat-row td:first-child { border-left: 3px solid transparent; }
 .cat-row.cat-shot    td:first-child { border-left-color: var(--step-default); }
 .cat-row.cat-asset   td:first-child { border-left-color: var(--chip-teal-ink); }
 .cat-row.cat-both    td:first-child { border-left-color: var(--chip-violet-ink); }
 .cat-row.cat-project td:first-child { border-left-color: var(--chip-orange-ink); }
+.cat-row.cat-episode td:first-child { border-left-color: var(--chip-indigo-ink); }
 .step-filter {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md);
@@ -1214,10 +1220,12 @@ button.linkish:hover { background: none; color: var(--primary-hover); }
    width: auto against the global `select { width: 100% }`, which would otherwise
    stretch it across the bar. */
 .proj-switch {
-  width: auto; margin: 0; padding: 1px 4px; font-size: inherit; font-weight: 700;
+  width: auto; margin: 0; padding: 1px 4px; font-size: 17px; font-weight: 700;
   color: var(--text); background: none; border: 1px solid transparent;
-  border-radius: var(--radius-sm); cursor: pointer; max-width: 42ch;
+  border-radius: var(--radius-sm); cursor: pointer; max-width: min(64ch, 100%);
 }
+/* The project name, bigger and never cut off (David, 2026-12-15). */
+.proj-bar-title > strong { font-size: 17px; }
 .proj-switch:hover, .proj-switch:focus-visible {
   border-color: var(--border-strong); background: var(--surface-2);
 }
@@ -1290,6 +1298,9 @@ code.proj-chip { font-weight: 700; padding: 1px 7px; border-radius: 5px;
 /* Dashboard — hero, primary step, KPI tiles, step cards, breakdown grid */
 .dash-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
 .dash-hero .wizard-title { margin-bottom: 4px; }
+/* Today in the page's own ink, so it never reads as one more deadline (W1). */
+.dash-hero .dash-today { color: var(--text); }
+.dash-hero .dash-due-today { color: var(--danger); }
 
 .dash-primary {
   background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius-lg);
@@ -1345,6 +1356,8 @@ code.proj-chip { font-weight: 700; padding: 1px 7px; border-radius: 5px;
 .mini-bar span { display: block; height: 100%; border-radius: 3px; }
 .mini-num { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mini-total { font-size: 13px; color: var(--muted); font-weight: 400; }
+/* The Total row under several episodes (W14): a rule above it, and bold. */
+.grid-table tr.grid-total td { border-top: 2px solid var(--border); font-weight: 600; }
 .mini-pace { margin-top: 8px; font-size: 12.5px; color: var(--text-2); border-top: 1px solid var(--border-soft); padding-top: 7px; }
 
 /* A wide table gets its own scroll box. overflow-x: auto forces overflow-y to
@@ -1686,6 +1699,14 @@ button:focus-visible, a.button:focus-visible, .row-btn:focus-visible {
 .info-tip-body::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
 .info-tip:hover .info-tip-body, .info-tip:focus .info-tip-body,
 .info-tip:focus-within .info-tip-body { display: block; }
+/* Opens leftwards, for an "i" near the right edge of a table. */
+.info-tip-left .info-tip-body { left: auto; right: 0; }
+/* In a table header (David, 2026-12-01: "better align the I hovers"): the header
+   is small capitals, so the icon is a lowercase "i", a size smaller, and sits on
+   the capitals' middle rather than below it. */
+.info-tip-i { text-transform: none; }
+th .info-tip { margin-left: 5px; vertical-align: -2px; line-height: 1; }
+th .info-tip-i { box-sizing: border-box; width: 14px; height: 14px; font-size: 10px; line-height: 12px; }
 /* The project Overview's title with its three exports at the right. */
 .project-head { align-items: center; margin: 4px 0 14px; }
 .project-head .export-row { margin: 0; }
@@ -1975,6 +1996,10 @@ svg.trend { margin: 0; }
 .mywork-table .due-cell { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
 .mywork-table .due-cell .due-date { min-width: 78px; white-space: nowrap; }
 .log-form, .snooze-form { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+/* The inline due date on My tasks (2026-12-15): a date box that saves on change. */
+.due-form { margin: 0; }
+.due-form .due-input { width: 138px; padding: 4px 6px; font-size: 13px; margin: 0; }
+.due-form .due-input.is-late { color: var(--err, #e74c3c); border-color: var(--err, #e74c3c); }
 .log-form .hrs-input { width: 62px; padding: 4px 6px; font-size: 13px; }
 .log-form .day-input, .snooze-form .day-input { width: 138px; padding: 4px 6px; font-size: 13px; }
 .log-form button, .snooze-form button { margin-top: 0; padding: 4px 10px; font-size: 13px; }
@@ -2090,9 +2115,18 @@ svg.trend { margin: 0; }
 .sv-head.sv-locked .sv-big { color: var(--danger); }
 .sv-head.sv-risk { background: var(--warn-tint); border-color: var(--warn-border); }
 .sv-head.sv-risk .sv-big { color: var(--warn); }
-.sv-reserve { display: flex; height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; margin: 8px 0 4px; }
+.sv-reserve { position: relative; display: flex; height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; margin: 8px 0 4px; }
 .sv-reserve i { display: block; height: 100%; }
 .sv-r-locked { background: var(--danger); } .sv-r-risk { background: var(--warn); } .sv-r-left { background: var(--ok); }
+/* The overruns eat the reserve (David, 2026-12-08): green is only what is left of
+   it; past it, a white mark shows where it ran out. A reserve that is itself
+   negative (budget below the plan) is drawn first, in a darker red. */
+.sv-r-short { background: var(--danger-border); }
+.sv-reserve b.sv-r-mark { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
+.sv-reserve-key i.sv-r-mark-key { width: 2px; height: 11px; border-radius: 0; background: var(--text); }
+/* "Departments over budget": the list alone, 50% bigger (David, 2026-12-08). */
+.sv-over-list ul, .sv-over-list > span.muted { font-size: 19.5px; }
+.sv-over-list ul { margin-top: 8px; }
 /* The colour key under the reserve bar. */
 .sv-reserve-key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 6px; vertical-align: -1px; }
 .sv-reserve-key i:first-child { margin-left: 0; }
@@ -2125,6 +2159,82 @@ svg.trend { margin: 0; }
 .sv-how > summary { cursor: pointer; font-size: 13px; color: var(--primary); }
 .sv-how ul { color: var(--text-2); font-size: 13px; max-width: 100ch; }
 @media (max-width: 760px) { .sv-heads { grid-template-columns: 1fr; } }
+
+/* Finance Overview, "The money" drawn as bars (finance_project.php, David
+   2026-12-08, "option C"): budget, projection and invoiced on ONE scale, so the
+   lengths compare directly. Each track draws its own white budget mark running
+   9px past top and bottom, which, with the 18px row gap, joins into one line
+   down all three bars without an overlay that would break on a phone. */
+.money-bars { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 30px 22px 20px; display: flex; flex-direction: column; gap: 18px; margin-bottom: 10px; }
+.mb-row { display: grid; grid-template-columns: 210px minmax(0, 1fr) 250px; gap: 20px; align-items: center; }
+.mb-name, .mb-figs { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mb-name strong { font-size: 15px; }
+.mb-figs strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.mb-track { position: relative; height: 22px; border-radius: 4px; background: var(--surface-3); }
+.mb-track > i, .mb-fill { position: absolute; top: 0; bottom: 0; left: 0; }
+.mb-fill { right: 0; display: flex; }
+.mb-fill > i { display: block; height: 100%; flex: none; position: relative; }
+.mb-fill > i:first-child { border-radius: 4px 0 0 4px; }
+.mb-budget { background: var(--chip-grey-bg); border: 1px solid var(--faint); border-radius: 4px 0 0 4px; box-sizing: border-box; }
+.money-bars .mb-people { background: var(--primary); }
+.money-bars .mb-other  { background: var(--violet); }
+.money-bars .mb-studio { background: var(--chip-teal-ink); }
+.money-bars .mb-paid   { background: var(--ok); }
+.money-bars .mb-unpaid { background: var(--ok-border); }
+.money-bars .mb-over   { background: repeating-linear-gradient(135deg, var(--danger) 0 3px, transparent 3px 7px); }
+/* The forecast bar is ORANGE (David, 2026-12-15: "let's change the color on one of
+   these so there's no confusion"): the lavender it had read as the violet of
+   "other". Orange is the one hue no other piece of these bars uses. */
+.money-bars .mb-commit { background: var(--chip-orange-ink); }
+.money-bars .mb-tocome { background: var(--chip-orange-bg); }
+/* EVERY BAR EXPLAINS ITSELF (David, 2026-12-08). Hover a piece for what it is:
+   the box is the piece's own data-tip, drawn in CSS, line breaks kept. Each row
+   is a <details>, so a click opens the list its total is the sum of; the
+   browser does the opening, so it works with no script, by keyboard and on a
+   phone (where a tap opens the list). */
+.money-bars [data-tip]:hover { filter: brightness(1.2); }
+.money-bars [data-tip]:hover::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%);
+  z-index: 20; width: max-content; max-width: 260px; padding: 7px 10px; border-radius: var(--radius);
+  background: var(--tooltip); color: var(--on-accent); box-shadow: var(--shadow-pop);
+  font-size: 12.5px; font-weight: 400; font-style: normal; line-height: 1.45; white-space: pre-line; text-align: left; pointer-events: none;
+}
+.mb-wrap > summary { list-style: none; cursor: pointer; }
+.mb-wrap > summary::-webkit-details-marker { display: none; }
+.mb-wrap > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 6px; border-radius: 4px; }
+.mb-wrap > summary .mb-name strong::after { content: "\25BE"; display: inline-block; margin-left: 7px; font-size: 12px; color: var(--faint); transition: transform var(--ease); }
+.mb-wrap[open] > summary .mb-name strong::after { transform: rotate(180deg); }
+.mb-wrap > summary:hover .mb-name strong::after { color: var(--text); }
+.mb-list { margin: 14px 0 6px; padding: 10px 14px; background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: var(--radius-md); overflow-x: auto; }
+.mb-list table { background: transparent; font-size: 13px; min-width: 560px; }
+.mb-list tfoot th { border-top: 1px solid var(--border); }
+.mb-list p { margin: 8px 0 2px; }
+.mb-list i.mb-key { display: inline-block; width: 10px; height: 8px; border-radius: 2px; margin-right: 7px; }
+.mb-track > .mb-plan { top: -9px; bottom: -9px; width: 2px; margin-left: -1px; background: var(--text); }
+.mb-plan span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font-size: 12px; font-style: normal; white-space: nowrap; color: var(--text-2); }
+.mb-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--text-2); padding-left: 230px; }
+.mb-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.mb-legend i { display: inline-block; width: 12px; height: 9px; border-radius: 2px; }
+.mb-legend i.mb-key-plan { width: 2px; height: 12px; background: var(--text); border-radius: 0; }
+.mb-finals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mb-finals > div, .mb-finals > .mb-paid-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-soft); }
+.mb-finals > .mb-paid-card { color: inherit; text-decoration: none; background: var(--surface-2); }
+.mb-finals > .mb-paid-card:hover { border-color: var(--border-strong); }
+.mb-finals > div > div, .mb-finals > .mb-paid-card > div { display: flex; flex-direction: column; gap: 1px; }
+.mb-finals strong { font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mb-finals > .tile-pending { background: var(--warn-tint); border-color: var(--warn-border); }
+.mb-finals > .tile-final   { background: var(--ok-tint); border-color: var(--ok-border); }
+/* A phone: name and amount sit side by side above a full-width bar. */
+@media (max-width: 760px) {
+  .money-bars { padding: 28px 14px 16px; }
+  .mb-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name figs" "bar bar"; gap: 6px 12px; align-items: start; }
+  .mb-name { grid-area: name; } .mb-figs { grid-area: figs; text-align: right; } .mb-track { grid-area: bar; }
+  .mb-wrap + .mb-wrap .mb-track { margin-top: 4px; }
+  .mb-legend { padding-left: 0; }
+  .mb-track > .mb-plan { top: -4px; bottom: -4px; }
+  .mb-plan span { display: none; }
+  .mb-finals { grid-template-columns: 1fr; }
+}
 
 /* Status-change log on the dashboard. */
 .phase-head { margin: 18px 0 6px; font-size: 14px; }
@@ -2526,6 +2636,11 @@ body.lightbox-lock { overflow: hidden; }
 /* Saturday and Sunday named as such, so the letters agree with the shading
    rather than leaving you to match them up. */
 .tl-chart .tl-dow-end { fill: var(--muted); }
+/* Public holidays (the studio Calendar's US holidays): amber, never mistaken
+   for a weekend. Same amber on the project timeline, Bookings and Days off
+   (David, 2026-12-10). */
+.tl-chart .tl-holiday { fill: var(--warn-strong); fill-opacity: .16; }
+.tl-chart .tl-dow-holiday { fill: var(--warn-strong); font-weight: 700; }
 /* Milestone markers: grabbable, and big enough to look it. */
 .tl-chart .tl-ms-hit { fill: transparent; }
 .tl-chart .tl-ms-g.is-draggable { cursor: ew-resize; }
@@ -2750,6 +2865,12 @@ body.lightbox-lock { overflow: hidden; }
    whatever belongs to the other tab is hidden by the script. The attribute
    rule beats each control's own display. */
 .bk-tabs { margin: 6px 0 12px; }
+/* Timeline and Calendar are buttons, Days off is a link (drawn by the server).
+   Every button carries the site-wide 16px top margin, so the link sat higher
+   (David, 2026-12-09: "let's better align Days off"). Same box for all three,
+   whether the page is the timeline or the Days off tab. */
+.bk-tabs .panel-tab { margin-top: 0; border-radius: 0; font-family: inherit; line-height: 1.4;
+  display: inline-flex; align-items: center; gap: 5px; }
 [data-tab-only][hidden] { display: none; }
 .bk-cal-nav { display: inline-flex; align-items: center; gap: 6px; }
 .bk-cal-month { margin-left: 6px; font-size: 15px; letter-spacing: -.01em; min-width: 9.5em; }
@@ -2773,6 +2894,10 @@ body.lightbox-lock { overflow: hidden; }
 }
 .bk-cal-day.is-sun { border-right: none; }
 .bk-cal-day.is-shut { background: var(--surface-2); }
+.bk-cal-day.is-holiday { background: var(--warn-tint); box-shadow: inset 0 3px 0 var(--warn-strong); }
+.bk-cal-day.is-holiday .bk-cal-num, .bk-cal-day.is-holiday .bk-cal-holiday { color: var(--warn-strong); font-weight: 600; }
+.bk-holiday { position: absolute; top: 0; bottom: 0; background: var(--warn-tint);
+  border-left: 1px solid var(--warn-border); border-right: 1px solid var(--warn-border); }
 .bk-cal-day.is-other > * { opacity: .45; }
 .bk-cal-date { display: flex; align-items: center; gap: 6px; margin: 0 2px 4px; min-height: 22px; }
 .bk-cal-num { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
@@ -5534,3 +5659,60 @@ html.rq-app { touch-action: pan-x pan-y; }
 .version-reply-say { margin-right: auto; color: var(--muted); }
 .version-reply-say.err { color: var(--danger); }
 .version-reply-actions button { min-height: 28px; padding: 3px 12px; font-size: 12.5px; }
+
+/* Editing your own comment in place (2026-12-02): the box sits where the text was. */
+.comment-edit-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.comment-edit-box textarea { flex: 1 1 100%; width: 100%; }
+
+/* My tasks: the Production tasks heading with its status filter beside it (2026-12-03). */
+.mytasks-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.mytasks-head h3 { margin-right: 4px; }
+
+/* Reviews: a note chip opens that version in the viewer (2026-12-09). */
+button.rq-vnote { min-height: 0; margin: 0; cursor: pointer; font-weight: 500; }
+button.rq-vnote:hover { border-color: var(--warn); filter: brightness(1.15); }
+button.rq-vnote.is-loading { opacity: .6; cursor: progress; }
+
+/* Studio finances: its two tabs, and the Cashflow tab (2026-12-09). */
+.studio-finance-tabs { margin: 4px 0 16px; border-bottom: 1px solid var(--border); }
+.cashflow-kpis { margin: 12px 0 16px; }
+.cashflow-table tr.cashflow-current td { background: var(--surface-2); }
+.cashflow-bar-col { width: 160px; }
+.cashflow-bar { display: block; height: 6px; border-radius: 3px; margin: 2px 0; }
+.cashflow-bar-out { background: var(--danger); }
+.cashflow-bar-in { background: var(--ok); }
+.cashflow-key { display: inline-block; width: 14px; height: 6px; border-radius: 3px; vertical-align: middle; }
+
+/* My tasks: the Show finished switch and the finished rows (2026-12-09). */
+.mytasks-finished-form { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: 0 0 .6rem; }
+.mytasks-finished-form label { display: inline-flex; gap: .35rem; align-items: center; margin: 0; }
+tr.row-finished td { opacity: .62; }
+tr.row-finished:hover td { opacity: 1; }
+/* Cashflow: figures that open what they add up, the money-in pencil (2026-12-10). */
+button.cashflow-open { background: none; border: 0; padding: 0; margin: 0; min-height: 0; color: var(--primary);
+  font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+button.cashflow-open[aria-expanded="true"] { text-decoration-style: solid; }
+button.cashflow-pencil { background: none; border: 0; padding: 0 2px; margin: 0 0 0 6px; min-height: 0;
+  color: var(--muted); cursor: pointer; font-size: 14px; }
+button.cashflow-pencil:hover { color: var(--text); }
+.cashflow-in-form { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; margin: 0; }
+.cashflow-in-form input[type=number] { width: 120px; text-align: right; margin: 0; }
+.cashflow-in-form button { margin: 0; }
+tr.cashflow-detail > td { background: var(--surface-2); padding: 8px 14px 12px; }
+.cashflow-detail-table { width: 100%; font-size: 13px; }
+.cashflow-detail-table tfoot td { border-top: 1px solid var(--border); }
+.cashflow-in-form[hidden], .cashflow-in-show[hidden], tr.cashflow-detail[hidden] { display: none; }
+/* Finance Overview: the verdict and the savings card side by side (2026-12-10). */
+.sv-verdicts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin-top: 10px; }
+.sv-verdicts .sv-verdict { margin: 0; }
+/* The department card is a link to the table (2026-12-15): keep its text colours. */
+a.sv-verdict { display: block; color: inherit; text-decoration: none; }
+a.sv-verdict:hover { border-color: var(--border-strong); }
+.sv-result { margin: 2px 0 0; font-size: 18px; }
+@media (max-width: 760px) { .sv-verdicts { grid-template-columns: 1fr; } }
+
+/* Expense projection: the day / second picker beside a rate (2026-12-14). */
+select.rate-unit-pick { width: auto; min-height: 0; padding: .1rem .3rem; font-size: .8rem; margin: 0; }
+
+/* Finance Overview: the "Cost by department" heading over the department table (2026-12-15). */
+.sv-table-title { margin: 1.2rem 0 .5rem; }

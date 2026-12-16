@@ -311,6 +311,9 @@ function schedule_draft_dialog(array $plan, array $project, bool $schemaReady, i
             <span class="est-tag">one band</span>
           <?php elseif ($s['mode'] === 'project'): ?>
             <span class="muted">one deliverable</span>
+          <?php elseif ($s['mode'] === 'episode'): ?>
+            <?php // One per episode (2026-12-14): how many of the show's episodes are placed. ?>
+            <?= (int)$s['scheduled'] ?> <span class="muted">of <?= (int)$s['items_total'] ?> episode<?= (int)$s['items_total'] === 1 ? '' : 's' ?></span>
           <?php else: ?>
             <?= (int)$s['scheduled'] ?> <span class="muted">of <?= (int)$s['items_total'] ?></span>
           <?php endif; ?>

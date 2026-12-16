@@ -174,15 +174,21 @@ try {
 
     $kind   = substr($itemKey, 0, 1);
     $itemId = (int)substr($itemKey, 1);
-    if (!in_array($kind, ['s', 'a', 'p'], true) || $itemId <= 0) {
+    // 'e' is one episode's task (includes/episodes.php, 2026-12-14). Its key
+    // leads with the project id, so it takes the 'p' check, then the episode
+    // must be one of this show's.
+    if (!in_array($kind, ['s', 'a', 'p', 'e'], true) || $itemId <= 0) {
         throw new RuntimeException('That item reference is not one this screen can set.');
     }
-    $scope   = ['s' => 'shot', 'a' => 'asset', 'p' => 'project'][$kind];
+    $scope   = ['s' => 'shot', 'a' => 'asset', 'p' => 'project', 'e' => 'episode'][$kind];
     $itemRow = ['asset_type' => null];
 
-    if ($kind === 'p') {
+    if ($kind === 'p' || $kind === 'e') {
         if ($itemId !== $projectId) {
             throw new RuntimeException('That deliverable belongs to a different project.');
+        }
+        if ($kind === 'e' && episode_by_key($pdo, $projectId, $itemKey) === null) {
+            throw new RuntimeException('That episode is not part of this project.');
         }
     } else {
         $table = $kind === 's' ? 'shots' : 'assets';
@@ -229,7 +235,7 @@ try {
      * repeats: a notification is a record of a moment, and a step renamed next
      * week must not rewrite what it said today.
      */
-    $taskName = function () use ($pdo, $step, $kind, $itemId): string {
+    $taskName = function () use ($pdo, $step, $kind, $itemId, $itemKey): string {
         $name = '';
         if ($kind === 's') {
             $q = $pdo->prepare('SELECT shot_code FROM shots WHERE id = ?');
@@ -239,6 +245,10 @@ try {
             $q = $pdo->prepare('SELECT name FROM assets WHERE id = ?');
             $q->execute([$itemId]);
             $name = (string)$q->fetchColumn();
+        } elseif ($kind === 'e') {
+            // "Animatic on EP01": which episode is the whole point of the task.
+            $ep = episode_by_key($pdo, (int)$step['project_id'], $itemKey);
+            $name = $ep !== null && $ep['label'] !== '' ? $ep['label'] : '';
         }
         return $name !== '' ? ($step['name'] . ' on ' . $name) : (string)$step['name'];
     };
@@ -328,7 +338,17 @@ try {
     // Everything past here is Production's. require_login_json() has already
     // refused the POST for anybody else; this is the second lock, so the reason
     // sits beside the code it protects.
-    if (!can_edit()) throw new RuntimeException('Your account cannot change this.');
+    //
+    // ONE EXCEPTION: THE LINK, ON YOUR OWN TASK (David, 2026-12-02: "let's allow artists to edit the link column in both context").
+    // The artist is the one holding the file, so pointing the task at where it
+    // lives is theirs to do. Only `field=link`, and only on a task they are on
+    // ($isMine(), the same lock their status uses); a note, a date or an
+    // assignee is still Production's.
+    $artistLink = isset($_POST['set_text']) && (string)($_POST['field'] ?? '') === 'link';
+    if (!can_edit()) {
+        if (!$artistLink) throw new RuntimeException('Your account cannot change this.');
+        if (!$isMine()) throw new RuntimeException('That task is not assigned to you.');
+    }
 
     // ---- who it belongs to -------------------------------------------------
     if (isset($_POST['set_crew'])) {

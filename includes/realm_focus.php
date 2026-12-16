@@ -94,7 +94,7 @@ function realm_focus_tasks(PDO $pdo, int $crewId): array {
                     s.episode, s.shot_code, a.name AS asset_name, sc.end_date,
                     st.name AS status_name, st.color AS status_color, st.is_blocked
                FROM progress pr
-               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup')
+               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff')
                JOIN pipeline_steps ps ON ps.id = pr.step_id
                LEFT JOIN shots  s ON s.id = pr.shot_id
                LEFT JOIN assets a ON a.id = pr.asset_id
@@ -124,6 +124,8 @@ function realm_focus_tasks(PDO $pdo, int $crewId): array {
             $what = (string)($r['shot_code'] ?? '') !== ''
                 ? (function_exists('shot_label') ? shot_label($r['episode'], $r['shot_code']) : (string)$r['shot_code'])
                 : (string)($r['asset_name'] ?? '');
+            // One episode's task (2026-12-14) is named by its episode.
+            if ($what === '' && function_exists('episode_task_label')) $what = episode_task_label($r['item_key'] ?? null);
             $mins = (int)($logged[(int)$r['id']] ?? 0);
             $out[] = [
                 'key'     => 'p:' . (int)$r['id'],

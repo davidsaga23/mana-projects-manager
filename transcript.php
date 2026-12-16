@@ -68,7 +68,7 @@ $boardUrl = $projectId ? 'tasks.php?project=' . $projectId : 'alltasks.php';
 // omitting it would put these shows above the active ones.
 $projects = $pdo->query(
     "SELECT id, code, name FROM projects WHERE status <> 'archived'
-      ORDER BY FIELD(status, 'active','setup','on_hold','wrapped','postmortem'), name"
+      ORDER BY FIELD(status, 'active','setup','signoff','on_hold','wrapped','postmortem'), name"
 )->fetchAll();
 $userId    = (int)($_SESSION['user_id'] ?? 0);
 $ready     = column_exists($pdo, 'tickets', 'id');
@@ -184,17 +184,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create'])) {
             $priority = in_array($r['priority'] ?? '', ticket_priorities(), true)
                       ? $r['priority'] : 'medium';
             $type = ($r['type'] ?? 'task') === 'ticket' ? 'ticket' : 'task';
+            // The Due column (David, 2026-12-15). Blank is no due date.
+            $due = ai_clean_date((string)($r['due_date'] ?? ''));
 
             $seq = next_ticket_seq($pdo, $to);     // 0 when there is no project
             $pdo->prepare(
                 'INSERT INTO tickets
                    (project_id, seq, type, title, description, status_id, priority,
-                    assigned_crew_id, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    assigned_crew_id, created_by, due_date)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute([
                 $to ?: null, $seq, $type, mb_substr($title, 0, 255),
                 trim((string)($r['description'] ?? '')) ?: null,
                 $to ? $firstCol[$to] : null, $priority, $crewId, $userId ?: null,
+                $due !== '' ? $due : null,
             ]);
             $made++;
             if ($to) {
@@ -214,7 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create'])) {
                     'title'    => mb_substr($title, 0, 255),
                     'project'  => $to ? ($known[$to]['code'] . ' · ' . $known[$to]['name']) : '',
                     'priority' => $priority,
-                    'due'      => null,   // transcript cards carry no due date yet
+                    'due'      => $due !== '' ? $due : null,
                     'url'      => ticket_url($newId),
                 ];
             }
@@ -307,7 +310,7 @@ require __DIR__ . '/includes/header.php';
 
 <?php elseif (!$found): ?>
 
-  <form method="post" enctype="multipart/form-data" class="stack">
+  <form method="post" enctype="multipart/form-data" class="stack" id="transcript-read">
     <input type="hidden" name="read" value="1">
     <label>Transcript (.md or .txt)
       <input type="file" name="file" accept=".md,.txt,.markdown,text/plain,text/markdown" required
@@ -317,14 +320,69 @@ require __DIR__ . '/includes/header.php';
     <div class="actions">
       <button type="submit" <?= can_edit() ? '' : 'disabled' ?>>Read it →</button>
     </div>
+    <?php // A PROGRESS BAR WHILE IT READS (David, 2026-12-02: "is it possible to add
+          // a progress bar when processing the transcripts?"). ⚠ AN ESTIMATE, and it
+          // says so: the page is one request that waits for Anthropic's answer, and
+          // nothing reports how far along that answer is. So the bar runs on a
+          // guess from the file's size (about 12 s plus 2.5 s per 10 KB), slows
+          // down as it nears the end rather than ever claiming to be done, and the
+          // list replacing this page is what "finished" looks like. ?>
+    <div class="transcript-progress" hidden aria-live="polite">
+      <div class="transcript-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span></span>
+      </div>
+      <p class="muted small"><span data-tp-said>Sending the transcript…</span>
+        <span data-tp-time></span></p>
+    </div>
   </form>
+  <style>
+    .transcript-progress { max-width: 620px; }
+    .transcript-bar { height: 10px; border-radius: 6px; background: var(--border); overflow: hidden; }
+    .transcript-bar span { display: block; height: 100%; width: 0; background: var(--primary);
+                           border-radius: 6px; transition: width .4s linear; }
+  </style>
+  <script>
+  (function () {
+    var form = document.getElementById('transcript-read');
+    if (!form) return;
+    form.addEventListener('submit', function () {
+      var input = form.querySelector('input[type="file"]');
+      var size = input && input.files && input.files[0] ? input.files[0].size : 20000;
+      var est = Math.min(120, 12 + 2.5 * size / 10240);   // seconds, a guess
+      var box = form.querySelector('.transcript-progress');
+      var bar = box.querySelector('.transcript-bar');
+      var fill = bar.querySelector('span');
+      var said = box.querySelector('[data-tp-said]');
+      var time = box.querySelector('[data-tp-time]');
+      var btn = form.querySelector('button[type="submit"]');
+      // Disabled AFTER the submit has started, so the click still posts.
+      setTimeout(function () { if (btn) { btn.disabled = true; btn.textContent = 'Reading…'; } }, 0);
+      box.hidden = false;
+      var t0 = Date.now();
+      function tick() {
+        var t = (Date.now() - t0) / 1000;
+        // Steady to 90% by the estimate, then creeping towards 99% and never past it.
+        var pct = t < est ? 90 * t / est : 90 + 9 * (1 - Math.exp(-(t - est) / est));
+        fill.style.width = pct.toFixed(1) + '%';
+        bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+        said.textContent = t < 3 ? 'Sending the transcript…'
+                         : t < est ? 'Reading the meeting and picking out the action items…'
+                         : 'Taking longer than usual, still reading…';
+        var left = Math.max(0, Math.round(est - t));
+        time.textContent = t < est ? '· about ' + left + ' s left (an estimate)' : '· ' + Math.round(t) + ' s so far';
+      }
+      tick();
+      setInterval(tick, 500);
+    });
+  })();
+  </script>
 
   <div class="flash flash-warn" style="margin-top:18px">
     <p><strong>This sends the transcript to Anthropic.</strong> It is the only thing in this
        platform that sends anything outside this server, so it is worth saying plainly: the text of
        the meeting leaves the building to be read, and it costs a small amount per use.</p>
     <p class="small">Nothing is created from it until you have seen the list and pressed the button.
-       A long transcript takes <strong>up to a minute</strong> — the page will sit there while it reads.</p>
+       A long transcript takes <strong>up to a minute</strong>; a bar under the button shows roughly how far along it is.</p>
   </div>
 
 <?php else: ?>
@@ -343,7 +401,7 @@ require __DIR__ . '/includes/header.php';
       <table class="grid-table">
         <thead>
           <tr><th>Create</th><th>Title</th><th>What was said</th><th>Project</th>
-              <th>Owner</th><th>Priority</th><th>Kind</th></tr>
+              <th>Owner</th><th>Priority</th><th>Due</th><th>Kind</th></tr>
         </thead>
         <tbody>
         <?php foreach ($found as $i => $t): $n = 't[' . $i . ']'; ?>
@@ -386,6 +444,12 @@ require __DIR__ . '/includes/header.php';
                   <option value="<?= e($p) ?>" <?= $t['priority'] === $p ? 'selected' : '' ?>><?= ucfirst($p) ?></option>
                 <?php endforeach; ?>
               </select>
+            </td>
+            <td>
+              <?php // Filled in when the meeting said when; otherwise empty, to pick
+                    // here or leave. ?>
+              <input type="date" name="<?= $n ?>[due_date]" value="<?= e((string)($t['due_date'] ?? '')) ?>"
+                     class="day-input" aria-label="Due date">
             </td>
             <td>
               <select name="<?= $n ?>[type]">

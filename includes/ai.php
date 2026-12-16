@@ -131,6 +131,13 @@ function ai_task_items(string $text): ?array {
  * @param array  $projects   shows that may be suggested, as id/code/name rows
  * @return array{ok:bool, tasks:array, error:string, usage:string}
  */
+/** A YYYY-MM-DD that is a real date, or '' for anything else. */
+function ai_clean_date(string $v): string {
+    $v = trim($v);
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m)) return '';
+    return checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $v : '';
+}
+
 function ai_extract_tasks(string $transcript, array $people, array $projects = []): array {
     global $config;
 
@@ -182,7 +189,14 @@ function ai_extract_tasks(string $transcript, array $people, array $projects = [
       . "  priority    one of: low, medium, high, urgent. Use medium unless the transcript is "
       . "clear that it is more or less urgent than usual.\n"
       . "  type        \"task\" for work to be done, \"ticket\" for a problem or a bug.\n"
-      . "  project     EXACTLY one of the project codes listed below, or \"\" if you are not sure.\n\n"
+      . "  project     EXACTLY one of the project codes listed below, or \"\" if you are not sure.\n"
+      // A DUE DATE ONLY WHEN ONE WAS SAID (David, 2026-12-15: "let's also add a due
+      // date column in this view"). Today's date is given so "by Friday" or "next
+      // week" can become a real date; with no deadline in the meeting it stays
+      // empty, on the same terms as the owner: no deadline beats an invented one.
+      . "  due         the deadline as YYYY-MM-DD when the transcript says when it is due "
+      . "(\"by Friday\", \"before the client call on the 18th\"), counting from today, "
+      . date('l Y-m-d') . ". \"\" (empty) when no deadline was said.\n\n"
       . "Rules:\n"
       . "- Only things somebody actually has to DO. Not decisions already made, not discussion, "
       . "not things already finished.\n"
@@ -317,6 +331,8 @@ function ai_extract_tasks(string $transcript, array $people, array $projects = [
             'priority'    => $priority,
             'type'        => $type,
             'project_id'  => $proj ? (int)$proj['id'] : null,
+            // Only a real calendar date survives; anything else is no due date.
+            'due_date'    => ai_clean_date((string)($item['due'] ?? '')),
         ];
         if (count($tasks) >= AI_MAX_TASKS) break;
     }

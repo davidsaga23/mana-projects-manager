@@ -26,9 +26,11 @@ function absences_available(PDO $pdo): bool {
 /** One person's absences, soonest first. */
 function crew_absences(PDO $pdo, int $crewId): array {
     if (!absences_available($pdo)) return [];
+    // kind: PTO / Sick day / not counted, when a request said so (migration 112).
+    $kind = column_exists($pdo, 'crew_absences', 'kind') ? 'kind' : 'NULL AS kind';
     $stmt = $pdo->prepare(
-        'SELECT id, from_date, to_date, reason, created_by, created_at
-           FROM crew_absences WHERE crew_id = ? ORDER BY from_date, id'
+        "SELECT id, from_date, to_date, reason, {$kind}, created_by, created_at
+           FROM crew_absences WHERE crew_id = ? ORDER BY from_date, id"
     );
     $stmt->execute([$crewId]);
     return $stmt->fetchAll();
@@ -64,15 +66,31 @@ function absence_dates_check(string $from, string $to): array {
  * A one-day absence is from = to; an empty "to" means exactly that, because the
  * commonest thing typed here is a single day off.
  */
-function add_crew_absence(PDO $pdo, int $crewId, string $from, string $to, string $reason, string $by): string {
+function add_crew_absence(PDO $pdo, int $crewId, string $from, string $to, string $reason, string $by, ?int &$newId = null, ?string $kind = null): string {
     if (!absences_available($pdo)) {
         throw new RuntimeException('The database update for days off (migration 060) has not been applied yet.');
     }
     [$from, $to] = absence_dates_check($from, $to);
     $reason = mb_substr(trim($reason), 0, 120);
-    $pdo->prepare(
-        'INSERT INTO crew_absences (crew_id, from_date, to_date, reason, created_by) VALUES (?, ?, ?, ?, ?)'
-    )->execute([$crewId, $from, $to, $reason !== '' ? $reason : null, $by]);
+    // What it counts as against a salaried person's PTO or Sick days (migration
+    // 112, includes/pto.php). Only a request says so; NULL means "read it from
+    // the reason", which is what every day off dragged in on Bookings gets.
+    if (!in_array($kind, ['pto', 'sick', 'other'], true) || !column_exists($pdo, 'crew_absences', 'kind')) $kind = null;
+    if ($kind !== null) {
+        $pdo->prepare(
+            'INSERT INTO crew_absences (crew_id, from_date, to_date, kind, reason, created_by) VALUES (?, ?, ?, ?, ?, ?)'
+        )->execute([$crewId, $from, $to, $kind, $reason !== '' ? $reason : null, $by]);
+    } else {
+        $pdo->prepare(
+            'INSERT INTO crew_absences (crew_id, from_date, to_date, reason, created_by) VALUES (?, ?, ?, ?, ?)'
+        )->execute([$crewId, $from, $to, $reason !== '' ? $reason : null, $by]);
+    }
+    // Read the new row's id NOW, before anything else talks to the database.
+    // MySQL's "last insert id" is reset by the next query on the connection, and
+    // working_days_between() below may run one (the holiday calendar, the first
+    // time it is needed). Reading it afterwards gave 0, and approving a day-off
+    // request then failed on its absence_id foreign key (Tim, 2026-12-09).
+    $newId = (int)$pdo->lastInsertId();
 
     $days = working_days_between($from, $to);
     return sprintf(
@@ -103,13 +121,22 @@ function replace_crew_absence(PDO $pdo, int $crewId, int $absenceId, string $fro
     if (!absences_available($pdo)) {
         throw new RuntimeException('The database update for days off (migration 060) has not been applied yet.');
     }
+    // Keep what a request said it was (PTO or Sick day, migration 112) when only
+    // the dates move. A new reason is a new decision: it is read from the reason.
+    $kind = null;
+    if (column_exists($pdo, 'crew_absences', 'kind')) {
+        $k = $pdo->prepare('SELECT kind, reason FROM crew_absences WHERE id = ? AND crew_id = ?');
+        $k->execute([$absenceId, $crewId]);
+        $old = $k->fetch();
+        if ($old && trim((string)($old['reason'] ?? '')) === mb_substr(trim($reason), 0, 120)) $kind = $old['kind'];
+    }
     $pdo->beginTransaction();
     try {
         $gone = delete_crew_absence($pdo, $crewId, $absenceId);
         if (strpos($gone, 'already gone') !== false) {
             throw new RuntimeException('Those days off were already gone, nothing was changed.');
         }
-        $msg = add_crew_absence($pdo, $crewId, $from, $to, $reason, $by);
+        $msg = add_crew_absence($pdo, $crewId, $from, $to, $reason, $by, $newId, $kind);
         $pdo->commit();
         return str_replace('Days off saved', 'Days off changed', $msg);
     } catch (Throwable $e) {
@@ -128,8 +155,11 @@ function replace_crew_absence(PDO $pdo, int $crewId, int $absenceId, string $fro
  */
 function absences_between(PDO $pdo, ?array $crewIds, string $from, string $to): array {
     if (!absences_available($pdo)) return [];
-    $sql  = 'SELECT id, crew_id, from_date, to_date, reason FROM crew_absences
-              WHERE from_date <= ? AND to_date >= ?';
+    // kind (PTO / sick, migration 112) lets Bookings colour a sick day red even
+    // when its reason is "Flu" rather than "Sick".
+    $kind = column_exists($pdo, 'crew_absences', 'kind') ? 'kind' : 'NULL AS kind';
+    $sql  = "SELECT id, crew_id, from_date, to_date, reason, {$kind} FROM crew_absences
+              WHERE from_date <= ? AND to_date >= ?";
     $args = [$to, $from];
     if ($crewIds !== null) {
         $crewIds = array_values(array_unique(array_filter(array_map('intval', $crewIds))));
@@ -146,6 +176,7 @@ function absences_between(PDO $pdo, ?array $crewIds, string $from, string $to): 
             'from'   => (string)$r['from_date'],
             'to'     => (string)$r['to_date'],
             'reason' => (string)($r['reason'] ?? ''),
+            'kind'   => $r['kind'] ?? null,
         ];
     }
     return $out;

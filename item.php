@@ -190,6 +190,9 @@ require __DIR__ . '/includes/header.php';
   <?php elseif ($item['scope'] === 'shot'): ?>
     <span class="ctx-chip ctx-shot"><?= e($item['group']) ?></span>
     <?php if ($item['seconds'] !== null): ?> · <?= e(fmt_num((float)$item['seconds'], 2)) ?> seconds<?php endif; ?>
+  <?php elseif ($item['scope'] === 'episode'): ?>
+    <?php // One episode's deliverables (David, 2026-12-14: "one animatic per episode"). ?>
+    <span class="ctx-chip ctx-step">Per-episode deliverable</span>
   <?php else: ?>
     <span class="ctx-chip ctx-step">Whole-show deliverable</span>
   <?php endif; ?>

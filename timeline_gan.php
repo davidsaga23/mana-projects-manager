@@ -35,7 +35,7 @@ $episodeFilter = filter_words($epF) ?: null;
 $stepIds = array_values(array_filter(array_map('intval',
     explode(',', trim($_GET['steps'] ?? '')))));
 
-$sql = "SELECT sc.start_date, sc.end_date, sc.is_manual,
+$sql = "SELECT sc.start_date, sc.end_date, sc.is_manual, sc.item_key,
                sh.episode, sh.shot_code, a.name AS asset_name,
                ps.id AS step_id, ps.name AS step_name, ps.step_order,
                c.id AS crew_id, c.name AS crew_name,
@@ -84,6 +84,7 @@ foreach ($rows as $r) {
     if ($r['episode'])                  $key = $r['episode'];
     elseif ($r['shot_code'] !== null)   $key = 'Shots';
     elseif ($r['asset_name'] !== null)  $key = 'Assets';
+    elseif (episode_task_label($r['item_key'] ?? null) !== '') $key = 'Episodes';   // 2026-12-14
     else                                $key = 'Whole project';
     $groups[$key][] = $r;
 }
@@ -114,7 +115,7 @@ foreach ($groups as $groupName => $tasks) {
 
     foreach ($tasks as $r) {
         $tid = $taskId++;
-        $item = $r['shot_code'] ?? ($r['asset_name'] ?? $r['step_name']);
+        $item = $r['shot_code'] ?? ($r['asset_name'] ?? (episode_task_label($r['item_key'] ?? null) ?: $r['step_name']));
         // Plain ASCII hyphen, not "·" — the middle dot renders inconsistently
         // once the file is opened in GanttProject.
         $name = $item . ' - ' . $r['step_name'];

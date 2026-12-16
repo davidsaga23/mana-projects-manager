@@ -25,11 +25,31 @@ function allowed_upload_types(): array {
         'jpeg' => ['image/jpeg'],
         'gif'  => ['image/gif'],
         'webp' => ['image/webp'],
+        // ⚠ .MP4 IS THE ONLY VIDEO (David, 2026-12-14: "they should be in .mp4
+        // extension, if they're not a warning should trigger and no video should
+        // be able to be uploaded"). 'mov' and 'webm' were here; a .mov is usually
+        // ProRes, which no browser plays, so it went up and then could not be
+        // reviewed. Files already stored keep working: this list only decides
+        // what may come IN. See also assets/upload-guard.js, the warning.
         'mp4'  => ['video/mp4'],
-        'mov'  => ['video/quicktime', 'video/mp4'],
-        'webm' => ['video/webm'],
         'pdf'  => ['application/pdf'],
     ];
+}
+
+/**
+ * The sentence for a video that is not a .mp4, or null when the file is fine.
+ * By name or by what the browser said it is, so a renamed clip is caught too;
+ * the contents are checked again against the extension further on.
+ */
+function upload_video_refusal(array $f): ?string {
+    $name = (string)($f['name'] ?? '');
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+    if ($ext === 'mp4') return null;
+    $videoExt = ['mov', 'qt', 'avi', 'mkv', 'webm', 'm4v', 'wmv', 'flv', 'mxf', 'mpg', 'mpeg', '3gp', 'ogv', 'mts', 'm2ts'];
+    $saysVideo = str_starts_with(strtolower((string)($f['type'] ?? '')), 'video/');
+    if (!in_array($ext, $videoExt, true) && !$saysVideo) return null;
+    return $name . ': videos must be .mp4. Export it as an H.264 .mp4 and upload that; '
+         . 'nothing was uploaded for this file.';
 }
 
 function upload_dir_path(): string {
@@ -197,6 +217,13 @@ function accept_upload(array $f, string $dir, array &$errors): ?array {
     }
 
     $ext = strtolower(pathinfo($f['name'], PATHINFO_EXTENSION));
+    // Said plainly rather than "that file type is not allowed": the fix for a
+    // .mov is an export, and the sentence should say so.
+    $videoNo = upload_video_refusal($f);
+    if ($videoNo !== null) {
+        $errors[] = $videoNo;
+        return null;
+    }
     if (!isset($allowed[$ext])) {
         $errors[] = $f['name'] . ': that file type is not allowed.';
         return null;

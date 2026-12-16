@@ -7,6 +7,12 @@
 // is the warning; confirming it freezes the setup and emails the people who sign
 // off. When all of them approve, the project turns active.
 //
+// David, 2026-12-01: there is a Sign-off status between Setup and Active
+// (migration 111). Choosing it on the project list lands here; sending the
+// pop-up puts the project in Sign-off (frozen), Cancel leaves it in Setup, and
+// withdrawing or being sent back for changes returns it to Setup. Finish in the
+// wizard no longer lands here at all.
+//
 //   ?project=N               the sign-off: send it, answer it, see what was frozen
 //   ?project=N&view=compare  kick-off against now, for the postmortem
 //   ?project=N&view=people   who signs off (administrators)
@@ -41,8 +47,10 @@ if (!$project) {
 $view     = (string)($_GET['view'] ?? '');
 $selfUrl  = 'kickoff.php?project=' . $projectId;
 $ready    = kickoff_ready($pdo);
-// Set to active on the list (or Finish in the wizard) lands here with send=1, so
-// the signer pop-up opens on arrival instead of after a second click.
+// Set to Sign-off (or Active) on the list, or "Ask for sign-off" on the project
+// page, lands here with send=1, so the signer pop-up opens on arrival instead of
+// after a second click. Finish in the wizard no longer comes here (David,
+// 2026-12-01): a finished setup stays in Setup until he chooses Sign-off.
 $autoSend = isset($_GET['send']);
 
 if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -55,8 +63,10 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Tick the box to confirm you have read the warning.');
             }
             foreach (kickoff_request($pdo, $project, (array)($_POST['signers'] ?? [])) as $m) flash('ok', $m);
-            flash('ok', $project['status'] === 'setup'
-                ? 'The setup is frozen and waiting for sign-off. The project stays in setup until everybody has approved.'
+            flash('ok', project_prelaunch($project)
+                ? (kickoff_signoff_status_ready($pdo)
+                    ? 'The setup is frozen and the project is now in Sign-off. It turns active by itself once everybody has approved.'
+                    : 'The setup is frozen and waiting for sign-off. The project stays in setup until everybody has approved.')
                 : 'The re-plan is waiting for sign-off. The project carries on and can still be edited; once everybody '
                   . 'has approved, the plan as it was sent becomes the next kick-off version.');
 
@@ -77,8 +87,8 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'withdraw') {
             if (!$kick) throw new RuntimeException('There is nothing open to withdraw.');
             kickoff_withdraw($pdo, $kick);
-            flash('ok', $project['status'] === 'setup'
-                ? 'Withdrawn. The project stays in setup, and nobody is waiting on it.'
+            flash('ok', project_prelaunch($project)
+                ? 'Withdrawn. The project is in setup, can be edited again, and nobody is waiting on it.'
                 : 'Withdrawn. The current kick-off version stays, and nobody is waiting on the re-plan.');
 
         } elseif ($action === 'reopen') {
@@ -513,10 +523,22 @@ else:
     <?php };
 ?>
 
-  <?php if ($project['status'] === 'setup' && !$isOpen): ?>
+  <?php // ?send=1 opens the pop-up on arrival, wherever on the page it is drawn:
+        // under the warning, or "send again" after changes were asked for
+        // (choosing Sign-off on the list lands here either way). Not for a
+        // re-plan: nothing on the list sends one. ?>
+  <?php if ($autoSend && project_prelaunch($project)): ?>
+    <script>
+      document.addEventListener('DOMContentLoaded', function () {
+        var d = document.getElementById('kickoff-send-dialog');
+        if (d && typeof d.showModal === 'function' && !d.open) d.showModal();
+      });
+    </script>
+  <?php endif; ?>
+  <?php if (project_prelaunch($project) && !$isOpen): ?>
     <?php // ---- THE WARNING ------------------------------------------------ ?>
     <div class="flash flash-warn kickoff-warning">
-      <p><strong>Going from setup to active is an important change.</strong></p>
+      <p><strong>Going from setup to sign-off is an important change.</strong></p>
       <p>Sending this freezes how <?= e($project['name']) ?> is set up today and asks the people you choose to
         approve it. Until they answer, nothing on the project's setup can be changed. It turns active by itself once
         all of them have approved. What is frozen is what the postmortem will compare the finished show against,
@@ -525,18 +547,10 @@ else:
         assets, dates and head count) and Finance management (expense projection, invoices, budget pool).</p>
     </div>
     <?php $sendDialog('Choose who signs off and send…', ''); ?>
-    <?php if ($autoSend): ?>
-      <script>
-        (function () {
-          var d = document.getElementById('kickoff-send-dialog');
-          if (d && typeof d.showModal === 'function' && !d.open) d.showModal();
-        })();
-      </script>
-    <?php endif; ?>
     <p><a href="index.php">← Back to the projects, leaving it in setup</a></p>
 
   <?php elseif (!$kick): ?>
-    <p class="muted">This project was not sent for sign-off: it went <?= e(str_replace('_', ' ', $project['status'])) ?>
+    <p class="muted">This project was not sent for sign-off: it went <?= e(project_status_label($project['status'])) ?>
       before the sign-off existed, so there is no frozen kick-off for it.</p>
 
   <?php else: ?>
@@ -621,7 +635,7 @@ else:
       </details>
     <?php endif; ?>
 
-    <?php if ($isOpen && can_edit() && $project['status'] !== 'setup' && $kickKind === 'replan'): ?>
+    <?php if ($isOpen && can_edit() && !project_prelaunch($project) && $kickKind === 'replan'): ?>
       <?php // A RE-PLAN is not frozen, so there is nothing to reopen: it is
             // withdrawn, or sent again with the plan as it is by then. ?>
       <div class="kickoff-resend">
@@ -636,7 +650,7 @@ else:
       </div>
     <?php endif; ?>
 
-    <?php if ($isOpen && can_edit() && $project['status'] === 'setup'): ?>
+    <?php if ($isOpen && can_edit() && project_prelaunch($project)): ?>
       <div class="kickoff-resend">
         <?php if ($kick['state'] === 'pending'): ?>
           <p>Need to change something while this is waiting? Reopen it for editing. That cancels this request,
@@ -667,7 +681,7 @@ else:
     <?php // SEND A RE-PLAN (David, 2026-11-06). On a signed-off project with
           // nothing waiting: the plan as it is now goes to the people chosen,
           // and their approval makes it the next kick-off version. Not frozen. ?>
-    <?php if (!$isOpen && $project['status'] !== 'setup' && kickoff_approved($pdo, $projectId) && can_edit()): ?>
+    <?php if (!$isOpen && !project_prelaunch($project) && kickoff_approved($pdo, $projectId) && can_edit()): ?>
       <div class="kickoff-resend">
         <p><strong>Re-planned the show?</strong> Send it for sign-off again. Once everybody you choose has approved,
           the plan as it is when you send it becomes kick-off version <?= count(kickoff_versions($pdo, $projectId)) + 1 ?>,

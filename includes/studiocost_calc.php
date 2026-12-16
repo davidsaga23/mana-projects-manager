@@ -166,15 +166,19 @@ function sc_spread_per_week(float $daysPerWeek, array $wdByMonth): array {
  * with no rate, never priced at zero.
  */
 function sc_cost(array $daysByMonth, callable $rateFor): array {
-    $cost = 0.0; $days = 0.0; $unpriced = 0.0;
+    $cost = 0.0; $days = 0.0; $unpriced = 0.0; $unpricedMonths = [];
     foreach ($daysByMonth as $ym => $d) {
         $d = (float)$d;
         $days += $d;
         $r = $rateFor($ym);
-        if ($r === null) { $unpriced += $d; continue; }
+        if ($r === null) {
+            $unpriced += $d;
+            if ($d > 0) $unpricedMonths[] = (string)$ym;
+            continue;
+        }
         $cost += $d * $r;
     }
-    return ['days' => $days, 'cost' => $cost, 'unpriced_days' => $unpriced,
+    return ['days' => $days, 'cost' => $cost, 'unpriced_days' => $unpriced, 'unpriced_months' => $unpricedMonths,
             'rate' => $days - $unpriced > 0 ? $cost / ($days - $unpriced) : null];
 }
 
@@ -186,9 +190,10 @@ function sc_cost(array $daysByMonth, callable $rateFor): array {
  * and "What should be charged is the time logged".
  *   planned  = the total typed, spread over the show's working days, at each
  *              month's rate;
- *   logged   = leadership's logged days, at the rate of the month they were in;
+ *   logged   = leadership's logged days, all at the show's one rate (the
+ *              plan's average rate), whatever month they fell in;
  *   forecast = the plan until the logged days pass it, then the plan plus the
- *              days beyond it at the latest rate. It never falls below the plan:
+ *              days beyond it at that same rate. It never falls below the plan:
  *              an unused day is not a saving until the show is over.
  *
  * $loggedByMonth is ['Y-m' => days]. $latestYm is the month whose rate prices
@@ -201,12 +206,20 @@ function sc_show_studio_days(float $plannedDays, array $wdByMonth, array $logged
     if (!$wdByMonth && $plannedDays > 0) {
         $r = $rateFor($latestYm);
         $plan = ['days' => $plannedDays, 'cost' => $r === null ? 0.0 : $plannedDays * $r,
-                 'unpriced_days' => $r === null ? $plannedDays : 0.0, 'rate' => $r];
+                 'unpriced_days' => $r === null ? $plannedDays : 0.0,
+                 'unpriced_months' => $r === null ? [$latestYm] : [], 'rate' => $r];
     }
-    $log = sc_cost($loggedByMonth, $rateFor);
-    $over = max(0.0, $log['days'] - $plannedDays);
+    // Logged days are ALL priced at the show's one studio day rate, whatever
+    // month they were logged in (David, 2026-12-02: "it doesn't matter which
+    // month the time was logged"; 2.3 days × 168.25 had read 99.55 because most
+    // of the days fell in a month Studio finances had no costs for).
     $latest = $rateFor($latestYm);
-    $forecast = $plan['cost'] + ($latest === null ? 0.0 : $over * $latest);
+    $showRate = $plan['rate'] ?? $latest;
+    $loggedDays = 0.0;
+    foreach ($loggedByMonth as $d) $loggedDays += (float)$d;
+    $log = ['days' => $loggedDays, 'cost' => $showRate === null ? 0.0 : $loggedDays * $showRate];
+    $over = max(0.0, $log['days'] - $plannedDays);
+    $forecast = $plan['cost'] + ($showRate === null ? 0.0 : $over * $showRate);
     return [
         'planned_days'  => $plannedDays,
         'planned_cost'  => $plan['cost'],
@@ -215,8 +228,12 @@ function sc_show_studio_days(float $plannedDays, array $wdByMonth, array $logged
         'over_days'     => $over,
         'left_days'     => $plannedDays - $log['days'],
         'forecast_cost' => $forecast,
-        'rate'          => $plan['rate'] ?? $latest,
+        'rate'          => $showRate,
+        // Days in months with no fixed costs, so no rate (David, 2026-11-30: 21
+        // days read 2,409.09 because December and January had no costs). Never
+        // priced at zero quietly: every screen that shows the cost says so.
         'unpriced_days' => $plan['unpriced_days'],
+        'unpriced_months' => $plan['unpriced_months'],
     ];
 }
 

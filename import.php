@@ -134,6 +134,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $max = $pdo->prepare('SELECT COALESCE(MAX(step_order),0) FROM pipeline_steps WHERE project_id = ?');
                     $max->execute([$projectId]);
                     [$applies, $assetType] = parse_applies_to($stepChoices[$s['key']]['applies'] ?? 'shot');
+                    // Episodes waits on migration 113 (2026-12-14); the menu
+                    // greys it out, this refuses a POST that gets past it.
+                    if ($applies === 'episode' && !applies_to_episode_ready($pdo)) {
+                        throw new RuntimeException('Episodes needs migration ' . EPISODE_MIGRATION
+                                                   . ' first. Run it from the database updates page.');
+                    }
                     try {
                         $pdo->prepare(
                             'INSERT INTO pipeline_steps
@@ -146,8 +152,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         step_library_remember($pdo, $s['external'], $applies, 0);
                         $createdSteps++;
                     } catch (PDOException $e) {
-                        throw new RuntimeException('Could not create the department "' . $s['external'] . '" for ' .
-                                                   applies_to_phrase($applies, $assetType) . '.');
+                        throw new RuntimeException('Could not create the department "' . $s['external'] . '" (' .
+                                                   applies_to_phrase($applies, $assetType) . ').');
                     }
                 } else {
                     $id = (int)$choice;

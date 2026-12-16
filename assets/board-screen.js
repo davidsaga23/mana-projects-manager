@@ -988,6 +988,64 @@
       return;
     }
 
+    // EDITING YOUR OWN COMMENT (David, 2026-12-02), in place: the text turns
+    // into a box with Save and Cancel; Save posts edit_comment and the pane is
+    // redrawn by the server, exactly as after a delete.
+    var ed = e.target.closest('.board-comment-edit');
+    if (ed && panelInner && panelInner.contains(ed)) {
+      e.preventDefault();
+      var com = ed.closest('.comment');
+      if (!com || com.querySelector('.comment-edit-box')) return;
+      var bodyEl = com.querySelector('.comment-body');
+      var box = document.createElement('div');
+      box.className = 'comment-edit-box';
+      var ta = document.createElement('textarea');
+      ta.rows = 3;
+      ta.value = ed.getAttribute('data-body') || '';
+      var save = document.createElement('button');
+      save.type = 'button'; save.className = 'primary'; save.textContent = 'Save';
+      save.setAttribute('data-edit-save', ed.getAttribute('data-comment'));
+      var cancel = document.createElement('button');
+      cancel.type = 'button'; cancel.className = 'linkish'; cancel.textContent = 'Cancel';
+      cancel.setAttribute('data-edit-cancel', '1');
+      box.appendChild(ta); box.appendChild(save); box.appendChild(cancel);
+      if (bodyEl) { bodyEl.hidden = true; bodyEl.parentNode.insertBefore(box, bodyEl.nextSibling); }
+      else { var head = com.querySelector('.comment-head'); com.insertBefore(box, head ? head.nextSibling : com.firstChild); }
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      return;
+    }
+    var edCancel = e.target.closest('[data-edit-cancel]');
+    if (edCancel && panelInner && panelInner.contains(edCancel)) {
+      var eb = edCancel.closest('.comment-edit-box');
+      var ec = eb && eb.closest('.comment');
+      var hiddenBody = ec && ec.querySelector('.comment-body');
+      if (hiddenBody) hiddenBody.hidden = false;
+      if (eb) eb.remove();
+      return;
+    }
+    var edSave = e.target.closest('[data-edit-save]');
+    if (edSave && panelInner && panelInner.contains(edSave)) {
+      var epane = edSave.closest('[data-pane]');
+      var ehost = epane && epane.querySelector('form[data-project]');
+      var espec = epane && PANES[epane.getAttribute('data-pane')];
+      var eta = edSave.closest('.comment-edit-box').querySelector('textarea');
+      if (!epane || !ehost || !espec || !eta) return;
+      edSave.disabled = true;
+      var fd = new FormData();
+      fd.append('edit_comment', edSave.getAttribute('data-edit-save'));
+      fd.append('body', eta.value);
+      fd.append('project_id', ehost.getAttribute('data-project'));
+      fd.append('step_id', ehost.getAttribute('data-step'));
+      fd.append('item_key', ehost.getAttribute('data-item'));
+      var ewhich = epane.getAttribute('data-pane');
+      fetch(espec.url, { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.text(); })
+        .then(function (html) { epane.innerHTML = html; paneReady(ewhich); timelineRefresh(); })
+        .catch(function () { edSave.disabled = false; window.alert('That did not save. Check your connection and try again.'); });
+      return;
+    }
+
     // Taking a file back — a comment's attachment, or the latest version.
     // Asked first, because both delete the file from the server, not just a row.
     var del = e.target.closest('.board-att-del, .board-version-del, .board-comment-del');

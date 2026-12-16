@@ -8,6 +8,7 @@
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/standards.php';   // effective_days_per_unit()
 require_once __DIR__ . '/db.php';        // project_setting(), for the early estimates
+require_once __DIR__ . '/episodes.php';  // project_episode_count(), for Episodes departments (2026-12-14)
 
 /**
  * The project's early estimate, used before a real breakdown exists.
@@ -73,6 +74,17 @@ function step_work_units(PDO $pdo, int $projectId, array $step, ?array $estimate
     if (($step['applies_to'] ?? '') === 'project') {
         return ['units' => 1.0, 'units_raw' => 1.0, 'coverage' => 1.0,
                 'label' => 'deliverable', 'estimated' => false];
+    }
+
+    // One per EPISODE (David, 2026-12-14: "one animatic per episode"). The
+    // same reasoning one level down: the budget is days per episode times
+    // episodes, never times shots or seconds, and coverage does not apply for
+    // the same reason it does not above. A show with no episodes yet counts as
+    // one, the whole show, which is what the board draws for it too.
+    if (($step['applies_to'] ?? '') === 'episode') {
+        $n = (float)project_episode_count($pdo, $projectId);
+        return ['units' => $n, 'units_raw' => $n, 'coverage' => 1.0,
+                'label' => $n === 1.0 ? 'episode' : 'episodes', 'estimated' => false];
     }
 
     $appliesToShots  = in_array($step['applies_to'], ['shot', 'both'], true);

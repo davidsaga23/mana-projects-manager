@@ -42,6 +42,9 @@
 /* Weekends and studio holidays: the studio is shut, so they whisper. */
 .do-day.is-closed, .do-cell.is-closed { background-color: rgba(255, 255, 255, .025); }
 .do-day.is-closed { color: var(--faint); }
+/* A public holiday is amber, not a whisper (David, 2026-12-10). */
+.do-day.is-holiday { color: var(--warn-strong); font-weight: 700; box-shadow: inset 0 3px 0 var(--warn-strong); }
+.do-day.is-holiday, .do-cell.is-holiday { background-color: var(--warn-tint); }
 
 /* A day off: a tinted block, joined across the run so it reads as one holiday. */
 .do-cell.is-off::after { content: ''; position: absolute; inset: 6px 0; background: var(--do-fill);
@@ -70,6 +73,7 @@
 .do-k-other    { --do-fill: var(--chip-grey-bg);     --do-edge: var(--border-strong);     --do-ink: var(--chip-grey-ink); }
 .do-key { background: var(--do-fill); border: 1px solid var(--do-edge); }
 .do-key.do-k-closed { background: rgba(255, 255, 255, .06); border-color: var(--border); }
+.do-key.do-k-pubhol { background: var(--warn-tint); border-color: var(--warn-strong); }
 
 .do-chip { display: inline-block; padding: 2px 8px; border-radius: var(--radius-sm, 7px); font-size: 12px;
   background: var(--do-fill, var(--chip-grey-bg)); color: var(--do-ink, var(--text-2));
@@ -134,3 +138,35 @@ button.do-chip:hover, button.do-chip.is-on { filter: brightness(1.3); box-shadow
 .do-state-pending  { background: var(--warn-tint); color: var(--warn-strong); border: 1px solid var(--warn-border); }
 .do-state-approved { background: var(--ok-tint); color: var(--ok-strong); border: 1px solid var(--ok-border); }
 .do-state-declined { background: var(--danger-tint); color: var(--danger-strong); border: 1px solid var(--danger-border); }
+.do-state:not([class*="do-state-"]) { background: var(--chip-grey-bg); color: var(--chip-grey-ink); border: 1px solid var(--border); }
+
+/* ---- PTO and Sick days (David, 2026-12-09; includes/pto.php) --------------- */
+.do-kind { display: flex; gap: 16px; }
+.do-kind label { display: flex; align-items: center; gap: 6px; }
+.pto-balance { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 6px; }
+.pto-tile { display: flex; flex-direction: column; gap: 2px; min-width: 190px; padding: 10px 14px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md, 10px); }
+.pto-tile.is-over { border-color: var(--danger-border); }
+.pto-label { font-size: 12px; color: var(--text-muted, var(--muted)); text-transform: uppercase; letter-spacing: .04em; }
+.pto-num { font-size: 26px; font-weight: 600; line-height: 1.1; }
+.pto-tile.is-over .pto-num { color: var(--danger-strong); }
+.pto-of { font-size: 13px; }
+.pto-carry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 14px;
+  background: var(--primary-tint); border: 1px solid var(--border); border-radius: var(--radius-md, 10px); }
+.pto-carry select { width: auto; }
+.pto-carry-row { margin: 4px 0; }
+.do-subhead { margin: 14px 0 6px; font-size: 13px; }
+.do-pto-settings { margin-top: 6px; }
+.do-pto-settings .row { gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+
+/* ---- PTO violet, Sick days red (David, 2026-12-10: "differentiate the sick vs
+   the PTO days in an easy, appealing way"). The do-k-* families set the colours. */
+.pto-tile.do-k-holiday, .pto-tile.do-k-sick { border-left: 4px solid var(--do-ink); background: linear-gradient(90deg, var(--do-fill), transparent 70%), var(--surface-2); }
+.pto-tile .pto-label { color: var(--do-ink, inherit); font-weight: 600; }
+.pto-icon { font-size: 14px; }
+.pto-bar { display: block; height: 5px; margin-top: 6px; border-radius: 3px; background: var(--do-fill); overflow: hidden; }
+.pto-bar > span { display: block; height: 100%; background: var(--do-ink); border-radius: 3px; }
+.pto-row > td:first-child { box-shadow: inset 3px 0 0 var(--do-ink); padding-left: 12px; }
+.pto-row.is-uncounted > td:first-child { box-shadow: inset 3px 0 0 var(--do-edge); }
+.pto-chip { white-space: nowrap; }
+.pto-chip.is-faded { opacity: .6; }

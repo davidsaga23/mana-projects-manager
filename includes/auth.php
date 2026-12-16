@@ -550,7 +550,10 @@ function artist_may_post(): bool {
         // on Spell, one or many. ⚠ NO ID TO FORGE: board_api.php subscribes
         // effective_crew_id() and nobody else, and refuses a show board_projects()
         // does not give this account, so it reaches only what they already see.
-        'board_api.php' => ['set_status', 'follow_tasks'],
+        // set_text (2026-12-02): the Link of a task that is theirs, and nothing
+        // else. board_api.php refuses any other field from an artist, and any
+        // task $isMine() says is not theirs.
+        'board_api.php' => ['set_status', 'follow_tasks', 'set_text'],
         // add_comment: saying something about a task on the Board (2026-10-22).
         // ⚠ WIDER THAN THE REST OF THIS LIST ON PURPOSE, and the only entry
         // here that is not about the asker's OWN row. An artist may comment on
@@ -566,7 +569,9 @@ function artist_may_post(): bool {
         // is worse than no × at all.
         // delete_comment (2026-10-29): their own comment; board_comment.php
         // checks it is theirs, and refuses one somebody else has replied to.
-        'board_comment.php' => ['add_comment', 'delete_attachment', 'delete_comment'],
+        // edit_comment (2026-12-02): rewording their own comment; board_comment.php
+        // checks it is theirs (not even an admin edits somebody else's words).
+        'board_comment.php' => ['add_comment', 'delete_attachment', 'delete_comment', 'edit_comment'],
         // add_version / delete_version: putting work up for review, and taking
         // back the one you just put up (2026-10-22). ⚠ ALSO WIDER THAN "your
         // own row", and for the same reason comments are: the artist doing the
@@ -583,7 +588,10 @@ function artist_may_post(): bool {
         // reason: the artist answering the note is who it is for. board_version.php
         // checks the note is a review note on THIS task, and that a reply being
         // deleted is the asker's own unless they are an admin.
-        'board_version.php' => ['add_version', 'delete_version', 'add_review', 'add_reply', 'delete_reply'],
+        // edit_review / delete_review (2026-12-03): a review note the asker wrote;
+        // board_version.php checks it is theirs (delete: or an admin's).
+        'board_version.php' => ['add_version', 'delete_version', 'add_review', 'add_reply', 'delete_reply',
+                                'edit_review', 'delete_review'],
         // report_bug: the Bug button on every screen (migration 062, 2026-10-22).
         // About the APPLICATION, not anyone's work, so it writes nothing an
         // artist could not otherwise touch: one new row in bug_reports, filed
@@ -604,7 +612,13 @@ function artist_may_post(): bool {
         // save_digest_pref (2026-11-17, migration 104): which of the two daily
         // email summaries they get. ⚠ NO ID TO FORGE: digest_set_pref() is
         // handed effective_crew_id(), and the only thing posted is the choice.
-        'home.php' => ['save_profile', 'request_day_off', 'withdraw_day_off', 'save_digest_pref'],
+        // request_carryover / withdraw_carryover (2026-12-09, migration 112):
+        // asking to carry their own unused PTO into next year. ⚠ NO ID TO FORGE
+        // for asking: pto_request_carryover() is handed effective_crew_id() and
+        // checks the December window and the balance itself. Withdrawing deletes
+        // only WHERE crew_id is the asker's own AND it is still pending.
+        'home.php' => ['save_profile', 'request_day_off', 'withdraw_day_off', 'save_digest_pref',
+                       'request_carryover', 'withdraw_carryover'],
         // save_invoice_details: the name, address, tax ID and bank details on
         // their own invoice (2026-11-11, finance_install_18). ⚠ NO ID TO FORGE
         // either: invoice.php saves to effective_crew_id() unless the asker is

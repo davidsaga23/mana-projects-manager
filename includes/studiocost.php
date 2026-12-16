@@ -92,7 +92,59 @@ function studio_day_rate(string $ym): ?float {
     return sc_day_rate(studio_cost_items(), (int)$p['headcount'], (float)$p['working_days_per_month'], $ym);
 }
 
-/** crew ids whose logged time draws a show's studio days down. */
+/**
+ * crew ids whose logged time draws a show's studio days down: EVERY salaried
+ * person (the Salaried tick on Users) except Junior (David, 2026-12-02: "it is
+ * important it has all the time from all the salaried people except for
+ * Junior"). This replaced the tick list on Studio finances, which had left
+ * time out when the wrong people, or nobody, were ticked.
+ *
+ * Junior is told apart by his own monthly salary on his person page
+ * (crew_terms.monthly_salary, finance_install_17): a salaried person with a
+ * salary of their own is priced on the department rows they work, at salary
+ * ÷ 21, so counting them here as well would cost them twice. Leadership keeps
+ * no salary of its own (it is the payroll line on Studio finances).
+ */
+function studio_counting_ids(PDO $pdo): array {
+    if (!column_exists($pdo, 'users', 'is_salaried')) return [];
+    try {
+        $ids = array_map('intval', $pdo->query(
+            "SELECT DISTINCT crew_id FROM users WHERE is_salaried = 1 AND crew_id IS NOT NULL"
+        )->fetchAll(PDO::FETCH_COLUMN));
+    } catch (PDOException $e) {
+        return [];
+    }
+    if (!$ids) return [];
+    $own = studio_own_salary_ids($ids);
+    return array_values(array_diff($ids, $own));
+}
+
+/** Of these crew ids, the ones with their own monthly salary (Junior). */
+function studio_own_salary_ids(array $ids): array {
+    if (!$ids || !function_exists('salary_available')) return [];
+    try {
+        if (!salary_available()) return [];
+        $in = implode(',', array_map('intval', $ids));
+        return array_map('intval', finance_db()->query(
+            "SELECT crew_id FROM crew_terms WHERE crew_id IN ({$in}) AND monthly_salary > 0"
+        )->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/** Names for a list of crew ids, in name order. */
+function studio_member_names(PDO $pdo, array $ids): array {
+    if (!$ids) return [];
+    $in = implode(',', array_map('intval', $ids));
+    try {
+        return $pdo->query("SELECT name FROM crew WHERE id IN ({$in}) ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
+    } catch (PDOException $e) {
+        return [];
+    }
+}
+
+/** crew ids ticked on Studio finances (may be empty). */
 function studio_member_ids(): array {
     if (!studio_costs_available()) return [];
     try {
@@ -116,21 +168,21 @@ function project_studio_days(PDO $pdo, int $projectId): ?float {
 /**
  * Leadership's logged days on a show, per month: ['Y-m' => days].
  *
- * Only time NOT on a department (a ticket, a task with no step): time logged on
- * a department draws down that department, and counting it here too would charge
- * it twice. Hours become days at the Studio group's hours per day.
+ * EVERY task on the show counts: Desk time on the show, cards, and department
+ * tasks (David, 2026-12-01: "that should include default tasks and any other
+ * task related to that project"). Leadership is never priced on a department
+ * row, so their time is costed here and only here. Hours become days at the
+ * Studio group's hours per day.
  */
 function studio_logged_by_month(PDO $pdo, int $projectId, array $memberIds): array {
     if (!$memberIds || !function_exists('time_logs_available') || !time_logs_available($pdo)) return [];
     $hpd = (float)studio_pool()['hours_per_day'] ?: 8.0;
     $in = implode(',', array_map('intval', $memberIds));
     try {
-        $sx = tl_step_expr($pdo);
         $q = $pdo->prepare(
             "SELECT DATE_FORMAT(tl.log_date, '%Y-%m') AS ym, COALESCE(SUM(tl.minutes), 0) AS mins
                FROM time_logs tl
-               LEFT JOIN progress pr ON pr.id = tl.progress_id
-              WHERE tl.project_id = ? AND tl.crew_id IN ({$in}) AND {$sx} IS NULL
+              WHERE tl.project_id = ? AND tl.crew_id IN ({$in})
               GROUP BY ym"
         );
         $q->execute([$projectId]);
@@ -151,7 +203,7 @@ function studio_logged_by_month(PDO $pdo, int $projectId, array $memberIds): arr
  * The planned days are spread over the show's working days (the studio calendar,
  * the same count Dates & headcount uses) and priced at each month's rate, so a
  * change of payroll from a date moves only the months after it. Logged days are
- * priced at their own month's rate. See sc_show_studio_days().
+ * all priced at the show's one rate. See sc_show_studio_days().
  */
 function studio_projection_line(PDO $pdo, array $project): ?array {
     $days = project_studio_days($pdo, (int)$project['id']);
@@ -163,7 +215,7 @@ function studio_projection_line(PDO $pdo, array $project): ?array {
     $wd = ($start !== '' && $end !== '') ? sc_working_days_by_month($start, $end, $holidays) : [];
 
     $available = studio_costs_available();
-    $members = $available ? studio_member_ids() : [];
+    $members = $available ? studio_counting_ids($pdo) : [];
     $logged = studio_logged_by_month($pdo, (int)$project['id'], $members);
     $rates = [];
     $rateFor = function (string $ym) use (&$rates, $available) {
@@ -177,11 +229,15 @@ function studio_projection_line(PDO $pdo, array $project): ?array {
         'set_up'        => $available,
         'priced'        => $priced,
         'members'       => count($members),
+        'member_names'  => studio_member_names($pdo, $members),
         'dated'         => (bool)$wd,
         'cost'          => $priced ? round($s['forecast_cost'], 2) : null,
         'planned_cost'  => $priced ? round($s['planned_cost'], 2) : null,
         'logged_value'  => $priced ? round($s['logged_cost'], 2) : null,
         'spread'        => sc_spread_total($days, $wd),
+        // "Dec 2026, Jan 2027" for the warning, or ''.
+        'unpriced_text' => implode(', ', array_map(fn($m) => date('M Y', strtotime($m . '-01')),
+                                                   $s['unpriced_months'] ?? [])),
     ];
 }
 
@@ -288,6 +344,43 @@ function studio_cost_end(int $id, string $on, string $who): string {
     if ($on < $old['effective_from']) throw new RuntimeException('A cost cannot end before it starts (' . $old['effective_from'] . ').');
     finance_db()->prepare('UPDATE studio_fixed_costs SET effective_to = ? WHERE id = ?')->execute([$on, $id]);
     return '"' . $old['name'] . '" ends on ' . $on . '.';
+}
+
+/**
+ * Rename a cost line, or change its kind or note (David, 2026-11-30: "a way to
+ * edit the concept"). The amount, currency and dates are NOT edited here: those
+ * change the rate of past months, so they go through "Change from this date".
+ */
+function studio_cost_rename(int $id, array $in, string $who): string {
+    $old = studio_cost_get($id);
+    if (!$old) throw new RuntimeException('That cost is no longer there. Reload the page.');
+    $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
+    if ($name === '') throw new RuntimeException('Give the cost a name, e.g. "Office rent".');
+    $cat = (string)($in['category'] ?? $old['category']);
+    if (!isset(studio_cost_categories()[$cat])) $cat = (string)$old['category'];
+    $notes = mb_substr(trim((string)($in['notes'] ?? '')), 0, 255) ?: null;
+    finance_db()->prepare('UPDATE studio_fixed_costs SET name = ?, category = ?, notes = ? WHERE id = ?')
+        ->execute([$name, $cat, $notes, $id]);
+    return $name === $old['name'] ? 'Saved "' . $name . '".' : 'Renamed "' . $old['name'] . '" to "' . $name . '".';
+}
+
+/**
+ * Delete a cost line that has ENDED (David, 2026-11-30: "delete finished fixed
+ * costs"). A running cost must be ended first, so nothing is deleted by a slip
+ * of the mouse. ⚠ The months it covered lose it: their rate drops, and so does
+ * any forecast priced at it. What Jorik approved at sign-off is kept in the
+ * kick-off snapshot and does not move.
+ */
+function studio_cost_delete(int $id, string $who): string {
+    $old = studio_cost_get($id);
+    if (!$old) throw new RuntimeException('That cost is no longer there. Reload the page.');
+    if ($old['effective_to'] === null) {
+        throw new RuntimeException('"' . $old['name'] . '" is still running. End it first, then it can be deleted.');
+    }
+    finance_db()->prepare('DELETE FROM studio_fixed_costs WHERE id = ? AND effective_to IS NOT NULL')->execute([$id]);
+    error_log('[Anima studio costs] ' . $who . ' deleted "' . $old['name'] . '" ' . $old['amount'] . ' '
+              . $old['currency'] . ' ' . $old['effective_from'] . '..' . $old['effective_to']);
+    return 'Deleted "' . $old['name'] . '" (' . $old['effective_from'] . ' to ' . $old['effective_to'] . ').';
 }
 
 /** Headcount, days a month, hours a day. */

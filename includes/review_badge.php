@@ -122,7 +122,7 @@ function review_project_ids(PDO $pdo): array {
     if ($ids !== null) return $ids;
     try {
         $rows = $pdo->query(
-            "SELECT id FROM projects WHERE status IN ('setup', 'active', 'on_hold')"
+            "SELECT id FROM projects WHERE status IN ('setup', 'signoff', 'active', 'on_hold')"
             . studio_exclude_sql($pdo, '')
         )->fetchAll(PDO::FETCH_COLUMN);
     } catch (PDOException $e) {

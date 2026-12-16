@@ -389,7 +389,8 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
                     // block is clipped with an ellipsis and keeps its full text
                     // in the title. ?>
               <span class="board-item-label">
-                <?php if ($item['kind'] === 'project' && $self): ?>
+                <?php // An episode's deliverable (2026-12-14) is the same kind of task. ?>
+                <?php if (in_array($item['kind'], DELIVERABLE_SCOPES, true) && $self): ?>
                   <?php // A WHOLE-SHOW DELIVERABLE IS A TASK (David, 2026-11-24: "the color
                         // script and animatic ... should be treated as tasks too (as a rule
                         // if a task doesn't have subtasks, it's because that's a task) so we
@@ -406,7 +407,7 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
                     <span class="board-following" title="You subscribed to this task"
                           <?= !empty($followMine[(int)$self['step_id'] . ':' . $self['item_key']]) ? '' : 'hidden' ?>><?= task_follow_bell_svg(13) ?></span>
                   <?php endif; ?>
-                <?php elseif ($item['kind'] === 'project'): ?>
+                <?php elseif (in_array($item['kind'], DELIVERABLE_SCOPES, true)): ?>
                   <span class="board-name" title="<?= e($item['name']) ?>"><?= e($item['name']) ?></span>
                 <?php else: ?>
                   <a class="board-name" title="<?= e($item['name']) ?>"
@@ -433,7 +434,8 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
               <?= board_crew_cell($self, $crew, $projectId, $mayEdit) ?>
               <?= board_due_cell($self, $projectId, $mayEdit) ?>
               <div class="board-cell num muted">—</div>
-              <?= board_text_cell($self, 'link', $projectId, $mayEdit && $linkReady, 'https://…') ?>
+              <?php $selfMine = $self['crew_id'] !== null && (int)$self['crew_id'] === (int)$myCrewId; ?>
+              <?= board_text_cell($self, 'link', $projectId, ($mayEdit || $selfMine) && $linkReady, 'https://…') ?>
               <?= board_text_cell($self, 'notes', $projectId, $mayEdit, 'Notes') ?>
             <?php else: ?>
               <?php // A shot is not a task and has no task URL. Its own page is
@@ -522,7 +524,8 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
               <?= board_crew_cell($t, $crew, $projectId, $mayEdit) ?>
               <?= board_due_cell($t, $projectId, $mayEdit) ?>
               <div class="board-cell num muted">—</div>
-              <?= board_text_cell($t, 'link', $projectId, $mayEdit && $linkReady, 'https://…') ?>
+              <?php // Your own task's link is yours to set (David, 2026-12-02: "let's allow artists to edit the link column in both context"). ?>
+              <?= board_text_cell($t, 'link', $projectId, ($mayEdit || $mine) && $linkReady, 'https://…') ?>
               <?= board_text_cell($t, 'notes', $projectId, $mayEdit, 'Notes') ?>
             </div>
           <?php endforeach; ?>

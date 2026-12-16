@@ -66,6 +66,83 @@ $userId = (int)($_SESSION['user_id'] ?? 0);
 $said = '';
 $bad  = '';
 
+// --- edit a comment -----------------------------------------------------------
+//
+// David, 2026-12-02: "let's also include an edit button for the comments for
+// the people that send that comment". Only the author: an admin may delete a
+// comment but never put words in somebody else's mouth. Scoped like delete:
+// the comment must hang on THIS task. The @names are read again from the new
+// text, and anybody named for the FIRST time gets their bell, as they would
+// have if the comment had said it from the start; people already named are
+// not rung twice.
+if (isset($_POST['edit_comment'])) {
+    $cid = (int)$_POST['edit_comment'];
+    $pid = board_task_progress_id($pdo, $projectId, $stepId, $itemKey);
+    $com = null;
+    try {
+        $q = $pdo->prepare('SELECT c.id, c.user_id, c.body,
+                                   (SELECT COUNT(*) FROM ticket_attachments a WHERE a.comment_id = c.id) AS files
+                              FROM ticket_comments c WHERE c.id = ? AND c.progress_id = ?');
+        $q->execute([$cid, (int)$pid]);
+        $com = $q->fetch();
+    } catch (PDOException $e) {
+        // Before migration 061 there is no attachments table to count.
+        $q = $pdo->prepare('SELECT id, user_id, body, 0 AS files FROM ticket_comments WHERE id = ? AND progress_id = ?');
+        $q->execute([$cid, (int)$pid]);
+        $com = $q->fetch();
+    }
+    $new = trim(str_replace("\r\n", "\n", $body));
+    if (!$com || !$pid) {
+        $bad = 'That comment is already gone.';
+    } elseif ((int)$com['user_id'] !== $userId || $userId <= 0) {
+        $bad = 'You can only edit comments you wrote yourself.';
+    } elseif ($new === '' && (int)$com['files'] === 0) {
+        $bad = 'A comment cannot be empty. Delete it instead if it is no longer needed.';
+    } elseif (mb_strlen($new) > 10000) {
+        $bad = 'That is too long for one comment.';
+    } else {
+        // A comment that is only a file keeps the placeholder the bell reads.
+        $save = $new === '' ? '(attachment)' : $new;
+        $pdo->prepare('UPDATE ticket_comments SET body = ? WHERE id = ?')->execute([$save, $cid]);
+
+        $before = [];
+        if (ticket_mentions_available($pdo)) {
+            $mq = $pdo->prepare('SELECT crew_id FROM ticket_mentions WHERE comment_id = ?');
+            $mq->execute([$cid]);
+            $before = array_map('intval', $mq->fetchAll(PDO::FETCH_COLUMN));
+        }
+        $mentions = ticket_parse_mentions($save, $crew);
+        ticket_save_mentions($pdo, $cid, $mentions);
+
+        $me = (int)(effective_crew_id($pdo) ?? 0);
+        $fresh = array_values(array_diff(array_map('intval', array_keys($mentions)), $before, [$me]));
+        if ($fresh) {
+            try {
+                notify_add($pdo, $fresh, [
+                    'kind'        => 'mention',
+                    'actor'       => current_user_display(),
+                    'summary'     => trim(trim((string)$detail['step']['name']) . ' on '
+                                        . trim((string)$detail['item']['name']), ' on '),
+                    'project_id'  => $projectId,
+                    'step_id'     => $stepId,
+                    'item_key'    => $itemKey,
+                    'progress_id' => (int)$pid,
+                    'comment_id'  => $cid,
+                ], $me);
+            } catch (Throwable $e) {
+                error_log('[Anima bell] edited comment: ' . $e->getMessage());
+            }
+        }
+        $said = 'Comment updated.' . ($fresh ? ' Anybody newly named has been told (bell).' : '');
+    }
+    ?>
+    <?php if ($bad !== ''): ?><p class="err"><?= e($bad) ?></p><?php endif; ?>
+    <?php if ($said !== ''): ?><p class="ok small"><?= e($said) ?></p><?php endif; ?>
+    <?= board_comments_html($pdo, $projectId, $stepId, $itemKey, $mayPost, $crew) ?>
+    <?php
+    exit;
+}
+
 // --- delete a comment ---------------------------------------------------------
 //
 // David, 2026-10-29: "let's add a delete button for comments, only who posted

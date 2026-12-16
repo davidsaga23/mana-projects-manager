@@ -541,7 +541,9 @@ function wizard_render_planning(PDO $pdo, ?array $project): void {
             <div class="muted small step-scope"><?= e(applies_to_phrase($s['applies_to'], $s['applies_to_asset_type'] ?? null)) ?><?= $s['tracks_seconds'] ? ' · seconds' : '' ?></div>
           </td>
           <td>
-            <?php if ($s['applies_to'] === 'project'): ?>
+            <?php // Coverage is for shots and assets. Half an animatic is not a
+                  // thing, for the whole show or for one episode (2026-12-14). ?>
+            <?php if (in_array($s['applies_to'], DELIVERABLE_SCOPES, true)): ?>
               <span class="muted">—</span>
             <?php else: ?>
               <span class="pct-field">
@@ -776,6 +778,12 @@ function wizard_render_studio_days(PDO $pdo, array $project): void {
         <span class="warn-text small">No studio costs yet: add them on <a href="finance.php#studio-costs">Studio finances</a>.</span>
       <?php endif; ?>
     </form>
+    <?php if ($line && $line['priced'] && $line['unpriced_days'] > 0.05): ?>
+      <p class="warn-text small"><?= e(fmt_num($line['unpriced_days'], 1)) ?> of these days fall in
+        <?= e($line['unpriced_text']) ?>, when Studio finances has no fixed costs, so they are not priced and the
+        cost above leaves them out. Check <a href="finance.php#studio-costs">Studio finances</a> for those months:
+        a cost may have been ended.</p>
+    <?php endif; ?>
     <?php if ($line && $line['priced'] && count($line['spread']) > 1): ?>
       <p class="muted small">Spread over the show's working days:
         <?php $bits = [];

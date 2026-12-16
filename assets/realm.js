@@ -2045,11 +2045,12 @@ function campBrief(b) {
    A cell arrives as a number: a status id, 0 for nothing recorded yet, -1 where the step does not
    apply. Read only: nothing here can be clicked to change a status. */
 function campTracking(g) {
-  var by = {}, noun = {asset:'asset',shot:'shot',project:'deliverable'}[g.scope]||'item', label = {asset:'Pre-production',shot:'Production',project:'Post-production'}, h, last = null, groups = {}, ng = 0;
+  var by = {}, noun = {asset:'asset',shot:'shot',episode:'episode',project:'deliverable'}[g.scope]||'item', label = {asset:'Pre-production',shot:'Production',episode:'Per episode',project:'Post-production'}, h, last = null, groups = {}, ng = 0;
   g.statuses.forEach(function (s) { by[s.id] = s; });
   g.rows.forEach(function (r) { if (!groups[r.g]) { groups[r.g] = 1; ng++; } });
   h = '<div class="rttabs" role="group" aria-label="Phase">';
-  ['asset','shot','project'].forEach(function (k) { h += '<button type="button" class="rbtn rsmall" data-campscope="'+k+'" aria-pressed="'+(g.scope===k)+'">'+label[k]+' ('+(+g.counts[k]||0)+')</button>'; });
+  /* Per episode (2026-12-14): one row per episode, offered only on a show with such a department. */
+  ['asset','shot','episode','project'].forEach(function (k) { if (k==='episode' && !(+g.counts[k]) && g.scope!=='episode') return; h += '<button type="button" class="rbtn rsmall" data-campscope="'+k+'" aria-pressed="'+(g.scope===k)+'">'+label[k]+' ('+(+g.counts[k]||0)+')</button>'; });
   h += '</div>';
   if (!g.rows.length || !g.steps.length) {
     h += '<p class="rcnote">'+(!g.rows.length ? 'This show has no '+noun+'s yet.' : 'No department belongs to '+label[g.scope]+' on this show.')+' Production sets that up in Anima.</p>';
