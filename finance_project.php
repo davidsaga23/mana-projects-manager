@@ -1092,22 +1092,9 @@ if ($configured && $dbError === null) {
   </div>
 </div>
 
-<?php // Said once, under the strip, because the pair invites exactly this
-      // question and David asked it himself: the figure is not final until the
-      // last invoice is in AND settled. ?>
-<p class="muted small">
-  <strong>Final balance</strong> is the approved production budget less what the show has
-  actually cost — against everything <em>invoiced</em>, and against what has actually been
-  <em>paid</em>. The two meet when the last invoice is settled. Both tiles stay
-  <span class="tile-pending" style="padding:1px 5px;border-radius:3px;">amber</span> until every
-  staffed position has been invoiced and nothing is outstanding, then turn
-  <span class="tile-final" style="padding:1px 5px;border-radius:3px;">green</span>.
-  <?php if (!$isFinal && $billed > 0 && $slotsAwaiting > 0): ?>
-    Right now <?= (int)$slotsAwaiting ?> staffed position<?= $slotsAwaiting === 1 ? ' has' : 's have' ?>
-    no invoice against <?= $slotsAwaiting === 1 ? 'it' : 'them' ?> — the
-    <a href="?project=<?= $projectId ?>&amp;tab=invoices">Invoices tab</a> is where they go.
-  <?php endif; ?>
-</p>
+<?php // The "Final balance is the approved production budget less…" paragraph that
+      // sat here was removed (David, 2026-12-15: "delete this text"). The tiles
+      // say what they are; 'N positions not invoiced yet' is on the paid tile. ?>
 
 <?php foreach ($fxNotes as $n): ?>
   <div class="flash <?= strpos($n, 'Could not') === 0 || strpos($n, 'could not') !== false ? 'flash-warn' : 'flash-ok' ?>"><?= e($n) ?></div>
