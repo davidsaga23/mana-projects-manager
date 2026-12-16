@@ -763,7 +763,8 @@ if ($configured && $dbError === null) {
       // balances are what an admin opens this tab for. Since 2026-12-09 the
       // step-by-step check sits above it (see there). Moved, not copied — one
       // strip, so the figures can only ever come out one way. ?>
-<h3>The money</h3>
+<?php // "Financial summary" (David, 2026-12-15, as agreed: renamed from "The money"). ?>
+<h3>Financial summary</h3>
 <?php // DRAWN AS BARS, ONE SCALE FOR ALL OF THEM (David, 2026-12-08: shown three
       // mock-ups of this strip drawn like the department table below, "let's go
       // with option C"). What we may spend, what we now expect to spend, what has

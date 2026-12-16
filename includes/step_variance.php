@@ -493,8 +493,9 @@ function step_variance_verdict(array $v): array {
     $lockedNames   = implode(', ', array_map(fn($x) => $x[0], $v['locked_steps']));
     $expectedNames = implode(', ', array_map(fn($x) => $x[0], $v['expected_steps']));
     $parts = [];
+    // "Already" went (David, 2026-12-15): "it's over, not already".
     if ($v['locked'] > SV_CENT) {
-        $parts[] = $lockedNames . ' already cost ' . $m($v['locked']) . ' more than planned.';
+        $parts[] = $lockedNames . ' cost ' . $m($v['locked']) . ' more than planned.';
     }
     if ($v['expected'] > SV_CENT) {
         $parts[] = $expectedNames . ' ' . (count($v['expected_steps']) === 1 ? 'is' : 'are')
@@ -502,8 +503,20 @@ function step_variance_verdict(array $v): array {
     }
     $reserve = (float)$v['reserve'];
     $left = (float)$v['left'];
+    // ⚠ THE CARD IS ABOUT DEPARTMENTS, THE LINE ABOVE IT ABOUT THE SHOW (David,
+    // 2026-12-15). "Over budget already ... 10,964.98 more than planned" read as
+    // the show's total, when that figure is what the finished departments cost
+    // beyond their own plans. The show's result is now its own line under the
+    // heading ("Over budget by ..."); the card says how many departments and by
+    // how much: "6 departments over plan: +$10,964.98".
+    $nLocked = count($v['locked_steps']);
+    $nExp    = count($v['expected_steps']);
+    // A show can be over with no department over (a budget set below the plan).
+    $deptTitle = ($nLocked + $nExp) === 0 ? 'No department over plan' : ($nLocked > 0
+        ? $nLocked . ' department' . ($nLocked === 1 ? '' : 's') . ' over plan: +$' . number_format($v['locked'], 2)
+        : $nExp . ' department' . ($nExp === 1 ? '' : 's') . ' heading over plan: +$' . number_format($v['expected'], 2));
     if ($left < -SV_CENT) {
-        $title = $v['locked'] > $reserve + SV_CENT ? 'Over budget already' : 'Heading over budget by ' . $m(-$left);
+        $title = $deptTitle;
         // No closing sentence about the reserve (David, 2026-12-10: "You can
         // lose the rest"): the title already says the show is over budget.
         return ['err', $title, implode(' ', $parts)];
@@ -514,8 +527,7 @@ function step_variance_verdict(array $v): array {
     $tight = $reserve > 0 && $left < 0.25 * $reserve;
     $parts[] = 'That leaves ' . $m($left) . ' of the ' . $m($reserve) . ' reserve'
              . ($tight ? ': one more slip and the show is over budget.' : '.');
-    return ['warn', $tight ? 'Not over budget yet, but the reserve is almost gone' : 'Within budget, but departments are over their plan',
-            implode(' ', $parts)];
+    return ['warn', $deptTitle . ($tight ? ' · reserve almost gone' : ''), implode(' ', $parts)];
 }
 
 /** Width, in percent of the bar, of an amount on a bar whose plan line sits at 62.5%. */
@@ -536,7 +548,17 @@ function sv_bar_pct(float $amount, float $plan, float $scaleTo): float {
 function render_step_variance_head(array $v): void {
     [$vClass, $vTitle, $vText] = step_variance_verdict($v);
     ?>
-<h3>Is the money on track <span class="muted">· every department against its own plan, never netted against another</span></h3>
+<?php // "BUDGET RESULT" (David, 2026-12-15, of the old heading "Is the money on
+      // track · every department against its own plan, never netted against
+      // another": "What does this mean?"). The heading, then the show's result in
+      // one line: the reserve left after every overrun, finished or heading that
+      // way, the same figure the verdict used to put in its title. ?>
+<h3>Budget result</h3>
+<?php if ($v['budget'] !== null && $v['left'] !== null): $left = (float)$v['left']; ?>
+  <p class="sv-result <?= $left < -SV_CENT ? 'err' : 'ok' ?>"><strong><?=
+    $left < -SV_CENT ? 'Over budget by $' . e(number_format(-$left, 2))
+    : ($left > SV_CENT ? 'Under budget by $' . e(number_format($left, 2)) : 'On budget') ?></strong></p>
+<?php endif; ?>
 
 <?php // A SECOND CARD BESIDE IT (David, 2026-12-10: "another card on the side of
       // that one to list (the same way of the over budget) those departments where
@@ -544,10 +566,12 @@ function render_step_variance_head(array $v): void {
       // reserve counts: finished departments under their plan, with all their
       // work invoiced. One still waiting for an invoice is not a saving yet. ?>
 <div class="sv-verdicts">
-<div class="sv-verdict sv-<?= e($vClass) ?>">
+<?php // CLICKING IT JUMPS TO THE DEPARTMENT TABLE (David, 2026-12-15), where each
+      // department's figures are. ?>
+<a class="sv-verdict sv-<?= e($vClass) ?>" href="#sv-departments">
   <strong><?= e($vTitle) ?></strong>
   <p><?= e($vText) ?></p>
-</div>
+</a>
 <?php [$sClass, $sTitle, $sText] = step_variance_savings($v); ?>
 <div class="sv-verdict sv-<?= e($sClass) ?>">
   <strong><?= e($sTitle) ?></strong>
@@ -613,7 +637,7 @@ function render_step_variance(array $v): void {
 
 <?php // The colour key above the table went with the tiles (David, 2026-12-09, crossed
       // out on the same screenshot). ?>
-<div class="sv-table">
+<div class="sv-table" id="sv-departments">
 <table>
   <thead><tr>
     <th>Department</th><th class="num">Plan</th><th class="num">Committed</th><th>Work done</th>
