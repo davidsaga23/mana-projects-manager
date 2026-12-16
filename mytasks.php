@@ -22,6 +22,7 @@ require_once __DIR__ . '/includes/timelog.php';
 require_once __DIR__ . '/includes/activity.php';
 require_once __DIR__ . '/includes/crew.php';
 require_once __DIR__ . '/includes/overhead.php';   // the standing time categories
+require_once __DIR__ . '/includes/focus_capsule.php';   // where the capsule's Stop comes back to
 require_login();
 
 $userId = (int)($_SESSION['user_id'] ?? 0);
@@ -322,7 +323,12 @@ if ($myCrewId && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['timer'])
     } catch (Throwable $e) {
         flash('err', $e->getMessage());
     }
-    header('Location: mytasks.php');
+    // Stop on the floating capsule (David, 2026-12-16) is pressed from any page
+    // and sends `back`, the page it was on, so stopping the clock does not yank
+    // somebody out of what they were doing. Only a path on this site is
+    // followed (focus_capsule_back()); anything else lands here, as before.
+    $back = isset($_POST['back']) ? focus_capsule_back((string)$_POST['back']) : 'mytasks.php';
+    header('Location: ' . $back);
     exit;
 }
 

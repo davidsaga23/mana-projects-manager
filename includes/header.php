@@ -91,6 +91,23 @@ if (isset($pdo) && $pdo instanceof PDO && is_admin() && bugs_available($pdo)) {
 // The first-time tour (2026-10-30): null unless it runs on this page. See includes/tour.php.
 require_once __DIR__ . '/tour.php';
 $tourBoot = $fa('tour') ? tour_boot(isset($pdo) && $pdo instanceof PDO ? $pdo : null) : null;
+// THE FLOATING TIMER CAPSULE (David, 2026-12-16: "once you hit focus time on any
+// task, let's have a floating capsule you can move around"). One query, only for
+// somebody with a crew row and the timer switched on; null when nothing is
+// running, and never throws. No poll: it ticks in the browser from what MySQL
+// measured here. See includes/focus_capsule.php.
+$focusCapsule = null;
+if ($fa('time_log') && isset($pdo) && $pdo instanceof PDO) {
+    try {
+        require_once __DIR__ . '/focus_capsule.php';
+        $focusCapsule = focus_capsule_state($pdo, (int)(effective_crew_id($pdo) ?? 0), (int)effective_user_id());
+        // A focus block that ran out while its owner was elsewhere was just
+        // logged; say so, because it wrote to the ledger (as My tasks does).
+        if ($focusCapsule && $focusCapsule['settled'] !== '') flash('ok', $focusCapsule['settled']);
+    } catch (Throwable $e) {
+        $focusCapsule = null;
+    }
+}
 ?>
 <!doctype html>
 <html><head><meta charset="utf-8">
@@ -487,6 +504,10 @@ $tourBoot = $fa('tour') ? tour_boot(isset($pdo) && $pdo instanceof PDO ? $pdo : 
       // it needs nothing from the DOM until DOMContentLoaded anyway. ?>
 <script defer src="assets/keepplace.js<?= asset_ver('keepplace.js') ?>"></script>
 <?php if ($fa('bug_report') && isset($pdo) && $pdo instanceof PDO) render_bug_button($pdo); ?>
+<?php if ($focusCapsule): render_focus_capsule($focusCapsule); ?>
+<link rel="stylesheet" href="assets/focus-capsule.css<?= asset_ver('focus-capsule.css') ?>">
+<script defer src="assets/focus-capsule.js<?= asset_ver('focus-capsule.js') ?>"></script>
+<?php endif; ?>
 <?php if ($tourBoot): ?>
 <link rel="stylesheet" href="assets/tour.css<?= asset_ver('tour.css') ?>">
 <script defer src="assets/tour.js<?= asset_ver('tour.js') ?>" id="tourScript"<?= tour_attrs($pdo, $tourBoot) ?>></script>

@@ -14,6 +14,24 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-16 — Floating timer capsule on every page *(no migration)*
+
+**Asked by David:** "once you hit focus time on any task, let's have a floating capsule you can move around
+where you can see how much time has passed, add the option to leave the clock running and include a button
+to take you back to my tasks".
+
+- **While a timer runs, a small capsule floats on every Anima page** (bottom-left at first, clear of Report a
+  bug): what it is on (e.g. "FCM-56 · Test full pipeline", "Meetings"), the time passed, ticking, and for a
+  pomodoro which block it is ("Focus 2 of 4 · 12:26 left") or the break.
+- **Drag it anywhere**, with the mouse or a finger. Where you leave it is remembered on that computer, and it
+  stays inside the window when the window shrinks.
+- **Stop** logs the time exactly like Stop on My tasks (same server code) and keeps you on the page you were on.
+  **–** hides it to a small tab with just the clock, which keeps running; tap it to open it again.
+  **My tasks** goes back to My tasks and brings the timed row into view.
+- **No extra load on the server:** it is read with the page (one query) and ticks in the browser; it never
+  asks the server anything in the background. A focus block that ran out while you were on another page is
+  logged the next time any page opens, as My tasks already did.
+
 ## 2026-12-16 — A Google Sheet copy of Spell for when Anima is down *(migration 114)*
 
 **Asked by David** after a morning he could not open Anima: a spreadsheet, especially for Spell, updated hourly.
