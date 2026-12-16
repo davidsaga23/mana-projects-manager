@@ -20,6 +20,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
   Forecast at the actual pace bar) was lavender and read as the violet of "other"; it is now orange,
   with "still to come" a pale orange, in the bar, the key and the lists.
 
+## 2026-12-15 — Saved counts only once everyone on the department has invoiced *(no migration)*
+
+- David's finance table, item 4. A department under its plan is counted in "Saved" only once every
+  real person with a planned cost on it has sent an invoice for it (slots excluded). Until then the
+  card names it: "Not counted until everyone has invoiced: Comp." There is no "won't invoice"
+  marker yet, so someone who will never invoice keeps their department pending.
+
 ## 2026-12-15 — Finance Overview: Budget result, Financial summary, clearer header *(no migration)*
 
 - David's finance wording table, items 1-3 and 5. The project name in the header is bigger and no
