@@ -14,6 +14,13 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-15 — Financial summary: a "Paid invoices" card *(no migration)*
+
+- David: "include a card stating all the paid invoices and the amount". A third card beside the two
+  final balances: "Paid invoices · 14 invoices paid · 23,335.00 USD", the same paid total and count
+  the Invoiced bar shows. Clicking it opens the Invoices tab. The three cards share one row and
+  stack on a narrow screen.
+
 ## 2026-12-15 — Finance Overview: the forecast bar is orange *(no migration)*
 
 - David: "let's change the color on one of these so there's no confusion". "Committed so far" (the

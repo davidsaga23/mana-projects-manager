@@ -1080,6 +1080,15 @@ if ($configured && $dbError === null) {
       <strong class="<?= $finalVsPaid !== null && $finalVsPaid < 0 ? 'err' : '' ?>">
         <?= $finalVsPaid === null ? '—' : e(fmt_money_plain(abs($finalVsPaid), $cur)) ?></strong>
     </div>
+    <?php // PAID INVOICES (David, 2026-12-15: "include a card stating all the paid
+          // invoices and the amount"). The same $paid the Invoiced bar shows as
+          // paid, and the count of the same invoices, so the two always agree.
+          // Opens the Invoices tab: it has no paid-only filter to land on. ?>
+    <a class="mb-paid-card" href="?project=<?= $projectId ?>&amp;tab=invoices">
+      <div><span class="muted small">Paid invoices</span>
+        <span class="muted small"><?= (int)$mbPaidN ?> invoice<?= (int)$mbPaidN === 1 ? '' : 's' ?> paid</span></div>
+      <strong><?= e(fmt_money_plain($paid, 'USD')) ?></strong>
+    </a>
   </div>
 </div>
 
