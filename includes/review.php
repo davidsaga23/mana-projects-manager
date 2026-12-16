@@ -54,7 +54,7 @@ function review_status_named(PDO $pdo, int $projectId, string $name): ?array {
 function review_stage_of(string $statusName): ?string {
     $name = review_norm($statusName);
     foreach (review_stages() as $k) {
-        if (REVIEW_STAGES[$k]['from'] === $name) return $k;
+        if (in_array($name, review_name_spellings(REVIEW_STAGES[$k]['from']), true)) return $k;
     }
     return null;
 }
@@ -66,14 +66,16 @@ function review_stage_of(string $statusName): ?string {
  * status puts it in. Newest version first, because the thing that
  * just arrived is the thing somebody is waiting to hear about.
  */
-function review_queue(PDO $pdo): array {
-    $from = review_from_names();
+function review_queue(PDO $pdo, ?array $statusNames = null): array {
+    // A tab of the Reviews page (review_tab_names()) passes its own statuses; with
+    // none, the statuses waiting on this account, as before.
+    $from = $statusNames ?? review_from_names();
     $ids = $from ? review_project_ids($pdo) : [];
     if (!$ids) return [];
     $q = $pdo->prepare(
         'SELECT pr.id, pr.project_id, pr.step_id, pr.item_key, pr.status_id, pr.updated_at,
                 p.code AS project_code, p.name AS project_name,
-                ps.name AS step_name, ps.color AS step_color,
+                ps.name AS step_name, ps.color AS step_color, ps.step_order,
                 sh.shot_code, sh.episode, a.name AS asset_name,
                 c.name AS crew_name, st.name AS status_name
            FROM progress pr
@@ -89,12 +91,17 @@ function review_queue(PDO $pdo): array {
     $q->execute($from);
     $rows = [];
     foreach ($q as $r) {
+        // An episode's deliverable (2026-12-14) is labelled with its episode,
+        // so EP01's animatic and EP02's are two lines anybody can tell apart.
+        $epLabel = episode_task_label($r['item_key']);
         $r['item_name'] = $r['shot_code'] !== null
             ? (trim((string)$r['episode']) !== '' ? $r['episode'] . ' ' : '') . $r['shot_code']
-            : ($r['asset_name'] !== null ? (string)$r['asset_name'] : 'Whole project');
+            : ($r['asset_name'] !== null ? (string)$r['asset_name']
+               : ($epLabel !== '' ? $epLabel : 'Whole project'));
         $r['stage'] = review_stage_of((string)$r['status_name']);
         $r['version'] = null;
         $r['notes'] = 0;
+        $r['version_notes'] = [];   // version_no => notes, every version that has any
         $rows[(int)$r['id']] = $r;
     }
     if (!$rows) return [];
@@ -121,6 +128,25 @@ function review_queue(PDO $pdo): array {
             );
             foreach ($n as $nr) $rows[$byVersion[(int)$nr['version_id']]]['notes'] = (int)$nr['n'];
         }
+        // AND EVERY EARLIER VERSION (David, 2026-11-25: "a counter for each version
+        // whenever there are notes in those versions"). Notes stay on the version they
+        // were made on, so once v02 is up the v01 notes left the card; this keeps them
+        // counted. A reply (version_id NULL, under its note) is not counted, as above.
+        if (board_reviews_available($pdo)) {
+            try {
+                $n = $pdo->query(
+                    "SELECT v.progress_id, v.version_no, COUNT(*) AS n
+                       FROM ticket_comments c JOIN progress_versions v ON v.id = c.version_id
+                      WHERE v.progress_id IN ($in)
+                      GROUP BY v.progress_id, v.version_no"
+                );
+                foreach ($n as $nr) $rows[(int)$nr['progress_id']]['version_notes'][(int)$nr['version_no']] = (int)$nr['n'];
+                foreach ($rows as &$r) krsort($r['version_notes']);
+                unset($r);
+            } catch (PDOException $e) {
+                // Only the counts are missing; the queue still shows.
+            }
+        }
     }
 
     $rows = array_values($rows);
@@ -130,6 +156,23 @@ function review_queue(PDO $pdo): array {
         return strcmp((string)$tb, (string)$ta);
     });
     return $rows;
+}
+
+/** How many tasks on the shows this account sees are in one of $statusNames. Never throws. */
+function review_tab_count(PDO $pdo, array $statusNames): int {
+    $ids = $statusNames ? review_project_ids($pdo) : [];
+    if (!$ids) return 0;
+    try {
+        $q = $pdo->prepare(
+            'SELECT COUNT(*) FROM progress pr JOIN statuses st ON st.id = pr.status_id
+              WHERE pr.project_id IN (' . implode(',', $ids) . ')
+                AND LOWER(TRIM(st.name)) IN (' . implode(',', array_fill(0, count($statusNames), '?')) . ')'
+        );
+        $q->execute(array_values($statusNames));
+        return (int)$q->fetchColumn();
+    } catch (PDOException $e) {
+        return 0;
+    }
 }
 
 /**

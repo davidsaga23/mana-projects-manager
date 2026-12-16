@@ -6471,6 +6471,447 @@ holds (crew rows cascade, so hours would go with it). Supervision positions alre
 Staffing's "Tidy leftover placeholders" applies the same rule to placeholders earlier hires left.
 A slot's finance-side rate keyed on the placeholder is left unread, as the hire message already says.
 
+## 2026-11-19 — Review notes: a draft per frame, published together, with numbered pins
+
+**Asked by David:** *"Right now if you paint on a frame and move to a different frame, it deletes the
+first one. We need to be able to leave several notes at once and then we can publish them all
+together including the text"*, and a pin on the picture like Frame.io's (numbered teardrop, the same
+#number on the note).
+
+**Decided:**
+- **A draft per frame** (per version): text, strokes and pin. A picture has one. The review box
+  shows the note of the frame on screen; pausing on another frame swaps it.
+- **Publishing sends one `add_review` per note**, one after the other, rather than a new batch
+  endpoint: the mentions, bell, emails and files already work per review, and a failure halfway
+  leaves the unsent notes waiting instead of half-saved. Attached files go with the first note.
+- **The pin is a fraction of the picture** (0–1 each way) on `ticket_comments` (migration 105, with
+  the frame), so it lands on the same spot at any size. It is also painted into the JPEG sent with
+  the note, so emails and the Versions tab show it, and nothing is lost before 105 runs.
+- **Numbers are the order of the notes on that version**, so a #3 never changes once seen.
+- **Backed up in the browser's localStorage per task** (14 days), never the picked files. Closing
+  the viewer keeps them and says so; leaving the page asks first.
+- **A new frame rate re-finds each note's frame by its time**, instead of clearing the drawing as
+  before.
+
+## 2026-11-19 — Realm calls are written down, and their notes posted in the room's chat
+
+**Asked by David:** *"can we add an automatic transcript of any call in any room happening in
+realm?"* Compared that day: Google Meet's own transcription (needs the call moved to a Meet tab;
+Meet cannot be embedded in another site), a paid speech-to-text API (Gemini or OpenAI, a new
+bill: the Workspace plan does not include the Gemini API), and the browser's own recognition. David:
+*"I don't like people be taken to a different tab"* and *"I'm good to pay anthropic because we
+already have some credits for API keys but I don't want to bring a new service to the mix"*.
+Claude cannot do speech-to-text (the API takes text, images and documents, not audio).
+
+**Decided:**
+- **Each browser writes down its own person** with the Web Speech API, and sends only text
+  (`scribe` on `realm_api.php`). The speaker is the session's login, so every line is named
+  correctly without guessing. Chrome and Edge do this recognition on Google's / Microsoft's
+  servers; that is the browser's free feature, under no account of Mana's. Firefox has none.
+- **Muted is not written down**: the browser stops listening. One language per person (English or
+  Español), chosen on the mark.
+- **A call ends when nobody is left in its voice** for 20 seconds, noticed by the next Realm request
+  (the hosting has no background worker); the notes are written after that request has answered.
+- **Claude writes "Agreed:" and "To do:"** (Opus 5.5, low effort, a few cents a call), posted
+  unsigned as "Call notes" in the room's channel; for a house, a raven from the owner's side to
+  each guest. Under 25 words in the whole call: no notes.
+- **The full transcript is for the people who were in the call, and admins** (`realm_call.php`),
+  not for everyone who reads the room's chat. Kept with no expiry for now.
+- **Told before, marked during**: a line before Join call, a red "Transcribing" mark in the call,
+  and a headphones hint (speakers can make the others' words land under your name).
+
+Open for David: whether anyone may opt out of a call being written down, whether transcripts
+should be deleted after a while, and whether the notes should ring the bell.
+
+## 2026-11-20 — Every filter dropdown picks several, with Include / Exclude
+
+**Asked by David:** *"for all the drop down menus, we need a way to do all these things: 1. Multiple
+selection: be able to pick one or more options from those menus. 2. Reverse selection: exclude from
+filtering the selected options."*
+
+**Decided:**
+- **One control, everywhere** (`assets/multi-filter.js`, `assets/multi-filter.css`). A page writes
+  an ordinary `<select data-multi>`; the script hides it and draws a chip. The select stays the
+  source of truth (its selected options and a `data-exclude` attribute), so forms post it and each
+  page's own script reads it with `MultiFilter.state()` / `matches()`.
+- **Ticked values are ORed**: a row passes when it is ANY of them, or NONE of them under Exclude.
+  Different filters still AND together, as before.
+- **Filters that run in the browser narrow the rows on every tick. Filters that reload the page
+  submit once, when the list closes**, so the page never reloads under the hand ticking it.
+- **The address:** `?status[]=3&status[]=5`, plus `status_not=1` for Exclude, read by
+  `filter_get()` in `includes/filters.php`. A single `?status=3` still means "only 3", so every old
+  link, bookmark and notification keeps working. A comma is not a separator (names hold commas).
+- **Spell's remembered filters** (until midnight Pacific) are stored as `{ v: [...], x: bool }` per
+  dropdown; the one-string entries saved before still restore.
+- **Reviews' chip per show became one dropdown of the shows**, which on a phone opens as the sheet
+  along the bottom (the job the chips' fold-out button did since 2026-11-19).
+
+**Left as single choices, on purpose:** fields that SET one value (a task's status, a role, a
+project's status, a candidate's stage), and pickers that choose WHICH view or document to show
+rather than filter rows: Statements' show, Dashboard's day, Kick-off's compare from/to, Timeline's
+version, Fee quotas' "by project / by department", Days off's "on a show / everybody", project
+finance's "On the show" date, and the CRM's Status (the funnel sets it with a click, and "Open deals
+only" is a group of statuses). The Artists positions box was already ticks.
+
+## 2026-11-20 — Replies to review notes
+
+**Asked by David:** *"can we implement a reply to this note so we can keep the conversation going
+inside the review of any version?"*
+
+**Decided:**
+- **A reply is a comment whose `parent_id` is the note** (migration 039, already live) and which
+  names no version. So no migration, it is never counted, numbered or pinned as a note, and the
+  Comments tab threads it under the note too.
+- **One flat thread under each note**, oldest first. Replies to replies (possible on the Comments
+  tab) are hung on the note they started from.
+- **Posted to `board_version.php` (`add_reply`, `delete_reply`)**, so the answer is the Versions
+  pane re-drawn, which the viewer already knows how to take back in. Both are on the artist
+  allow-list, like `add_comment`: the artist answering the note is who this is for. The handler
+  checks the note is a review note on that task, and a delete is your own reply or an admin's.
+- **The bell rings for the conversation**: the note's author, earlier repliers and the version's
+  uploader, as a `review` bell, minus the writer and anybody @named (who get their mention bell).
+
+
+## 2026-11-20 — Subscribing to tasks on Spell, and what a subscriber hears
+
+David, on Spell's task rows: "we need a way to select all or by and the tasks and add a
+subscription button, that will basically means that whoever is subscribed to a task, will get
+notifications on all the tasks they're subscribed to".
+
+- **There was no subscribers table to reuse.** Migration 060 decided you follow a task by being on
+  it, speaking on it or being named on it, and nothing was stored. That rule stays. Migration 108
+  adds `task_subscriptions` for the two choices it could not express: subscribed by hand
+  (`following = 1`) and unsubscribed (`following = 0`, which mutes even the derived follow).
+  `notify_subscribers()` applies them last, so every place that already rang followers (status
+  changes, a version moving a task to Pending review, review notes) reaches subscribers with no
+  change of its own.
+- **Keyed by the task (step + item), not `progress.id`**, so subscribing to untouched tasks does not
+  create empty progress rows.
+- **The events that rang nobody now ring the hand-subscribed only**, as a new bell kind `update`
+  ("Ana updated Comp on SH020 · due 14 Jan"): plain comments and replies, a new assignee, a moved
+  due date, a version put up while the task was already in review. Not the derived followers: making
+  every plain comment ring everybody on a task would change the bell for all to serve the few who
+  asked. The email summary lists `update` with the other updates on tasks you follow.
+- **Unsubscribing never silences what is addressed to you:** "assigned you" and @mentions still ring.
+- **Always the asker.** `follow_tasks` in `board_api.php` subscribes `effective_crew_id()` and nobody
+  else, on a show `board_projects()` gives that account, so it is on the artist allow-list.
+  Production subscribing other people was left out; it would need a person picker and a rule for
+  whether that person can see the show, and nobody asked for it yet.
+- **"Select all" is what the filters show.** A task inside a shut shot still counts (shutting is
+  tidying, not filtering); a task the filters hid never does, and a filter that hides a ticked task
+  unticks it, so the count on the bar always matches the filters.
+
+## 2026-11-20 — Bulk Assign and Change status on Spell are Production's, saved task by task
+
+David: "let's also add 'Assign' and 'Change status' so we can do bulk actions with those tasks".
+
+- **Production only.** `bulk_status` and `bulk_crew` are not on the artist allow-list, and
+  `board_api.php` checks `can_edit()` again. Artists may already set two statuses on their own tasks
+  one row at a time; a bulk version would need that same per-task ownership and two-status check
+  on every row, and nobody asked for it.
+- **One request, but every task saved as a single change would be** (`includes/board_bulk.php`):
+  progress flags, `progress_log`, the Timeline, the "assigned you" bell, and the followers' and
+  subscribers' bells, one per task, so the bell and the email summary read the same as if each
+  change had been made by hand. A task already holding the value is skipped and rings nobody.
+- **The selection stays ticked after a bulk change**, so a status and an assignee can be given to
+  the same tasks one after the other. Subscribe and Unsubscribe still clear it.
+
+## 2026-11-25 — A picture per shot: hand-added until a version exists
+
+David, on the shot breakdown: "let's add a way to manually add a thumbnail per shot. When the first task
+version is available, it should override the original thumbnail and always use the latest version of the
+latest department."
+
+- **Only the hand-added picture is stored** (`shot_thumbnails`, migration 109, one per shot). The version
+  picture is read from `progress_versions` every time the page is drawn (`breakdown_thumbs()`), so it can
+  never fall behind.
+- **"Latest department" means furthest along the pipeline** (`step_order`), not the most recent upload:
+  the picture should show how far the shot has got. Within that Department, its newest version.
+- **Pictures and films only.** A PDF has nothing to show at this size, so it is skipped.
+- **The hand-added picture is kept underneath** once a version replaces it, but cannot be changed while a
+  version is showing; there would be nothing to see.
+- **In the Shot cell, not a new column**, because the breakdown's column filters and sorting count columns
+  and the picture is how you identify the shot. The Shot filter still matches the code alone.
+- Same rights as the rest of the breakdown (`can_edit_area('shots')`): Production and supervisors.
+
+## 2026-11-30 — The studio day rate: fixed costs ÷ headcount × 21, booked as studio days per show
+
+**Asked by David** (spec "Anima: studio fixed costs and the studio day rate", answered 2026-11-24): MSD looked
+over budget partly because leadership time was never in any budget. "The idea is that we can sum payroll +
+rent + licenses or any other fixed cost, get a daily cost as Studio cost and then I'll add the total days for
+that in the headcount and dates."
+
+**David's answers, and what was decided:**
+- **Leadership payroll is one monthly figure** (David, Tim, Renata) from Jorik, never per person. It lives with
+  rent and licences in `studio_fixed_costs` (finance_install_20). No personal salary is kept for them.
+  **Junior** keeps his own salary ÷ 21 (2026-11-11), costed on the Departments he works.
+- **Diego stays a freelancer**: "He has a monthly salary but differently from Junior, if he doesn't work he
+  doesn't get paid." So there is no Art direction group; he goes on a show as a Supervision position at his
+  own day rate.
+- **Supervision works like a Department without a quota**: "how many people/slots and how many days ... only
+  a day count on how many days we need to account his work for." `supervision_positions.days` (migration 110),
+  and a People count that adds one position per person. It now counts in the Budget pool, which it never did.
+- **Total days per show, not days per week**: "days allocated for the whole project (same for the Studio
+  daily rate) and if the logged days drained the pool days, then we start registering overbudget."
+  `projects.studio_days`. The forecast is the days booked until logged days pass them, then the logged days.
+  The days are spread over the show's working days only to price each month at its own rate.
+- **What is charged is the time logged** ("if it stops both freelancers and leadership will also stop"), so
+  nothing stops automatically when a show is paused.
+- **USD by default**; a cost in another currency has one fixed rate of its own, shown as "$X (MXN Y)".
+- **The studio calendar counts** (US holidays), like Dates & headcount. The spec's worked example
+  (86.4 days, $19,200) is Monday to Friday only; on the studio calendar the same booking is 79.2 days,
+  $17,600. Both are checked by `tools/studio_cost_test.php`.
+- **21 working days a month**, as on 2026-11-02, editable on Studio finances.
+- **No new approval mechanism**: the studio days, rate and cost are kept in the kick-off sign-off snapshot
+  like every other figure, so "only Jorik changes a budget after sign-off" holds unchanged. **MSD is left as
+  it is**; this is for FCM and later shows.
+- **Overtime is not paid today**, so no overtime handling beyond a one-off cost line; the capacity and
+  recovery view is a follow-up.
+- **Not a Department.** Studio days and Supervision never enter the scheduler, the quota, Workflow, Shots or
+  Assets: a Supervision position is still its own table and Studio days a column on the project.
+- Logged time counted against Studio days and Supervision is time logged **outside any Department**, so an
+  hour is never counted twice.
+- **This replaces** the ROADMAP note of 2026-10-07, "Overhead by markup, not allocation": leadership is now
+  a line on each show.
+
+## 2026-11-30 — One studio day is the whole studio for a day
+
+**Asked by David**, on seeing $168.25 (10,600 ÷ 3 × 21): "we should divide the total studio fixed cost between
+21". Offered the choice between a person-day and a whole-studio day (the money is the same either way, only the
+unit of the days changes), he chose the whole studio.
+
+**Decided:** `sc_day_rate()` = the month's fixed costs ÷ working days a month (21), no headcount. Studio days
+booked on a show are whole-studio days. Leadership's logged time is person-days, so it is divided by the
+headcount (3, on Studio finances) before it draws the booking down: all three logging a full day = 1 studio
+day. Capacity in the follow-up view is one studio day per working day. Replaces the per-person rate of the
+entry above.
+
+## 2026-11-30 — Back to a per-person studio day
+
+**Asked by David**, the same day: "I think you were right to divide 10.6 between 3 and then 21, can we get that
+back?"
+
+**Decided:** the entry above (one studio day = the whole studio) is undone.  is again the month's
+fixed costs ÷ (headcount × 21), studio days booked on a show are person-days, and logged time is not divided by
+the headcount. The money is the same either way; a person-day matches how time is logged, person by person.
+
+## 2026-11-30 — Desk time on a show, separate from the Studio's Desk time
+
+**Asked by David:** "we need to create default task for salaried people per project so we can log time per
+project and subtract per project, let's call it desk time and it's different from the studio desktime".
+
+**Decided** (proposal agreed the same day):
+- One hidden card per show, `tickets.overhead_key = 'desk:<project id>'`, titled "Desk time", created on
+  first use. Same mechanism as the Studio's overhead categories (migration 052), so no migration.
+- Offered to **salaried staff only** (`users.is_salaried`), on **every Active and Set-up show**, not only
+  the shows they are staffed on: leadership works across all of them and is not usually on Staffing.
+- Time goes on the show with no Department, which the Budget pool already counts against **studio days**
+  for the studio members (David, Tim, Renata) and against a person's **Supervision** position. Nothing
+  else had to change for it to "subtract per project".
+- **Junior's** desk time on a show is recorded but not costed: his cost is on the Departments he works.
+- The Studio's "Desk time" category stays as it was, for time that belongs to no single show.
+
+## 2026-12-01 — Leadership's time on any task of a show counts against its Studio fixed cost
+
+**Asked by David**, after 8 hours of Desk time on FCM showed nothing: "not just me should be able to log time
+for that project and that should include default tasks and any other task related to that project".
+
+**Decided:** `studio_logged_by_month()` counts every hour the studio members log on the show, whatever the
+task (Desk time on the show, cards, department tasks), replacing "outside any department" of 2026-11-24.
+Leadership is never priced on a department row, so the money is counted once. While nobody is ticked on
+Studio finances, the salaried administrators count (`studio_counting_ids()`), and the screens say who.
+⚠ In the Budget pool's DAYS, a leader's hours on a department task now show on both that department's card
+and the Studio days card.
+
+## 2026-12-01 — Finishing setup does not send for sign-off; a Sign-off status does
+
+**Asked by David**, on Hamieverse, when Finish took him straight to the freeze-and-send pop-up: "Let's just
+avoid this entirely and add a sign off status, once I changed it from setup to signoff then we see the same
+pop up." After setup he still lines people up, sets the daily rates and checks the expense projection, and
+once a show is signed off only Jorik can change its budget, so freezing it at Finish was too early.
+
+**Decided:**
+- Finish leaves the project in `setup`, editable. Nothing opens by itself.
+- New status `signoff` (migration 111), between `setup` and `active`, meaning "frozen, waiting for the first
+  kick-off approval". It is only ever entered by sending the pop-up (`kickoff_request()`), never as a plain
+  save, so the status and an open request cannot disagree; Cancel leaves it in Setup.
+- Leaving it: everybody approves → `active` (as before); withdraw, Reopen edits, choosing Setup on the list
+  (which reopens and emails the signers), or "Ask for changes" → back to `setup`, unfrozen. It cannot be set
+  Active by hand while it waits. A re-plan never uses it: a signed-off show keeps its status.
+- Picking Active on a never-signed-off project still opens the pop-up, so nothing skips the sign-off.
+- Shows already waiting for sign-off when this shipped keep `setup`; choosing Sign-off for one moves it there
+  without sending anything again. No data is changed by the migration.
+
+## 2026-12-02 — Studio fixed cost counts every salaried person except Junior, at one rate
+
+**Asked by David:** "it doesn't matter which month the time was logged, it is important it has all the time
+from all the salaried people except for Junior".
+
+**Decided:**
+- Logged studio days are all priced at the show's one studio day rate (the plan's rate), not month by month.
+- Who counts is worked out, no longer ticked on Studio finances: everyone with `users.is_salaried`, minus anyone
+  with their own `crew_terms.monthly_salary` (Junior, priced on his department rows at salary ÷ 21, so counting
+  him here would cost him twice). If a leader ever stores a salary of their own, they drop out of the list, which
+  Studio finances and the show's page both name.
+
+## 2026-12-08 — The money is drawn as bars on one scale
+
+**Asked by David:** to make the money strip "more like bars and comparison" like the department table;
+shown three mock-ups, "let's go with option C". Then, of the strip under "Is the money on track": "let's
+also delete these as they're the same numbers as above".
+
+**Decided:**
+- Approved budget, expense projection and invoiced are three bars on the same scale (the longest of
+  the three), so lengths compare directly. One budget mark runs down all three; past it is hatched red.
+- No figure was dropped: Budget vs Expenses sits under the projection, paid and unpaid under Invoiced,
+  the two final balances stay as tiles with the same amber/green rule.
+- "Paid" is green here, as in the mock-up he chose, although green elsewhere means finished work; easy
+  to switch to blue if it reads wrong.
+- The step check's strip loses Approved budget, Plan today and Spent so far. Plan at sign-off is kept
+  after sign-off, because then it is not the expense projection and is what departments are judged by.
+
+## 2026-12-09 — Overruns eat the reserve; other expenses leave the forecast; bars open into lists
+
+**Asked by David:** "the overbudgeted departments should eat up all the reserves and have no green if the
+overbudgeted have passed the reserves"; "the $4,400 is an additional spending on Art Direction services,
+when I add that invoice it will count as double so let's delete the 'Other expenses' from adding to the
+invoiced total"; "make all bars in this section dynamic. If you hover it shows you details, if you click
+in more, then a list with those expenses, invoices or departments".
+
+**Decided:**
+- The reserve bar replaces the 2026-11-17 "reserve is always green" bar: red and amber take their share
+  first and green is only what is left. Past the reserve there is no green, and a white mark shows how far
+  it covered. A negative reserve (budget below the plan, not enough saved) is drawn as its own darker red.
+- Other expenses are left out of Committed and of the Forecast at the actual pace. They stay in the
+  expense projection and on their own line in the department table. Trade-off, said to David: on a show
+  whose expenses are never invoiced (software, travel), the forecast now leaves them out; and the
+  projection still counts the 4,400 once its invoice is also entered, so delete the expense entry then.
+- Each bar row is a <details>: no script, keyboard and phone friendly. Hover boxes are CSS on data-tip.
+
+## 2026-12-09 — PTO and Sick days: an allowance for salaried people, counted from 2027
+
+**Asked by David:** "all the salaried people have: 10 sick days (include that in the home tab below
+the request days off), 15 days off (I believe it is called PTO?). All these are yearly and reset on
+january 1. If the people have days left they should be notified 1st day of december and they can
+request to pass up to 3 days to the next year after being notified." About days already taken: "let's
+leave the ones that are as they are, and starting Jan 1st start counting again. In my home page you
+should have a place to see how many (and when) you requested days off or sick days".
+
+**Decided:**
+- Salaried means the Salaried tick on Users (`users.is_salaried`, migration 072), not the finance DB's
+  monthly salary: the allowance is not money, and the main DB must not reach into the finance DB.
+- The numbers live in a new `studio_settings` table (15, 10, 3, count from 2027-01-01); an admin edits
+  the first three on Bookings → Days off. Nothing before 1 January 2027 counts, so there is no
+  December 2026 notice; the first goes out on 1 December 2027.
+- Counted in working days (`working_days_between()`), so weekends and every public holiday on the
+  studio Calendar (the 14 US holidays of migration 014 included) never use PTO.
+- EVERY approved day off of a salaried person counts, not only Home requests: its `kind` when a request
+  set it, otherwise read from the reason (Sick → sick day, Course → neither, else PTO). Defaults taken
+  without David's answer; easy to narrow to Home requests only.
+- Going over is a warning to the asker and the approver, never a block (Production decides).
+- Carry-over is PTO only, 1 to 3 days, asked in December after the notice, approved on Bookings; it
+  adds to next year's PTO. Sick days always reset. Assumed; David did not answer this one.
+- The notice rides on `digest_run()` (the cron job every 15 minutes, plus the web fallback) from 9 am
+  Pacific on 1 December, or the first run after it in December. `pto_notices` (PRIMARY KEY person +
+  year, claimed with INSERT IGNORE) makes it go out once per person per year.
+
+## 2026-12-09 — The studio cashflow: what counts, and where the balance starts
+
+**Asked by David:** "a new tab in the studio finances with a basic cashflow to see what was paid per
+month, when a new payment was made and how are we looking with the cash flow". Asked how, he chose:
+type the money coming in himself; count studio fixed costs as money out alongside paid freelancer
+invoices; keep a running balance from a starting figure he types.
+
+**Decided:**
+- Money OUT is read from what Anima already has, never copied: paid invoices (`payments_rows()`, a
+  monthly invoice once, by its paid date) and the studio fixed costs (`sc_monthly_cost()`, one-offs in
+  the month they are dated). Not the shows' other expenses and not Junior's own salary (not chosen).
+- Fixed costs count in full in the month they are for, the current month included: nothing records
+  the day payroll or rent leaves the account.
+- Money IN (`cash_receipts`) is typed in USD, optionally for one show. Only the Cashflow tab reads it,
+  so every other money screen stays budget against cost, never profit.
+- The starting balance is the cash on the 1st of a month (`cash_opening_balance`); a change is a new
+  row, so the old figure, who and when are kept. Months before it are not shown. Without one, the
+  months start at the earliest money, at most 24 months back, and there is no balance.
+- An invoice in a currency with no fixed rate on its show is left out of the totals and counted in a
+  warning, never guessed.
+
+## 2026-12-10 — The Cashflow's money in is edited as a month's total
+
+**Asked by David:** money in editable with a pencil, numbers only. **Decided:** the typed figure is the
+month's TOTAL. No entry yet: one is recorded, dated the 1st. One entry: its amount changes (0 removes
+it). Several: refused, because which one to change would be a guess; they are edited in the list.
+
+## 2026-12-10 — Sick days are told, not asked; PTO needs 3 weeks' notice
+
+**Asked by David:** "do the sick days requests need to be approved? If that's the case please change
+the behavior to be automatically added, stating the reason of the sick day leave", and "when requesting
+PTO, the requester needs to do it at the very least 3 weeks previous to those dates. Let's add that as a
+rule".
+
+**Decided:**
+- A salaried person's Sick day is written to `crew_absences` at once (kind `sick`), with a REQUIRED
+  reason; a `day_off_requests` row is kept already approved by "Automatic", tied to the day off, so the
+  history is whole. Production and admins get a bell and an email ("is off sick, ... (reason)"); the
+  bell opens the Days off grid. Past dates are allowed: sick days are often reported afterwards. Going
+  over the 10 is said, not refused. Freelancers have no Sick day choice and still ask as before.
+- PTO's notice is a RULE, not a warning: a request whose first day is under 21 days away is refused,
+  naming the earliest date. 21 is `pto_min_notice_days` in `studio_settings` (no migration: a missing
+  row is the default). Production entering days off on Bookings is the way round it for a real
+  exception.
+
+
+## 2026-12-14 — Episodes are their own Applies to, keyed 'e' + project id + '-' + episode
+
+**Asked by David:** "how can I change the animatic to apply for episodes (one animatic per episode)?",
+then "Yes, build it".
+
+**Decided:**
+- **A fifth Applies to, `episode`**, not a variant of Shots or of The whole project. Per shot multiplies
+  one animatic by every shot in the episode, the mistake migration 006 undid for whole-show work; the
+  whole project is one task for a series that needs one per episode. So an Episodes Department is a
+  whole-project Department repeated once per episode, and the code treats it that way: wherever a 'p'
+  key is handled, an 'e' key is handled the same way (`DELIVERABLE_SCOPES` in `includes/pipeline.php`).
+- **No episodes table.** The episodes are the distinct, non-blank `shots.episode` values, in natural
+  order, which is what the breakdown and the board already read. A show with none gets one task, for
+  the whole show. Two spellings that normalise alike ("EP01", "ep 01") are one episode.
+- **The key** (`includes/episodes.php`) is `'e' + project id + '-' + the episode upper-cased to letters
+  and digits`, e.g. `e12-EP01`, or `e12` for a show with no episodes. The project id comes first so
+  every `(int)substr($key, 1)` check written for 'p' keys holds for 'e' keys too; the episode is then
+  checked against the show's shots. It fits `item_key VARCHAR(20)`: a label too long is cut and given
+  a 4-character fingerprint. Renaming an episode on the shots gives it a new key, so its old task is
+  left behind (kept, counted nowhere), the same as a shot deleted from the breakdown.
+- **Units are episodes** for the plan, the budget and the expense projection: days per episode ×
+  episodes, never shots or seconds, and coverage does not apply (as for the whole project). The
+  scheduler places one bar per episode; a shot that waits on an Episodes Department waits for its own
+  episode's task, not the last one.
+- **Guarded until migration 113**: the choice is shown greyed out ("needs migration 113") and the save
+  refuses it, because the old ENUM would refuse or blank the value.
+
+## 2026-12-15 — Studio Tasks is the global overview: cards and production tasks, by time view
+
+**Asked by David:** "let's make studio tasks the global overview page where we can see, filter and
+check today, future and past tasks being work globally" (STUDIO-123). Asked whether production tasks
+belong there: "Yes, include them". Default view: "today and overview as default".
+
+**Decided:**
+- **Production tasks are rows beside the cards**, of kind Production, read-only here (changed on Spell
+  or My tasks, under their own rules). Live shows only (active / setup / signoff, as My tasks), and only
+  work somebody is on or that is on the schedule: every shot times every Department, unassigned and
+  unplanned, is Production's to-do list on Spell, not "work being done".
+- **Time views are decided per row, and can overlap.** Today = due today, scheduled across today, or
+  being worked (a status that has begun, not on hold, not waiting on review). Upcoming = starts or is due
+  later and is not Today's. Overdue = past its date, not finished. Late work being done now is in Today
+  and Overdue both. Rows with no date are only in All, and the page says how many.
+- **Opens on Today**, with the per-view counts and a per-show count line as the overview.
+- **Filters are server-side, in the address**, so the counts are true over every row and a link keeps
+  them; remembered per computer in localStorage (opened with an empty address, the page goes to the
+  last-used view). Department and Status filter by name, since each show has its own rows.
+- **Performance (STUDIO-119):** production read capped at 5,000 rows with a warning; table drawn 100
+  rows a page; status dropdowns loaded only for shows on the page; finished work limited to 30 days
+  (or the picked dates) and 500 rows per kind.
+- **Finished production tasks show "last changed"**: progress has no finished date, only updated_at.
+
 ## 2026-11-19 — An hourly Google Sheet copy of Spell, with a reviewed way back
 
 David, after a morning he could not open Anima (a stuck login, not an outage): a spreadsheet to fall back
@@ -6481,7 +6922,7 @@ on, "especially for Spell", updated hourly.
   a sort or fill-down in the sheet would silently rewrite real statuses, edits made in both places would
   overwrite each other unseen, and when Anima is down its cron is down too.
 - **The hourly copy never overwrites unreviewed edits.** Before rewriting a tab it reads it back and
-  compares with a snapshot of what it last wrote (`sheet_backup_tabs`, migration 105). Any difference in
+  compares with a snapshot of what it last wrote (`sheet_backup_tabs`, migration 114). Any difference in
   Status or Assignee, or a missing headings row, leaves that tab alone until Production finishes its
   review. Otherwise the first run after an outage would wipe out the outage's work.
 - **Only Status and Assignee come back**; the other columns are read-only, greyed and protected with a

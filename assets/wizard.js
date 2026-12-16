@@ -535,11 +535,16 @@
     var attr = sel.getAttribute('data-filter-attr') || 'data-filter-value';
     var noun = sel.getAttribute('data-filter-noun') || 'items';
     var items = container.querySelectorAll('[' + attr + ']');
-    var want = sel.value;
+    // Several, or all but some (David, 2026-11-20): assets/multi-filter.js.
+    // '__none' is the option for a row with no value (no type, no episode).
+    var MF = window.MultiFilter;
+    var want = MF ? MF.active(sel) : !!sel.value;
+    var same = function (w, got) { return w === '__none' ? got === '' : got === w; };
     var shown = 0;
 
     for (var i = 0; i < items.length; i++) {
-      var match = !want || items[i].getAttribute(attr) === want;
+      var got = items[i].getAttribute(attr) || '';
+      var match = !want || (MF ? MF.matches(sel, got, same) : same(sel.value, got));
       items[i].style.display = match ? '' : 'none';
       if (match) shown++;
     }
@@ -563,6 +568,10 @@
   for (var k = 0; k < selects.length; k++) {
     (function (sel) {
       sel.addEventListener('change', function () { apply(sel); });
+      if (window.MultiFilter) {
+        sel.setAttribute('data-multi-label', '');
+        window.MultiFilter.enhance(sel);
+      }
     })(selects[k]);
   }
 })();
@@ -735,5 +744,42 @@
     a.click();
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  });
+})();
+
+// THE ASSETS LIST SENDS ONLY THE ROWS YOU TOUCHED (David, 2026-12-14: "delete
+// ticked is not properly working"). Each row is four fields and PHP keeps only
+// the first 1000 of a post, so on a long list the button pressed at the bottom
+// never reached the server. Unchanged name / type / note boxes are disabled just
+// before the form goes, and a disabled field is not sent; ticked boxes always
+// are. The server still refuses a post that arrives cut short (`_end`).
+(function () {
+  'use strict';
+  var form = document.querySelector('form[data-asset-form]');
+  if (!form) return;
+  function unchanged(el) {
+    if (el.tagName === 'SELECT') {
+      for (var i = 0; i < el.options.length; i++) {
+        if (el.options[i].selected !== el.options[i].defaultSelected) return false;
+      }
+      return true;
+    }
+    return el.value === el.defaultValue;
+  }
+  form.addEventListener('submit', function () {
+    var rows = form.querySelectorAll('#asset-rows tr');
+    for (var r = 0; r < rows.length; r++) {
+      var boxes = rows[r].querySelectorAll('input[name^="name["], select[name^="type["], input[name^="notes["]');
+      var same = true;
+      for (var b = 0; b < boxes.length; b++) if (!unchanged(boxes[b])) { same = false; break; }
+      // A row is sent whole or not at all: half a row would read as a cleared type.
+      if (same) for (var k = 0; k < boxes.length; k++) boxes[k].disabled = true;
+    }
+    // Back button / bfcache: a page restored with its boxes still disabled
+    // would look editable and save nothing.
+    window.addEventListener('pageshow', function () {
+      var off = form.querySelectorAll('#asset-rows [disabled]');
+      for (var i = 0; i < off.length; i++) off[i].disabled = false;
+    });
   });
 })();

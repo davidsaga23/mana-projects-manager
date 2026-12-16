@@ -102,7 +102,7 @@ require __DIR__ . '/includes/header.php';
   changes come back into Anima only when somebody reviews and ticks them here.</p>
 
 <?php if (!$ready): ?>
-  <div class="flash flash-warn">The sheet backup needs database update <code>105</code>, which has not been applied yet.
+  <div class="flash flash-warn">The sheet backup needs database update <code>114</code>, which has not been applied yet.
     <?php if (is_admin()): ?><a href="migrate.php">Review and apply it →</a><?php else: ?>Ask an administrator to apply it.<?php endif; ?></div>
 <?php endif; ?>
 <?php if ($problem !== null): ?>

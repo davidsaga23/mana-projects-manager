@@ -56,6 +56,22 @@ $maySetAny = $mayEdit;
 // to want its tasks loaded on demand instead.
 $openByDefault = false;
 
+// SUBSCRIBING TO TASKS (David, 2026-11-20: "a way to select all or by and the
+// tasks and add a subscription button"). A tick box on every task row, one on
+// each shot or asset for all of its tasks, and "select all" in the heading; the
+// bar that appears while anything is ticked subscribes YOU to them. Drawn only
+// once migration 108 has run and only for a login linked to a person, since a
+// subscription is a person's (an unlinked admin login has nobody to tell).
+// $followMine is this person's own choices on this show, one query, so a row
+// can show the small bell of a task they subscribed to.
+require_once __DIR__ . '/includes/task_follow.php';
+$followReady = $projectId && $myCrewId > 0 && task_follow_available($pdo);
+$followMine  = $followReady ? task_follow_mine($pdo, $myCrewId, $projectId) : [];
+// THE TICK BOXES ALSO CARRY Assign and Change status (David, 2026-11-20), which
+// are Production's and need no person or migration, so a Production login that
+// is not linked to a person still gets the boxes and the bar, without Subscribe.
+$pickReady = $projectId && ($followReady || $mayEdit);
+
 // THE ASSET TYPES THIS SHOW HAS (David, 2026-11-18: "let's also add some assets
 // filters for BG, CH and environments"). Read off the board's own asset groups
 // rather than written down here, so the dropdown offers only what the show
@@ -95,7 +111,9 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
   </div>
 <?php else: ?>
 
-<div class="board-head">
+<?php // data-pin: the show chips stay under the top bar while the board scrolls
+      // (David, 2026-11-20). assets/pin-top.js stacks them; style.css explains. ?>
+<div class="board-head" data-pin>
   <div class="board-shows" role="group" aria-label="Show">
     <?php foreach ($projects as $p): ?>
       <?php $chipColor = project_color($pdo, (int)$p['id']); ?>
@@ -154,7 +172,10 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
       // that got you there has scrolled away too. Both ride at the top. ?>
 <div class="board-sticky">
   <div class="board-grid-head">
-    <div>Shot and task</div>
+    <?php // ⚠ "ALL" MEANS ALL THE FILTERS SHOW, not all on the show: with Status:
+          // Retake picked, ticking this selects the retakes. assets/board-screen.js. ?>
+    <div class="board-head-name"><?php if ($pickReady): ?><input type="checkbox" class="board-pick-all" id="boardPickAll"
+         aria-label="Select every task the filters show" title="Select every task the filters show"><?php endif; ?>Shot and task</div>
     <?php // Unlabelled on purpose: the button says what it does, and "URL" over
           // a column of buttons reading "Copy URL" is the same word twice. ?>
     <div></div>
@@ -191,13 +212,13 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
             // if I'm a supervisor taking a look at what shots/assets are ready
             // for my department"). Step picks the department; Ready narrows to
             // the work that can actually start today. ?>
-      <select id="fStep" aria-label="Filter by department">
+      <select id="fStep" aria-label="Filter by department" data-multi data-multi-label="Department">
         <option value="">Any department</option>
         <?php foreach ($board['steps'] as $st): ?>
           <option value="<?= (int)$st['id'] ?>"><?= e($st['name']) ?></option>
         <?php endforeach; ?>
       </select>
-      <select id="fReady" aria-label="Filter by whether the work can start">
+      <select id="fReady" aria-label="Filter by whether the work can start" data-multi data-multi-label="">
         <option value="">All tasks</option>
         <option value="1">Ready to start</option>
       </select>
@@ -205,7 +226,7 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
             // every whole-show deliverable and leaves that type's assets. Only
             // offered when the show has a typed asset at all. ?>
       <?php if ($assetTypes): ?>
-        <select id="fAssetType" aria-label="Filter by asset type">
+        <select id="fAssetType" aria-label="Filter by asset type" data-multi data-multi-label="Type">
           <option value="">Any asset type</option>
           <?php foreach ($assetTypes as $val => $t): ?>
             <option value="<?= e($val) ?>" title="<?= e($t['raw']) ?>"><?= e($t['label']) ?></option>
@@ -218,7 +239,7 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
     <div></div>
     <div></div>
     <div>
-      <select id="fStatus" aria-label="Filter by status">
+      <select id="fStatus" aria-label="Filter by status" data-multi data-multi-label="Status">
         <option value="">Any status</option>
         <option value="__none">Not started</option>
         <?php foreach ($board['statuses'] as $s): ?>
@@ -227,7 +248,7 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
       </select>
     </div>
     <div>
-      <select id="fCrew" aria-label="Filter by who it is assigned to">
+      <select id="fCrew" aria-label="Filter by who it is assigned to" data-multi data-multi-label="Assignee">
         <option value="">Anybody</option>
         <option value="__none">Nobody yet</option>
         <?php // The show's crew, then "Other people": only those holding a task
@@ -246,7 +267,7 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
       </select>
     </div>
     <div class="board-due-filter">
-      <select id="fDue" aria-label="Filter by due date">
+      <select id="fDue" aria-label="Filter by due date" data-multi data-multi-label="Due">
         <option value="">Any date</option>
         <option value="late">Overdue</option>
         <option value="today">Today</option>
@@ -340,6 +361,18 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
           <div class="board-row board-row-item"
                data-search="<?= e(strtolower($item['name'])) ?>">
             <div class="board-cell-name">
+              <?php if ($pickReady): ?>
+                <?php if ($self): ?>
+                  <?php // A whole-show deliverable IS a task: its box is a task's box. ?>
+                  <input type="checkbox" class="board-pick" data-step="<?= (int)$self['step_id'] ?>"
+                         aria-label="Select <?= e($item['name']) ?>">
+                <?php elseif ($item['tasks']): ?>
+                  <input type="checkbox" class="board-pick-item"
+                         aria-label="Select every task on <?= e($item['name']) ?>">
+                <?php else: ?>
+                  <span class="board-pick-blank" aria-hidden="true"></span>
+                <?php endif; ?>
+              <?php endif; ?>
               <?php if ($item['tasks']): ?>
                 <button type="button" class="board-caret" aria-expanded="<?= $open ? 'true' : 'false' ?>"
                         aria-label="Show the tasks on <?= e($item['name']) ?>">
@@ -356,7 +389,25 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
                     // block is clipped with an ellipsis and keeps its full text
                     // in the title. ?>
               <span class="board-item-label">
-                <?php if ($item['kind'] === 'project'): ?>
+                <?php // An episode's deliverable (2026-12-14) is the same kind of task. ?>
+                <?php if (in_array($item['kind'], DELIVERABLE_SCOPES, true) && $self): ?>
+                  <?php // A WHOLE-SHOW DELIVERABLE IS A TASK (David, 2026-11-24: "the color
+                        // script and animatic ... should be treated as tasks too (as a rule
+                        // if a task doesn't have subtasks, it's because that's a task) so we
+                        // can upload versions there and behave as a regular task"). So its
+                        // name is the same button a task row's department is: it opens the
+                        // task panel, with Versions, notes and history, in its own colour. ?>
+                  <?php $dc = trim((string)($self['step_color'] ?? '')); ?>
+                  <button type="button" class="board-open-task board-open-deliverable" title="<?= e($item['name']) ?>"<?php if ($dc !== ''): ?>
+                          style="color:<?= e($dc) ?>;background:<?= e(board_tint($dc)) ?>;border-color:<?= e(board_tint($dc, 0.4)) ?>"<?php endif; ?>
+                          data-project="<?= $projectId ?>" data-step="<?= (int)$self['step_id'] ?>"
+                          data-item="<?= e((string)$self['item_key']) ?>"
+                          aria-label="Open <?= e($item['name']) ?>"><?= e($item['name']) ?></button>
+                  <?php if ($followReady): ?>
+                    <span class="board-following" title="You subscribed to this task"
+                          <?= !empty($followMine[(int)$self['step_id'] . ':' . $self['item_key']]) ? '' : 'hidden' ?>><?= task_follow_bell_svg(13) ?></span>
+                  <?php endif; ?>
+                <?php elseif (in_array($item['kind'], DELIVERABLE_SCOPES, true)): ?>
                   <span class="board-name" title="<?= e($item['name']) ?>"><?= e($item['name']) ?></span>
                 <?php else: ?>
                   <a class="board-name" title="<?= e($item['name']) ?>"
@@ -383,7 +434,8 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
               <?= board_crew_cell($self, $crew, $projectId, $mayEdit) ?>
               <?= board_due_cell($self, $projectId, $mayEdit) ?>
               <div class="board-cell num muted">—</div>
-              <?= board_text_cell($self, 'link', $projectId, $mayEdit && $linkReady, 'https://…') ?>
+              <?php $selfMine = $self['crew_id'] !== null && (int)$self['crew_id'] === (int)$myCrewId; ?>
+              <?= board_text_cell($self, 'link', $projectId, ($mayEdit || $selfMine) && $linkReady, 'https://…') ?>
               <?= board_text_cell($self, 'notes', $projectId, $mayEdit, 'Notes') ?>
             <?php else: ?>
               <?php // A shot is not a task and has no task URL. Its own page is
@@ -425,6 +477,10 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
                  data-ready="<?= !empty($t['ready']) ? '1' : '0' ?>"
                  data-due="<?= e((string)($t['due'] ?? '')) ?>">
               <div class="board-cell-name board-task-name">
+                <?php if ($pickReady): ?>
+                  <input type="checkbox" class="board-pick" data-step="<?= (int)$t['step_id'] ?>"
+                         aria-label="Select <?= e($t['step']) ?> on <?= e($item['name']) ?>">
+                <?php endif; ?>
                 <span class="board-dot board-dot-step" style="background:<?= e($t['step_color'] ?: 'var(--step-default)') ?>"></span>
                 <?php // ⚠ A REAL BUTTON, not a div that listens for clicks: it
                       // is reached by Tab, pressed with the keyboard and read
@@ -453,6 +509,12 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
                         data-project="<?= $projectId ?>" data-step="<?= (int)$t['step_id'] ?>"
                         data-item="<?= e($t['item_key']) ?>"
                         aria-label="Open <?= e($t['step']) ?> on <?= e($item['name']) ?>"><?= e($t['step']) ?></button>
+                <?php if ($followReady): ?>
+                  <?php // The small bell: a task YOU subscribed to by hand. Kept in
+                        // the page either way so subscribing can show it at once. ?>
+                  <span class="board-following" title="You subscribed to this task"
+                        <?= !empty($followMine[(int)$t['step_id'] . ':' . $t['item_key']]) ? '' : 'hidden' ?>><?= task_follow_bell_svg(13) ?></span>
+                <?php endif; ?>
               </div>
               <?= board_copy_cell($t, $projectId, (string)$item['name']) ?>
               <?= board_version_cell($t) ?>
@@ -462,7 +524,8 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
               <?= board_crew_cell($t, $crew, $projectId, $mayEdit) ?>
               <?= board_due_cell($t, $projectId, $mayEdit) ?>
               <div class="board-cell num muted">—</div>
-              <?= board_text_cell($t, 'link', $projectId, $mayEdit && $linkReady, 'https://…') ?>
+              <?php // Your own task's link is yours to set (David, 2026-12-02: "let's allow artists to edit the link column in both context"). ?>
+              <?= board_text_cell($t, 'link', $projectId, ($mayEdit || $mine) && $linkReady, 'https://…') ?>
               <?= board_text_cell($t, 'notes', $projectId, $mayEdit, 'Notes') ?>
             </div>
           <?php endforeach; ?>
@@ -484,6 +547,43 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
   </button>
   <div class="board-panel-inner" id="boardPanelInner"></div>
 </aside>
+
+<?php // THE SELECTION BAR: only while something is ticked. One request for the
+      // lot (board_api.php, follow_tasks), always for the person looking. ?>
+<?php if ($pickReady): ?>
+<div class="board-pickbar" id="boardPickBar" data-project="<?= (int)$projectId ?>" role="region"
+     aria-label="Selected tasks" hidden>
+  <span class="board-pickbar-count" id="boardPickCount" aria-live="polite"></span>
+  <?php // ASSIGN and CHANGE STATUS (David, 2026-11-20): Production's, like the
+        // same two dropdowns on a row. Choosing applies at once to every ticked
+        // task (board_api.php bulk_crew / bulk_status); the dropdown then goes back
+        // to its label, ready for the next selection. ?>
+  <?php if ($mayEdit): ?>
+    <select class="board-pickbar-select" id="boardPickCrew" aria-label="Assign the selected tasks to">
+      <option value="__pick" selected>Assign…</option>
+      <option value="">Nobody</option>
+      <?php $onShow = array_filter($crew, fn($c) => $c['on_show']); $offShow = array_filter($crew, fn($c) => !$c['on_show']); ?>
+      <?php if ($onShow): ?><optgroup label="On this show">
+        <?php foreach ($onShow as $c): ?><option value="<?= (int)$c['id'] ?>"><?= e($c['name']) ?></option><?php endforeach; ?>
+      </optgroup><?php endif; ?>
+      <?php if ($offShow): ?><optgroup label="Other people">
+        <?php foreach ($offShow as $c): ?><option value="<?= (int)$c['id'] ?>"><?= e($c['name']) ?></option><?php endforeach; ?>
+      </optgroup><?php endif; ?>
+    </select>
+    <select class="board-pickbar-select" id="boardPickStatus" aria-label="Change the status of the selected tasks">
+      <option value="__pick" selected>Change status…</option>
+      <?php foreach ($board['statuses'] as $s): ?>
+        <option value="<?= (int)$s['id'] ?>" data-color="<?= e($s['color'] ?: '') ?>"><?= e($s['name']) ?></option>
+      <?php endforeach; ?>
+    </select>
+  <?php endif; ?>
+  <?php if ($followReady): ?>
+    <button type="button" class="board-pickbar-btn" id="boardPickOn"><?= task_follow_bell_svg(14) ?> Subscribe</button>
+    <button type="button" class="board-pickbar-btn" id="boardPickOff">Unsubscribe</button>
+  <?php endif; ?>
+  <button type="button" class="board-pickbar-btn is-quiet" id="boardPickClear">Clear</button>
+</div>
+<?php endif; ?>
 
 <p class="muted small board-foot">
   A shot's status comes from its tasks. Due dates set here also move the

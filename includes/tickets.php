@@ -314,6 +314,32 @@ function snooze_ticket(PDO $pdo, int $ticketId, ?string $date, ?int $userId): st
     return 'Un-snoozed — it is back on the active lists.';
 }
 
+/**
+ * Change a card's due date, or clear it (null), and say so in the card's thread
+ * in the same words the card page and the board's quick edit use
+ * (describe_ticket_changes()), so the history reads the same whichever screen
+ * changed it. Returns a short sentence for the flash message.
+ *
+ * Added for the inline due date on My tasks (David, 2026-12-15: "add the due
+ * date inline in my tasks"). The caller checks who may change it.
+ *
+ * @throws RuntimeException on a date that is not a real YYYY-MM-DD day
+ */
+function set_ticket_due_date(PDO $pdo, array $t, ?string $date, ?int $userId): string {
+    $date = trim((string)$date);
+    if ($date !== '' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !strtotime($date))) {
+        throw new RuntimeException('That is not a date Anima can read.');
+    }
+    $new = $date !== '' ? $date : null;
+    $old = ($t['due_date'] ?? null) ?: null;
+    if ($new === $old) return ticket_ref($t) . ': due date unchanged.';
+    $pdo->prepare('UPDATE tickets SET due_date = ? WHERE id = ?')->execute([$new, (int)$t['id']]);
+    $line = 'Due date: ' . ($old ? date('M j, Y', strtotime($old)) : 'none')
+          . ' → ' . ($new ? date('M j, Y', strtotime($new)) : 'none');
+    log_ticket_event($pdo, (int)$t['id'], $userId, $line);
+    return ticket_ref($t) . ($new ? ' is now due ' . date('M j, Y', strtotime($new)) . '.' : ': due date cleared.');
+}
+
 /** Is this card snoozed to a day still in the future? */
 function ticket_is_snoozed(array $t): bool {
     $d = $t['snoozed_until'] ?? null;
@@ -997,6 +1023,36 @@ function tickets_for_crew(PDO $pdo, int $crewId): array {
                    p.code, t.seq"
     );
     $stmt->execute([$crewId]);
+    return $stmt->fetchAll();
+}
+
+/**
+ * The cards one person has FINISHED, newest first (David, 2026-12-09: "include
+ * finished and completed tasks here in the filters. They should be off by
+ * default but you should be able to see what you've finished and filter by the
+ * date you marked them as completed/finished").
+ *
+ * Finished = a status that maps to approved, the same test tickets_for_crew()
+ * uses to leave them out. ARCHIVED ONES COUNT: the archive is only the board
+ * tidying finished cards away after a while, and "what have I finished" must
+ * not forget them. The date is completed_at, stamped when the card reached its
+ * finished status; a card finished before that column was kept falls back to
+ * updated_at, its best guess. $from / $to are Y-m-d or ''. Capped, newest first.
+ */
+function finished_tickets_for_crew(PDO $pdo, int $crewId, string $from = '', string $to = '', int $limit = 300): array {
+    $when = 'COALESCE(t.completed_at, t.updated_at)';
+    // ticket_select_sql() ends with its joins, so the extra column goes in the
+    // SELECT list by rewriting its first line rather than after FROM.
+    $sql = preg_replace('/^SELECT t\.\*,/', 'SELECT t.*, ' . $when . ' AS finished_at,', ticket_select_sql(), 1);
+    $sql .= "
+          WHERE t.assigned_crew_id = ?
+            AND st.maps_to = 'approved'";
+    $args = [$crewId];
+    if ($from !== '') { $sql .= " AND {$when} >= ?"; $args[] = $from . ' 00:00:00'; }
+    if ($to !== '')   { $sql .= " AND {$when} <= ?"; $args[] = $to . ' 23:59:59'; }
+    $sql .= " ORDER BY {$when} DESC, t.id DESC LIMIT " . max(1, (int)$limit);
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($args);
     return $stmt->fetchAll();
 }
 

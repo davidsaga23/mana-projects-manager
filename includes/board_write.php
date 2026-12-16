@@ -26,11 +26,12 @@
 
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/statuses.php';
-require_once __DIR__ . '/pipeline.php';
-require_once __DIR__ . '/grid.php';         // step_covers_item(), the one scope rule
+require_once __DIR__ . '/pipeline.php';      // also loads episodes.php: episode_by_key()
+require_once __DIR__ . '/grid.php';        // step_covers_item(), the one scope rule
 require_once __DIR__ . '/activity.php';     // log_status_change_by_id()
 require_once __DIR__ . '/notify.php';       // the bell (migration 060)
 require_once __DIR__ . '/task_events.php';  // the task's Timeline (migration 066)
+require_once __DIR__ . '/task_follow.php';  // task_follow_ring(), Spell's subscriptions (migration 108)
 
 /**
  * The task named by (project, department, item), checked to belong together,
@@ -53,15 +54,21 @@ function board_cell_context(PDO $pdo, int $projectId, int $stepId, string $itemK
 
     $kind   = substr($itemKey, 0, 1);
     $itemId = (int)substr($itemKey, 1);
-    if (!in_array($kind, ['s', 'a', 'p'], true) || $itemId <= 0) {
+    // 'e' is one episode's task (includes/episodes.php, 2026-12-14). Its key
+    // leads with the project id, so it takes the 'p' check, then the episode
+    // must be one of this show's.
+    if (!in_array($kind, ['s', 'a', 'p', 'e'], true) || $itemId <= 0) {
         throw new RuntimeException('That item reference is not one this screen can set.');
     }
-    $scope   = ['s' => 'shot', 'a' => 'asset', 'p' => 'project'][$kind];
+    $scope   = ['s' => 'shot', 'a' => 'asset', 'p' => 'project', 'e' => 'episode'][$kind];
     $itemRow = ['asset_type' => null];
 
-    if ($kind === 'p') {
+    if ($kind === 'p' || $kind === 'e') {
         if ($itemId !== $projectId) {
             throw new RuntimeException('That deliverable belongs to a different project.');
+        }
+        if ($kind === 'e' && episode_by_key($pdo, $projectId, $itemKey) === null) {
+            throw new RuntimeException('That episode is not part of this project.');
         }
     } else {
         $table = $kind === 's' ? 'shots' : 'assets';
@@ -135,6 +142,10 @@ function board_cell_task_name(PDO $pdo, array $ctx): string {
         $q = $pdo->prepare('SELECT name FROM assets WHERE id = ?');
         $q->execute([$ctx['item_id']]);
         $name = (string)$q->fetchColumn();
+    } elseif ($ctx['kind'] === 'e') {
+        // "Animatic on EP01": which episode is the whole point of the task.
+        $ep = episode_by_key($pdo, (int)$ctx['project_id'], $ctx['item_key']);
+        $name = $ep !== null && $ep['label'] !== '' ? $ep['label'] : '';
     }
     return $name !== '' ? ($ctx['step']['name'] . ' on ' . $name) : (string)$ctx['step']['name'];
 }
@@ -178,7 +189,7 @@ function board_set_status(PDO $pdo, array $ctx, ?int $statusId, string $source =
     notify_add($pdo, notify_subscribers($pdo, $pid), [
         'kind'        => 'status',
         'actor'       => current_user_display(),
-        'summary'     => board_cell_task_name($pdo, $ctx) . ' → ' . ($status['name'] ?? 'Not started'),
+        'summary'     => board_cell_task_name($pdo, $ctx) . ' → ' . ($status['name'] ?? 'Waiting to start'),
         'project_id'  => $projectId,
         'step_id'     => (int)$ctx['step_id'],
         'item_key'    => $ctx['item_key'],
@@ -243,6 +254,14 @@ function board_set_crew(PDO $pdo, array $ctx, ?int $crewId): array {
             'progress_id' => board_cell_progress_id($pdo, $ctx),
         ], (int)(effective_crew_id($pdo) ?? 0));
     }
+
+    // And whoever subscribed to it on Spell (migration 108), minus the new
+    // owner, who has just had their own "assigned you" above. Here rather than
+    // in board_api.php so a change brought back from the sheet tells them too.
+    task_follow_ring($pdo, (int)$ctx['project_id'], (int)$ctx['step_id'], $ctx['item_key'],
+        board_cell_progress_id($pdo, $ctx), board_cell_task_name($pdo, $ctx),
+        $crewId !== null ? ('given to ' . $name) : 'nobody on it now',
+        $crewId !== null ? [$crewId] : []);
 
     return ['crew_id' => $crewId, 'person' => $crewId !== null ? (string)$name : null];
 }

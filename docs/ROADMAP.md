@@ -177,7 +177,7 @@ and both are large enough to stall the rest if started early.
 
 | Feature | Side | Depends on | Notes |
 |---|---|---|---|
-| Online version review (Frame.io / Dropbox Replay style) | P | media hosting | **Largest item. Read the caution below** |
+| Online version review (Frame.io / Dropbox Replay style) | P | media hosting | **Largest item. Read the caution below.** In-app viewer built 2026-10-27 (draw, frame by frame); several notes per frame, published together, and numbered pins 2026-11-19 (migration 105); replies under each note 2026-11-20 |
 | Own tracking system — replacing Plaky | P | Phase 3 | The status grid, plus artist logins if artists update their own work. Phase 3 deliberately builds the status model so this becomes screens, not schema. **The grid half is now specified below and is Phase 8** |
 
 ---
@@ -317,7 +317,13 @@ entered by Production by dragging across days. `crew_days_off_between()` is the 
 Realm streak reads.
 
 ✅ **2026-11-16: asking for days off** (migration 101): a Request days off button on Home, answered
-on Bookings → Days off; only approved days count anywhere. The original note:
+on Bookings → Days off; only approved days count anywhere.
+
+✅ **2026-12-09: PTO and Sick days** (migration 112, `includes/pto.php`): 15 PTO and 10 sick days a
+year for salaried people, counted from 2027, balances on Home and beside each request, the
+1 December notice and carry-over of up to 3 PTO days. **Not done:** a per-person override (a
+different allowance for one person), and a report of everybody's balances for Production. The
+original note:
 
 
 `working_days_between()` currently counts Mon–Fri and nothing else. If someone
@@ -730,6 +736,10 @@ version; Kick-off vs now compares with the latest and lists the earlier ones (DE
 Later the same day: a re-plan sent for sign-off again (not frozen) and an approved budget request each
 make the next version, and a dropdown compares the original with any later version.
 
+**2026-12-01: a Sign-off status after all (migration 111).** Finish in the wizard no longer sends a show for
+sign-off; it stays in Setup until David chooses **Sign-off** on the projects list, which opens the same pop-up
+and, once sent, holds the show in `signoff` until everybody approves (DECISIONS 2026-12-01).
+
 > *"A project should have a planning status until we get a sign off from the CEO and COO, once that
 > happens, everything from that project will have to be stored as a first entry. Things like overall
 > starting/end dates, pipeline steps, asset and shot count, head count, start/end dates per pipeline
@@ -1071,6 +1081,9 @@ only one. What was agreed in discussion, none of it built:
   the first exists to stay comparable between shows.
 - **Overhead by markup, not allocation.** Jorik, Tim, David and Renata should be recovered through
   a markup in quoting rather than spread across projects as a line item.
+  *Superseded 2026-11-30:* leadership is now booked as **studio days** on each show at the studio day
+  rate (DECISIONS 2026-11-30). Still to come: the capacity and recovery view (studio days booked across
+  shows against what three people can give each month) and the logged-time reference view.
 - **Same rate for quoting and for actuals**, so the variance is purely about days.
 
 ## Waiting on a decision, or offered and not built (2026-09-18)
@@ -1421,6 +1434,7 @@ its own pull request behind the `realm` switch, and waits for David's go-ahead.
 | 2g. Project camps | Every show's camp always has a slaying bar (tasks finished out of all), a scroll with the Brief, a calendar with the timeline and a board with Production tracking, all read only and behind Anima's own switches; and one decoration per person | **Built 2026-11-13**, migration 091, waiting for David's go-ahead |
 | 3. Voice | Voice for up to 5 people inside the same room, in every room, by pressing Join call; mute, who is speaking, straight from browser to browser. Knocking was built earlier (migration 084) | **Built 2026-11-12**, migration 085, waiting for David's go-ahead and a first real test with two people |
 | 3a. Screen sharing | In a call, one person at a time shares a tab, a window or the whole screen with the others in the call: a large panel over the room, a red band for the sharer, sharp and slow for reading, no sound, nothing stored | **Built 2026-11-13**, migration 088, waiting for David's go-ahead and a first real test with two people |
+| 3c. Call transcripts | Every call written down by each person's own browser (text only), Claude's "Agreed / To do" notes posted in the room's chat when it ends, the full transcript for the people in the call on `realm_call.php`, a red "Transcribing" mark | **Built 2026-11-19**, migration 106, waiting for David's go-ahead and a first real call |
 | 3b. Voice, the rest | "Summon the Council" opening a saved Google Meet link for bigger meetings; a relay (TURN) if two real people cannot connect; choosing a microphone | Not built |
 | 4a. Mana and praise | Mana from the time-logging run, praise face to face in four kinds, gold counted and shown in the chest (from the logging run, praise received and approved work), praise received in the profile | **Built 2026-11-13**, migration 090, waiting for David's go-ahead |
 | 4b. The merchant | A merchant in the Tavern sells eight things for gold at 5, 12 and 25 coins: three for the office, two headwear, two companions, a cloak. One of each, no selling back, nothing runs out; what you own is private and listed in the chest. Giving (the receiver accepts) and swapping (the other chooses what to give back, then you agree), face to face, bought things only. Everybody starts with 5 gold and 5 mana | **Built 2026-11-13**, migration 092 (needs 090), waiting for David's go-ahead |
@@ -1455,7 +1469,7 @@ CSV import and export, behind the "Commercial" switch (admins only). Decisions i
 - PDF export of a quote.
 - Reminders for overdue follow-ups (the bell is the obvious place).
 
-## Outage backup: Spell in a Google Sheet — BUILT 2026-11-19 (migration 105), waiting for David's go-ahead
+## Outage backup: Spell in a Google Sheet — BUILT 2026-11-19, merged 2026-12-16 (migration 114)
 
 Hourly copy to Google Sheets and a reviewed catch-up screen (`docs/SHEET_BACKUP.md`). Left for later, if wanted:
 
@@ -1463,3 +1477,29 @@ Hourly copy to Google Sheets and a reviewed catch-up screen (`docs/SHEET_BACKUP.
 - Status colours in the sheet (conditional formatting per status).
 - Removing tabs of shows that have wrapped.
 - My tasks and the Timeline in the sheet as well as Spell.
+
+## Pick-several filters — BUILT 2026-11-20 (no migration)
+
+Every filter dropdown picks several and can exclude (DECISIONS.md, 2026-11-20). Left for later:
+
+- **The CRM's Status** could pick several too, once the funnel's click and "Open deals only" are
+  reworked to sit beside a list of statuses.
+- **Days off's "who"** (everybody on a show / one show / everybody in Anima) could become a
+  pick-several list of shows.
+- The old `.rq-filter-toggle` / `.review-shows` phone rules in `assets/style.css` are no longer
+  drawn by Reviews and can be removed in a quiet moment.
+
+## Studio cashflow — BUILT 2026-12-09 (finance_install_21)
+
+The Cashflow tab on Studio finances: paid out per month (invoices + studio fixed costs), money in typed
+by David, a running balance from a starting figure, what is coming up and every payment newest first.
+Later, if wanted: the shows' paid other expenses and Junior's salary as money out; editing a money-in
+entry rather than removing and re-adding it; a forecast of the coming months from the expense
+projections.
+
+## Studio Tasks as the global overview — BUILT 2026-12-15, waiting for David's go-ahead (no migration)
+
+STUDIO-123. Cards and production tasks in one list, with Today / Upcoming / Overdue / All (and Finished)
+and filters by kind, show, person, Department, status, priority and dates. Later, if wanted: a real
+finished date on production tasks (needs a column on progress); changing a production task's status
+from this list; opening Spell's task panel from a production row, as My tasks does.

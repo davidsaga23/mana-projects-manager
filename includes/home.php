@@ -31,6 +31,7 @@ require_once __DIR__ . '/supervision.php';  // supervision_positions()
 require_once __DIR__ . '/absences.php';     // crew_absences()
 require_once __DIR__ . '/studio.php';       // studio_exclude_sql()
 require_once __DIR__ . '/uploads.php';      // accept_upload(), for the profile picture
+require_once __DIR__ . '/episodes.php';     // episode_task_label(), naming an episode's task (2026-12-14)
 require_once __DIR__ . '/profile.php';      // home_profile(), home_save_profile()
 
 /** The logins linked to a person. Usually one; a person can have two accounts. */
@@ -104,7 +105,7 @@ function home_projects(PDO $pdo, int $crewId): array {
     $out = [];
     try {
         foreach ($pdo->query("SELECT * FROM projects p
-                               WHERE p.id IN ($in) AND p.status IN ('setup','active','on_hold')"
+                               WHERE p.id IN ($in) AND p.status IN ('setup','signoff','active','on_hold')"
                              . studio_exclude_sql($pdo, 'p') . ' ORDER BY p.name') as $p) {
             $out[(int)$p['id']] = $p;
         }
@@ -503,7 +504,9 @@ function home_versions(PDO $pdo, array $userIds, int $limit = 6): array {
 /** "EP01 SH050" or the asset's name, for a task row. */
 function home_item_label(array $r): string {
     $item = shot_label($r['episode'] ?? '', $r['shot_code'] ?? '');
-    return $item !== '' ? $item : (string)($r['asset_name'] ?? '');
+    if ($item === '') $item = (string)($r['asset_name'] ?? '');
+    // One episode's task (2026-12-14) has no shot and no asset; its key says which.
+    return $item !== '' ? $item : episode_task_label($r['item_key'] ?? null);
 }
 
 /**
@@ -534,7 +537,7 @@ function home_notes_waiting(PDO $pdo, int $crewId, array $userIds): array {
                    s.episode, s.shot_code, a.name AS asset_name, st.name AS status_name
               FROM ticket_comments c
               JOIN progress pr ON pr.id = c.progress_id
-              JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','on_hold')
+              JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff','on_hold')
               JOIN pipeline_steps ps ON ps.id = pr.step_id
               LEFT JOIN shots s ON s.id = pr.shot_id
               LEFT JOIN assets a ON a.id = pr.asset_id
@@ -579,7 +582,7 @@ function home_notes_waiting(PDO $pdo, int $crewId, array $userIds): array {
                     p.name AS project_name, ps.name AS step_name,
                     s.episode, s.shot_code, a.name AS asset_name, st.name AS status_name
                FROM progress pr
-               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','on_hold')
+               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff','on_hold')
                JOIN pipeline_steps ps ON ps.id = pr.step_id
                JOIN statuses st ON st.id = pr.status_id
                LEFT JOIN shots s ON s.id = pr.shot_id
@@ -625,7 +628,7 @@ function home_tasks(PDO $pdo, int $crewId): array {
                     st.name AS status_name, st.color AS status_color,
                     sc.end_date
                FROM progress pr
-               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup')
+               JOIN projects p ON p.id = pr.project_id AND p.status IN ('active','setup','signoff')
                JOIN pipeline_steps ps ON ps.id = pr.step_id
                LEFT JOIN shots  s ON s.id = pr.shot_id
                LEFT JOIN assets a ON a.id = pr.asset_id

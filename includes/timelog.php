@@ -264,11 +264,31 @@ function logged_by_progress(PDO $pdo, array $progressIds): array {
     return $out;
 }
 
+/**
+ * Total minutes logged on each card, by EVERYBODY, keyed by ticket id: the
+ * counterpart to logged_by_progress() for tasks and tickets (David, 2026-12-15:
+ * "add the total sum of time logged per task in my tasks and studio tasks").
+ */
+function logged_by_ticket(PDO $pdo, array $ticketIds): array {
+    $ticketIds = array_values(array_filter(array_map('intval', $ticketIds)));
+    if (!$ticketIds || !time_logs_available($pdo)) return [];
+    $ids = implode(',', $ticketIds);
+    $out = [];
+    foreach ($pdo->query(
+        "SELECT ticket_id, SUM(minutes) AS m FROM time_logs
+          WHERE ticket_id IN ({$ids}) GROUP BY ticket_id"
+    ) as $r) {
+        $out[(int)$r['ticket_id']] = (int)$r['m'];
+    }
+    return $out;
+}
+
 /** One person's entries, newest first. */
 function time_logs_for_crew(PDO $pdo, int $crewId, ?int $projectId = null, int $limit = 40): array {
     if (!time_logs_available($pdo)) return [];
     $limit = max(1, min(200, $limit));
     $sql = "SELECT tl.*, ps.name AS step_name, s.episode, s.shot_code, a.name AS asset_name,
+                   pr.item_key AS progress_item_key,
                    t.seq AS ticket_seq, t.title AS ticket_title, p.code AS project_code
               FROM time_logs tl
               LEFT JOIN progress pr ON pr.id = tl.progress_id
@@ -420,6 +440,10 @@ function time_log_target(array $row): string {
     }
     $item = shot_label($row['episode'] ?? '', $row['shot_code'] ?? '');
     if ($item === '') $item = (string)($row['asset_name'] ?? '');
+    // One episode's task (2026-12-14) is named by its episode.
+    if ($item === '' && function_exists('episode_task_label')) {
+        $item = episode_task_label($row['progress_item_key'] ?? ($row['item_key'] ?? null));
+    }
     $step = (string)($row['step_name'] ?? '');
     if ($item === '' && $step === '') return 'General';
     return trim($item . ($step !== '' ? ' · ' . $step : ''));

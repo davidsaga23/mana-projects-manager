@@ -37,9 +37,15 @@ require_once __DIR__ . '/quota.php';
  * list at once. This is the denominator under every percentage in the app, and
  * two copies of it would drift the first time one was corrected.
  */
-function step_applicable_count(array $step, int $shotCount, array $typeCounts, int $assetCount): int {
+function step_applicable_count(array $step, int $shotCount, array $typeCounts, int $assetCount,
+                               int $episodeCount = 1): int {
     if (($step['applies_to'] ?? '') === 'project') {
         $n = 1;
+    } elseif (($step['applies_to'] ?? '') === 'episode') {
+        // One task per episode (David, 2026-12-14), never per shot: an
+        // episode's animatic is one piece of work however many shots it holds.
+        // step_episode_units() gives the count; a show with none is one.
+        $n = max(1, $episodeCount);
     } else {
         $n = 0;
         if (in_array($step['applies_to'] ?? '', ['shot', 'both'], true))  $n += $shotCount;
@@ -49,6 +55,15 @@ function step_applicable_count(array $step, int $shotCount, array $typeCounts, i
         }
     }
     return max(0, $n - (int)($step['excluded'] ?? 0));
+}
+
+/**
+ * The $episodeCount step_applicable_count() wants: the show's episodes for an
+ * Episodes department, 1 otherwise. Asks the database only for an Episodes
+ * department, and project_episodes() remembers the answer for the request.
+ */
+function step_episode_units(PDO $pdo, array $step, int $projectId): int {
+    return ($step['applies_to'] ?? '') === 'episode' ? project_episode_count($pdo, $projectId) : 1;
 }
 
 /**
@@ -66,6 +81,8 @@ function progress_in_scope_sql(): string {
             . " OR a.asset_type = ps.applies_to_asset_type)";
     return "(pr.id IS NOT NULL AND (CASE ps.applies_to
                    WHEN 'project' THEN (pr.shot_id IS NULL AND pr.asset_id IS NULL)
+                   WHEN 'episode' THEN (pr.shot_id IS NULL AND pr.asset_id IS NULL
+                                        AND pr.item_key LIKE 'e%')
                    WHEN 'shot'    THEN (pr.shot_id IS NOT NULL)
                    WHEN 'asset'   THEN (pr.asset_id IS NOT NULL AND {$typeOk})
                    WHEN 'both'    THEN (pr.shot_id IS NOT NULL
@@ -136,6 +153,10 @@ function step_progress_items(PDO $pdo, int $projectId, int $stepId, string $whic
         } elseif ($r['asset_id'] !== null) {
             $kind = 'asset';
             $item = (string)($r['asset_name'] ?? '');
+        } elseif (is_episode_key((string)$r['item_key'])) {
+            // One episode's deliverable (2026-12-14), named by its episode.
+            $kind = 'episode';
+            $item = episode_task_label((string)$r['item_key']);
         } else {
             $kind = 'project';
             $item = 'Whole project';
@@ -218,7 +239,8 @@ function dashboard_steps(PDO $pdo, int $projectId, ?string $deliveryDate = null)
 
     $out = [];
     foreach ($steps as $s) {
-        $applicable = step_applicable_count($s, $shotCount, $typeCounts, $assetCount);
+        $applicable = step_applicable_count($s, $shotCount, $typeCounts, $assetCount,
+                                            step_episode_units($pdo, $s, $projectId));
 
         $sched->execute([(int)$s['id']]);
         $sp = $sched->fetch();
@@ -311,6 +333,20 @@ function fmt_unit(float $v, string $unit): string {
 }
 
 /**
+ * A COUNT in a step's own unit: how many are approved, how many in total, how
+ * many to go. David's Wording review, 2026-12-07 (W12): "don't show decimals on
+ * whole counts": "18 of 18, 0 to go", not "18/18, 0.00 to go". fmt_unit() goes
+ * through fmt_rate(), which is right for a pace ("6.5/day") but printed a count
+ * of 1 as "1.0" and 0 as "0.00". Seconds keep their running time ("0:41.79"),
+ * and a count that really is fractional still shows its decimals.
+ */
+function fmt_count(float $v, string $unit): string {
+    if ($unit === 'sec') return fmt_secs($v);
+    if (abs($v - round($v)) < 0.0001) return number_format(round($v), 0);
+    return fmt_rate($v);
+}
+
+/**
  * A required pace, or the plain truth when there isn't one.
  *
  * INF is printed as "overdue", never as a number: a pace of infinity is not a
@@ -366,6 +402,21 @@ function dashboard_breakdown(PDO $pdo, int $projectId, array $steps, bool $episo
                     $groups[$r['grp']]['cells'][(int)$st['step']['id']] =
                         $st['tracks_seconds'] ? (float)$r['ap_secs'] : (float)$r['ap'];
                 }
+            }
+            // W14 (David, 2026-12-07): a show without episodes has one row, and
+            // "No episode" read like something missing; it is the whole project.
+            // With several episodes, a Total row under them. Only the label and
+            // the sum: the 'No episode' grouping key above stays as it is.
+            if (count($groups) === 1 && isset($groups['No episode'])) {
+                $groups['No episode']['name'] = 'Whole project';
+            } elseif (count($groups) > 1) {
+                $sum = ['name' => 'Total', 'count' => 0, 'secs' => 0.0, 'cells' => [], 'is_total' => true];
+                foreach ($groups as $g) {
+                    $sum['count'] += $g['count'];
+                    $sum['secs']  += $g['secs'];
+                    foreach ($g['cells'] as $sid => $v) $sum['cells'][$sid] = ($sum['cells'][$sid] ?? 0) + $v;
+                }
+                $groups['__total'] = $sum;
             }
             $tables[] = ['title' => $episodic ? 'Shots by episode' : 'Shots',
                          'unit_label' => 'Shots', 'steps' => $shotSteps,
@@ -435,15 +486,33 @@ function breakdown_cell_total(array $st, array $group, string $kind): ?float {
 // round. Callers are unchanged.
 
 /**
+ * The working day $n working days before $date (weekends and studio holidays
+ * skipped). The window the "Actual pace" figures measure over.
+ */
+function working_days_back(string $date, int $n): string {
+    $holidays = non_working_days();
+    $d = new DateTime($date);
+    $counted = 0;
+    // Capped like next_working_day(): a calendar of nothing but holidays must not spin.
+    for ($i = 0; $counted < $n && $i < 400; $i++) {
+        $d->modify('-1 day');
+        $day = $d->format('Y-m-d');
+        if ((int)$d->format('N') < 6 && !isset($holidays[$day])) $counted++;
+    }
+    return $d->format('Y-m-d');
+}
+
+/**
  * What a step has actually been finishing per working day, from the snapshots.
  *
- * Reads the last seven days where possible and falls back to the whole recorded
+ * Reads the last five working days (David, 2026-12-07: "5 working days (past
+ * week)") where possible and falls back to the whole recorded
  * history when there isn't that much yet. Returns null rather than 0 when there
  * is nothing to measure — zero means "nothing got done", which is a completely
  * different statement from "we don't know yet", and showing one as the other is
  * how a dashboard starts lying.
  */
-function step_actual_pace(PDO $pdo, int $stepId, bool $tracksSeconds, int $windowDays = 7): ?float {
+function step_actual_pace(PDO $pdo, int $stepId, bool $tracksSeconds, int $windowWorkingDays = 5): ?float {
     $col = $tracksSeconds ? 'seconds_approved_cum' : 'items_approved_cum';
     try {
         $s = $pdo->prepare("SELECT snapshot_date, $col AS v FROM daily_snapshots
@@ -453,9 +522,9 @@ function step_actual_pace(PDO $pdo, int $stepId, bool $tracksSeconds, int $windo
         if (!$latest) return null;
 
         $s2 = $pdo->prepare("SELECT snapshot_date, $col AS v FROM daily_snapshots
-                              WHERE step_id = ? AND snapshot_date <= DATE_SUB(?, INTERVAL $windowDays DAY)
+                              WHERE step_id = ? AND snapshot_date <= ?
                               ORDER BY snapshot_date DESC LIMIT 1");
-        $s2->execute([$stepId, $latest['snapshot_date']]);
+        $s2->execute([$stepId, working_days_back($latest['snapshot_date'], $windowWorkingDays)]);
         $prior = $s2->fetch();
 
         if (!$prior) {
@@ -580,6 +649,10 @@ function dashboard_overall(array $steps, ?string $delivery, ?array $pace, ?strin
         'delta_approved'  => $pace['delta_approved']  ?? null,
         'delta_delivered' => $pace['delta_delivered'] ?? null,
         'last_reading'  => $pace['to'] ?? null,
+        // The day the movement is counted from: the previous daily count.
+        'prev_reading'  => $pace['prev'] ?? null,
+        // For the wording only: "Due today" on the delivery day (W4).
+        'delivery'      => $delivery, 'today' => $today,
     ];
 }
 
@@ -656,7 +729,8 @@ function projects_overall_pct(PDO $pdo, array $projects): array {
         $pid = (int)$r['project_id'];
         $byProject[$pid][] = [
             'applicable' => step_applicable_count(
-                $r, $shots[$pid] ?? 0, $types[$pid] ?? [], $assets[$pid] ?? 0),
+                $r, $shots[$pid] ?? 0, $types[$pid] ?? [], $assets[$pid] ?? 0,
+                step_episode_units($pdo, $r, $pid)),
             'approved'   => (int)$r['approved'],
             'delivered'  => (int)$r['delivered'],
             'blocked'    => (int)$r['blocked'],
@@ -689,12 +763,17 @@ function render_overall_progress(array $overall, bool $compact = false): void {
       <div class="dash-primary-head">
         <div>
           <h3>Overall progress</h3>
+          <?php // Wording review, David 2026-12-07 (W4): the count first, what it
+                // counts in brackets, then the days in plain words: "Due today",
+                // "1 working day left", "3 working days left". ?>
           <p class="muted small">
-            Every shot and asset, through every department,
-            <strong><?= (int)$overall['applicable'] ?></strong> tasks in total.
-            <?php if ($overall['days_left'] !== null): ?>
+            <strong><?= (int)$overall['applicable'] ?></strong> tasks in total
+            (every shot and asset, in every department).
+            <?php if (($overall['delivery'] ?? null) && $overall['delivery'] === ($overall['today'] ?? null)): ?>
+              <strong class="err">Due today.</strong>
+            <?php elseif ($overall['days_left'] !== null): ?>
               <span class="<?= $overall['days_left'] <= 5 ? 'warn-text' : '' ?>">
-                <?= (int)$overall['days_left'] ?> working days to delivery</span>
+                <?= (int)$overall['days_left'] ?> working day<?= (int)$overall['days_left'] === 1 ? '' : 's' ?> left</span>
             <?php elseif ($overall['overdue']): ?>
               <span class="warn-text">the delivery date has passed</span>
             <?php else: ?>
@@ -704,7 +783,7 @@ function render_overall_progress(array $overall, bool $compact = false): void {
         </div>
         <div class="dash-big">
           <div class="big-pct"><?= $overall['pct'] === null ? '—' : $overall['pct'] . '%' ?></div>
-          <div class="muted small">of all work approved</div>
+          <div class="muted small">of tasks approved</div>
         </div>
       </div>
 
@@ -714,8 +793,13 @@ function render_overall_progress(array $overall, bool $compact = false): void {
       </div>
       <div class="dash-legend">
         <span><i class="sw sw-approved"></i>Approved <?= (int)$overall['approved'] ?></span>
-        <span><i class="sw sw-delivered"></i>Delivered pending <?= (int)max(0, $overall['delivered'] - $overall['approved']) ?></span>
-        <span class="muted">Remaining <?= (int)$overall['remaining'] ?></span>
+        <?php // W6 (David, 2026-12-07): "Delivered pending" and "Remaining" became
+              // "Waiting for approval" and "Not delivered yet". The second one now
+              // counts what has not been DELIVERED (total less delivered), so the
+              // three numbers add up to the total and the label stays true; the
+              // old "Remaining" also counted the work waiting for approval. ?>
+        <span><i class="sw sw-delivered"></i>Waiting for approval <?= (int)max(0, $overall['delivered'] - $overall['approved']) ?></span>
+        <span class="muted">Not delivered yet <?= (int)max(0, $overall['applicable'] - max($overall['delivered'], $overall['approved'])) ?></span>
         <?php if ($overall['blocked']): ?>
           <span class="warn-text"><?= (int)$overall['blocked'] ?> blocked</span>
         <?php endif; ?>
@@ -724,24 +808,51 @@ function render_overall_progress(array $overall, bool $compact = false): void {
       <?php // The overview shows the shape; the dashboard shows the arithmetic. ?>
       <?php if (!$compact): ?>
       <div class="kpi-grid">
-        <div><div class="kpi-label">Approved since last reading</div>
+        <?php
+          // Today's movement, from the status-change log: a day runs midnight to
+          // midnight Pacific (David, 2026-12-07; activity_movement() in
+          // includes/activity.php), not from whenever somebody first opened Anima.
+          // "Since last reading" before that dated from the Plaky days.
+          // The old comparison of two daily counts stays as the fallback for a
+          // database without the log (migration 021).
+          $mt = $overall['moved_today'] ?? null;
+          $mp = $overall['moved_prev']  ?? null;
+          $pd = $overall['prev_day']    ?? null;
+          $pdLabel = $pd ? date('D, M j', strtotime($pd)) : '';
+          // W7 (David, 2026-12-07): "Newly approved" / "Newly delivered", with
+          // the real window written out, "since Mon, Dec 7, 12:00 AM Pacific".
+          $sinceLabel = 'since ' . date('D, M j', strtotime($overall['today'] ?? date('Y-m-d'))) . ', 12:00 AM Pacific';
+        ?>
+        <?php if ($mt !== null): ?>
+        <div><div class="kpi-label">Newly approved</div>
+          <div class="kpi-value ok">+<?= (int)$mt['approved'] ?></div>
+          <div class="muted small"><?= e($sinceLabel) ?><?php if ($mp !== null): ?> · <?= e($pdLabel) ?>: +<?= (int)$mp['approved'] ?><?php endif; ?>
+            <?php if ($mt['sent_back']): ?><br><span class="err"><?= (int)$mt['sent_back'] ?> sent back today</span><?php endif; ?></div></div>
+        <div><div class="kpi-label">Newly delivered</div>
+          <div class="kpi-value info">+<?= (int)$mt['delivered'] ?></div>
+          <div class="muted small"><?= e($sinceLabel) ?><?php if ($mp !== null): ?> · <?= e($pdLabel) ?>: +<?= (int)$mp['delivered'] ?><?php endif; ?></div></div>
+        <?php else: ?>
+        <?php $since = $overall['prev_reading'] ? 'since ' . date('D, M j', strtotime($overall['prev_reading'])) : 'since the previous day'; ?>
+        <div><div class="kpi-label">Newly approved</div>
           <div class="kpi-value ok"><?= $overall['delta_approved'] === null ? '—'
                 : '+' . (int)$overall['delta_approved'] ?></div>
-          <div class="muted small"><?= $overall['last_reading'] ? 'as of ' . e($overall['last_reading']) : 'no readings yet' ?></div></div>
-        <div><div class="kpi-label">Delivered since last reading</div>
+          <div class="muted small"><?= $overall['last_reading'] ? e($since) : 'not enough days counted yet' ?></div></div>
+        <div><div class="kpi-label">Newly delivered</div>
           <div class="kpi-value info"><?= $overall['delta_delivered'] === null ? '—'
-                : '+' . (int)$overall['delta_delivered'] ?></div></div>
-        <div><div class="kpi-label">Required pace</div>
+                : '+' . (int)$overall['delta_delivered'] ?></div>
+          <div class="muted small"><?= $overall['last_reading'] ? e($since) : '' ?></div></div>
+        <?php endif; ?>
+        <div><div class="kpi-label">Pace needed to finish on time</div>
           <div class="kpi-value warn"><?= e(pace_text($overall['required_pace'], 'items')) ?>
             <span class="unit">tasks/day</span></div>
           <div class="muted small">across the whole team</div></div>
-        <div><div class="kpi-label">Real pace, last 7 days</div>
+        <div><div class="kpi-label">Actual pace, last 5 working days</div>
           <div class="kpi-value status-<?= e($overall['status']) ?>">
             <?= $overall['actual_pace'] === null ? '—' : e(fmt_rate((float)$overall['actual_pace'])) ?>
             <span class="unit">tasks/day</span>
             <?php if ($overall['status'] === 'ontrack'): ?><span class="trend up">▲ on track</span>
-            <?php elseif ($overall['status'] === 'behind'): ?><span class="trend down">▼ behind</span>
-            <?php elseif ($overall['status'] === 'critical'): ?><span class="trend down">▼ critical</span>
+            <?php elseif ($overall['status'] === 'behind'): ?><span class="trend down">▼ at risk</span>
+            <?php elseif ($overall['status'] === 'critical'): ?><span class="trend down">▼ behind</span>
             <?php else: ?><span class="muted small">no history yet</span><?php endif; ?>
           </div></div>
       </div>
@@ -785,9 +896,23 @@ function dashboard_pace(PDO $pdo, int $projectId, ?string $deliveryDate, ?string
 
     $first = $days[0];
     $last  = $days[count($days) - 1];
-    $span  = max(1, working_days_between($first['snapshot_date'], $last['snapshot_date']) - 1);
 
-    $doneSoFar = (int)$last['approved'] - (int)$first['approved'];
+    // ⚠ "ACTUAL PACE, LAST 5 WORKING DAYS" MEANS EXACTLY THAT. David, 2026-12-07:
+    // "let's change to 5 working days (past week)"; it was 7 calendar days, which
+    // the label could not honestly call working days. Before that:
+    // "REAL PACE, LAST 7 DAYS" MEANS THE LAST 7 DAYS. Until 2026-12-07 this
+    // measured from the show's FIRST count, so on MSD it averaged back to
+    // mid-September under a label promising a week (found in David's Numbers
+    // review). Same window as step_actual_pace(), which the Department cards and
+    // pages use: the latest count against the last one at least 5 working days older,
+    // falling back to the first count when the show is younger than that.
+    $windowStart = working_days_back($last['snapshot_date'], 5);
+    $from = $first;
+    foreach ($days as $d) {
+        if ($d['snapshot_date'] <= $windowStart) $from = $d; else break;
+    }
+    $span      = max(1, working_days_between($from['snapshot_date'], $last['snapshot_date']) - 1);
+    $doneSoFar = (int)$last['approved'] - (int)$from['approved'];
     $actual    = $doneSoFar / $span;
 
     $remaining = max(0, (int)$last['total'] - (int)$last['approved']);
@@ -803,6 +928,7 @@ function dashboard_pace(PDO $pdo, int $projectId, ?string $deliveryDate, ?string
 
     return [
         'from' => $first['snapshot_date'], 'to' => $last['snapshot_date'],
+        'prev' => $prev['snapshot_date'],
         'delta_approved'  => max(0, (int)$last['approved']  - (int)$prev['approved']),
         'delta_delivered' => max(0, (int)$last['delivered'] - (int)$prev['delivered']),
         'span_days' => $span, 'done_in_span' => $doneSoFar,
@@ -851,14 +977,17 @@ function dashboard_workload(PDO $pdo, int $projectId, ?string $today = null): ar
                 COUNT(sc.id) AS tasks,
                 MIN(sc.start_date) AS first_start,
                 MAX(sc.end_date)   AS last_end,
-                COALESCE(SUM(' . workload_remaining_sql() . '), 0) AS remaining
+                COALESCE(SUM(' . workload_remaining_sql() . '), 0) AS remaining,
+                -- W22 (David, 2026-12-07): Overdue = still open AND its last
+                -- scheduled day is before today. Same open test as the column beside it.
+                COALESCE(SUM(' . workload_remaining_sql() . ' AND sc.end_date < ?), 0) AS overdue
            FROM schedule sc
            JOIN crew c ON c.id = sc.crew_id
           WHERE sc.project_id = ?
           GROUP BY c.id, c.name, c.is_placeholder
           ORDER BY remaining DESC, c.name'
     );
-    $stmt->execute([$projectId]);
+    $stmt->execute([$today, $projectId]);
     return $stmt->fetchAll();
 }
 
@@ -877,7 +1006,13 @@ function dashboard_workload(PDO $pdo, int $projectId, ?string $today = null): ar
  */
 function crew_workload_items(PDO $pdo, int $projectId, int $crewId, string $which, ?string $today = null): array {
     $today  = $today ?: date('Y-m-d');
-    $filter = $which === 'remaining' ? ' AND ' . workload_remaining_sql() : '';
+    // 'done' and 'overdue' added with the Artist workload columns (W22, 2026-12-07):
+    // each list is exactly the rows its number counts.
+    $params = [$projectId, $crewId];
+    if ($which === 'remaining')    $filter = ' AND ' . workload_remaining_sql();
+    elseif ($which === 'done')     $filter = ' AND NOT ' . workload_remaining_sql();
+    elseif ($which === 'overdue') { $filter = ' AND ' . workload_remaining_sql() . ' AND sc.end_date < ?'; $params[] = $today; }
+    else                           $filter = '';
     $stmt = $pdo->prepare(
         'SELECT sc.step_id, sc.item_key, sc.shot_id, sc.asset_id, sc.start_date, sc.end_date,
                 ps.name AS step_name, ps.color AS step_color,
@@ -892,7 +1027,7 @@ function crew_workload_items(PDO $pdo, int $projectId, int $crewId, string $whic
           WHERE sc.project_id = ? AND sc.crew_id = ?' . $filter . '
           ORDER BY sc.end_date, ps.step_order, sh.episode, sh.shot_code, a.name'
     );
-    $stmt->execute([$projectId, $crewId]);
+    $stmt->execute($params);
     $out = [];
     foreach ($stmt as $r) {
         if ($r['shot_id'] !== null) {
@@ -901,6 +1036,10 @@ function crew_workload_items(PDO $pdo, int $projectId, int $crewId, string $whic
         } elseif ($r['asset_id'] !== null) {
             $kind = 'asset';
             $item = (string)($r['asset_name'] ?? '');
+        } elseif (is_episode_key((string)$r['item_key'])) {
+            // One episode's deliverable (2026-12-14), named by its episode.
+            $kind = 'episode';
+            $item = episode_task_label((string)$r['item_key']);
         } else {
             $kind = 'project';
             $item = 'Whole project';

@@ -89,7 +89,7 @@ Keep the quotes and the comma at the end of each line. **Save Changes**.
 
 ### 6. Apply the database update and try it
 
-1. In Anima, open **Migrations** (admin menu) and apply **105 sheet_backup**.
+1. In Anima, open **Migrations** (admin menu) and apply **114 sheet_backup**.
 2. Open the menu → **Sheet backup** → **Copy now**. After a few seconds it should say
    "Copied N shows to the sheet". If it shows an error instead, it says what is wrong; the usual
    two are "not shared with the service account" (step 3.3) and "Sheets API not enabled" (step 1.3).
@@ -177,7 +177,7 @@ it can't send anything.
   traded for an access token) and calls the Sheets API with plain cURL. There's no Google library,
   because the project has no Composer.
 - `includes/sheet_backup.php`: builds rows from `board_data()` (what Spell draws), writes the tabs,
-  keeps the snapshot (`sheet_backup_tabs`, migration 105), and does the comparison and apply.
+  keeps the snapshot (`sheet_backup_tabs`, migration 114), and does the comparison and apply.
 - `includes/board_write.php`: `board_set_status()` / `board_set_crew()`, Spell's own save, shared
   by `board_api.php` and the review screen.
 - `cron_sheet_backup.php`: the hourly entry point (CLI, or `?key=` with `cron_key`).

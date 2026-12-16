@@ -14,7 +14,7 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
-## 2026-11-19 — A Google Sheet copy of Spell for when Anima is down *(migration 105)*
+## 2026-12-16 — A Google Sheet copy of Spell for when Anima is down *(migration 114)*
 
 **Asked by David** after a morning he could not open Anima: a spreadsheet, especially for Spell, updated hourly.
 
@@ -29,7 +29,686 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 - **The hourly copy never overwrites unreviewed edits:** a tab with changes waiting is left alone and says so,
   and the menu shows a count. **Finish review** rewrites the tab and the hourly copy carries on.
 - Set-up (Google service account, Drive folder, key on the server, config, cron) is in `docs/SHEET_BACKUP.md`.
-- Spell's status and assignee saving moved into `includes/board_write.php`, unchanged, so both screens share it.
+- Spell's status and assignee saving moved into `includes/board_write.php`, unchanged, so both screens share it
+  (Episodes Departments and task subscribers included).
+
+## 2026-12-15 — Financial summary: a "Cost by department" title on the department table *(no migration)*
+
+The department table on Finance management → Overview now has the heading **Cost by department** (David, marking it on a screenshot). `includes/step_variance.php`.
+
+## 2026-12-15 — Financial summary: the Final balance explanation is gone *(no migration)*
+
+The paragraph under the Final balance cards ("Final balance is the approved production budget less what the show has actually cost…") is removed (David: "delete this text"). `finance_project.php`.
+
+## 2026-12-15 — Financial summary: a "Paid invoices" card *(no migration)*
+
+- David: "include a card stating all the paid invoices and the amount". A third card beside the two
+  final balances: "Paid invoices · 14 invoices paid · 23,335.00 USD", the same paid total and count
+  the Invoiced bar shows. Clicking it opens the Invoices tab. The three cards share one row and
+  stack on a narrow screen.
+
+## 2026-12-15 — Finance Overview: the forecast bar is orange *(no migration)*
+
+- David: "let's change the color on one of these so there's no confusion". "Committed so far" (the
+  Forecast at the actual pace bar) was lavender and read as the violet of "other"; it is now orange,
+  with "still to come" a pale orange, in the bar, the key and the lists.
+
+## 2026-12-15 — Saved counts only once everyone on the department has invoiced *(no migration)*
+
+- David's finance table, item 4. A department under its plan is counted in "Saved" only once every
+  real person with a planned cost on it has sent an invoice for it (slots excluded). Until then the
+  card names it: "Not counted until everyone has invoiced: Comp." There is no "won't invoice"
+  marker yet, so someone who will never invoice keeps their department pending.
+
+## 2026-12-15 — Finance Overview: Budget result, Financial summary, clearer header *(no migration)*
+
+- David's finance wording table, items 1-3 and 5. The project name in the header is bigger and no
+  longer cut off, with a single status badge ("Wrapped", not "· wrap" and "wrapped").
+  "Is the money on track · every department against its own plan…" is now **Budget result**, with
+  the show's result on one line under it ("Over budget by $8,875.00" / "Under budget by …"). The
+  red card says "6 departments over plan: +$10,964.98" (no more "Over budget already", which read
+  as the show's total) and clicking it jumps to the department table. "The money" is now
+  **Financial summary**.
+
+## 2026-12-15 — My tasks: change a card's due date where it is shown *(no migration)*
+
+On My tasks the **Due** cell of each open card is now a date box (David: "add the due date inline in my tasks"). Pick a day and it saves; empty it and the due date is cleared. The change is written into the card's thread, in the same words the card page uses. It is for Production and admins on cards assigned to them, the same rule as Snooze and the card page; others see the date as text. `mytasks.php`, `set_ticket_due_date()` in `includes/tickets.php`.
+
+## 2026-12-15 — Studio Tasks: grouped by show, under each show's colour *(no migration)*
+
+Studio Tasks now groups its rows by show (David: "can we divide with a project's color line each one of them vs the global tasks and tickets?"). The Studio's own tasks and tickets, the global work, come first. Each show follows in A–Z order, then cards with no project yet. Each group opens with a line in the show's colour, giving its code, name and how many rows it has in this view. A thin stripe of the same colour runs down the left of every row. Within a show, rows keep the view's order, soonest first. The column headings no longer sort, because sorting would pull rows out of their groups. `alltasks.php`.
+
+## 2026-12-15 — My tasks: Logged total on tasks and tickets *(no migration)*
+
+The Tasks/Tickets list on My tasks has a **Logged** column: the total time logged on each card by everybody, as the Production tasks list already showed for its rows (David: "add the total sum of time logged per task in my tasks and studio tasks view"). `logged_by_ticket()` in `includes/timelog.php`. Studio Tasks has the same column since its overview rebuild.
+
+## 2026-12-15 — Studio Tasks is the global overview of work *(no migration)*
+
+Studio Tasks now shows **all the work across every show** (David: "let's make studio tasks the global overview page where we can see, filter and check today, future and past tasks being work globally"; STUDIO-123). Beside the cards it lists **production tasks**: one Department's work on one shot or asset, with its show, artist(s), status and start / due dates from the schedule. A task not on the schedule uses its Department's deadline. Only work someone is on or that is on the calendar is listed. At the top are **Today** (due or scheduled today, or being worked), **Upcoming**, **Overdue** and **All**, each with a count, plus **Finished** when "include finished work" is on. The page opens on Today. Filters for kind, show, owner / artist, Department, status, priority and a From / To date apply to every view. Each is pick-several with Include / Exclude, and the last choice is remembered on each computer. A line under the views counts the work per show. Finished work goes back 30 days unless dates are picked; a production task keeps no finished date, so it shows when it last changed. A **Logged** column gives the total time everybody has logged on each row (David: "can we add the total sum of time logged per task in my tasks and studio tasks view?"). The table is drawn 100 rows a page. Production tasks are read-only here and are changed on Spell or My tasks. `alltasks.php`.
+
+## 2026-12-15 — Read a transcript: a Due date column *(no migration)*
+
+The action items read out of a meeting now have a **Due** column (David: "let's also add a due date column in this view"). The reader fills it in when the meeting says when ("by Friday" becomes the date, counted from the day it is read) and leaves it empty otherwise; pick or change any date before creating. The cards are created with that due date, and the owner's email shows it. `transcript.php`, `ai_extract_tasks()` in `includes/ai.php`.
+
+## 2026-12-14 — Videos are .mp4 only *(no migration)*
+
+Anima now refuses any video that is not a .mp4: versions, task and ticket attachments, comments, briefs and bug reports (David: "they should be in .mp4 extension, if they're not a warning should trigger and no video should be able to be uploaded"). Picking, dropping or pasting a .mov (or .webm, .avi, .mkv…) shows a warning and nothing is sent (`assets/upload-guard.js`, on every page); the server refuses the same files whatever sends them (`accept_upload()` in `includes/uploads.php`, where 'mov' and 'webm' left the allowed list). Videos already uploaded are untouched.
+
+## 2026-12-14 — Expense projection: rates per day or per second *(no migration)*
+
+Each rate box on Finance management → Expense projection now has a **day / second** picker beside it, and **Set a rate for many rows** has one too (David: "these departments are supposed to be by the second, why isn't it reflected like that in the expense projection?" then "automatic from the pipeline and a switcher between days and seconds"). Automatic: a row with no rate yet on a Department ticked "seconds" starts on per second, so the first rate typed is saved per second; the bulk bar's default does the same for every ticked row (a person on a mix of seconds and non-seconds Departments keeps their unit). Before, the box saved only the amount and every new slot was per day. A per-second row costs rate × its share of the seconds. Existing rates are not changed. `finance_project.php`.
+
+## 2026-12-14 — Fix: Delete ticked on a long assets list *(no migration)*
+
+On the project's Assets screen, Delete ticked (and Change type, and a row's ✕) did nothing on a long list (David: "delete ticked is not properly working"). Each row posts four fields and the server keeps only the first 1,000, so past about 250 assets the pressed button never arrived and the page fell back to Save and continue; a row cut in half could even lose its type. Now only rows you edited or ticked are sent, and a post that still arrives cut short changes nothing and says so. `includes/wizard/assets.php`, `assets/wizard.js`.
+
+## 2026-12-14 — A Department can apply to Episodes: one task per episode *(migration 113)*
+
+David: "how can I change the animatic to apply for episodes (one animatic per episode)?". **Applies
+to** gains a fifth choice, **Episodes**, beside Shots, Assets, Both and The whole project. An Episodes
+Department has one task per episode of the show (the episodes are the ones typed on the shots, EP01,
+EP02, … in natural order); a show with no episodes gets one task for the whole show. Each task works
+like a whole-project one: on Spell it is its own row ("Animatic · EP01") with status, assignee, due
+date, versions, notes, comments and subscriptions; Production tracking has a **Per episode** switch
+with one row per episode; Reviews, My tasks, Home and the bell name the episode. The plan, the budget
+and the expense projection count it as days per episode × episodes, never per shot or second, and the
+scheduler places one bar per episode, with a shot that waits on it waiting only for ITS episode. Until
+migration 113 runs the choice shows greyed out, "needs migration 113".
+
+To switch the Animatic: Setup → Pipeline, set its **Applies to** to **Episodes**, Save.
+
+## 2026-12-10 — Public holidays in amber on the timelines and Bookings *(no migration)*
+
+David: "a different highlight color in the timelines (per project) and the booking page for those days
+that are an official holiday in america". Every day on the studio Calendar (the US holidays of migration
+014, and any added there) that falls on a weekday is now an amber column on each project's timeline
+(with its day letter in amber), down every row of the Bookings timeline, as an amber day with the
+holiday's name on the Bookings calendar, and on the Days off grid (legend: Weekend, Public holiday).
+Weekends stay grey.
+
+## 2026-12-10 — PTO violet, Sick days red *(no migration)*
+
+David: "differentiate the sick vs the PTO days in an easy, appealing way". Home's two tiles take the
+Bookings calendar's colours (🌴 violet PTO, 🤒 red sick) with a bar of what is used; every day off in
+the list has a matching chip and coloured edge (faded, "not counted", before 2027). Bookings colours a
+day off by its kind when a request set it, so a sick day saved as "Flu" is red there too.
+
+## 2026-12-10 — Sick days need no approval; PTO is asked 3 weeks ahead *(no migration)*
+
+- **Sick days** (salaried people): choosing Sick day on Home saves it at once, no approval; the reason
+  is required, and Production and admins are told by bell and email with it (David: "change the
+  behavior to be automatically added, stating the reason of the sick day leave").
+- **PTO** has to be asked at least **21 days** before its first day (David: "at the very least 3 weeks
+  previous to those dates"); an earlier start is refused with the earliest allowed date. The form
+  will not offer earlier dates. An admin can change the 21 with the allowance on Bookings → Days off.
+  Production entering days off directly on Bookings follows neither rule.
+
+## 2026-12-10 — Finance Overview: the Saved card shows one total *(no migration)*
+
+- David: "don't describe how much was saved per department, just one total figure". The card reads
+  "Saved 2,000.00 USD — Color Script, BG Layout finished under their plan."
+
+## 2026-12-10 — Finance Overview: a "Saved" card beside the verdict *(no migration)*
+
+- David: "another card on the side of that one to list (the same way of the over budget) those
+  departments where we saved money and how much we saved on those". Green when there are savings:
+  "Saved 2,000.00 USD — Color Script 1,200.00 USD, BG Layout 800.00 USD less than planned." Grey
+  otherwise. The same savings the reserve counts: finished departments under their plan with all their
+  work invoiced; one still waiting for an invoice is not listed yet.
+
+## 2026-12-10 — Finance Overview: a shorter "over budget" sentence *(no migration)*
+
+- David: commas instead of "and" between the departments, end at "more than planned.", and drop
+  "That is more than the … reserve: the show needs more money or a cut."
+
+## 2026-12-10 — Cashflow: edit money in, see what a total adds up, totals under Coming up *(no migration)*
+
+- David: "let's make these editable with a pencil on a side or with a textbox that only receives numbers
+  as input". Each month's Money in has a pencil; the box takes numbers only. The figure is the month's
+  total: it records, changes or removes that month's one entry. A month with several entries says so and
+  is changed in the Money in list.
+- "In the total out column, make it clickable to display the invoices and fixed costs that are summing
+  the whole amount. Same for the paid invoices column." Both open a row underneath with the list and its
+  total.
+- "Let's add a total at the bottom" of Coming up: waiting, expected, and all together.
+
+## 2026-12-09 — My tasks: Show finished, with the date each was finished *(no migration)*
+
+Above Tasks/Tickets, a **Show finished** switch, off by default (David: "include finished and completed tasks here in the filters. They should be off by default"). On, the cards you finished join the list, greyed, with a **Finished** column (the date the card reached its finished status) that the column filters can pick, and "finished from / to" dates narrow them to a stretch. Archived cards count; the latest 300 at most. A finished card is never red for being past its due date. `mytasks.php`, `finished_tickets_for_crew()` in `includes/tickets.php`.
+
+## 2026-12-09 — Studio finances: a Cashflow tab *(finance_install_21)*
+
+- David: "a new tab in the studio finances with a basic cashflow to see what was paid per month, when a
+  new payment was made and how are we looking with the cash flow". Studio finances now has two tabs,
+  *Shows & studio costs* (the page as it was) and *Cashflow* (`finance.php?tab=cashflow`).
+- At the top: cash now, invoices waiting to be paid, next month's fixed costs, and what is left after
+  paying both. Then month by month (paid invoices, studio fixed costs, total out, money in, net,
+  running balance, a small bar), what is coming up by due date, every payment newest first linking to
+  its invoice, the money-in list with its form, and the starting balance.
+- Money out is read, never stored: paid invoices by their paid date (a monthly invoice once) and the
+  studio fixed costs. Money in and the starting balance are typed, in `cash_receipts` and
+  `cash_opening_balance` (finance_install_21). Until that is applied the tab shows money out only.
+
+## 2026-12-09 — Finance Overview: The money between the verdict and the department table *(no migration)*
+
+- David: The money "should be in between the card and the department bars". The Overview now reads:
+  "Is the money on track" heading and verdict card, then The money (bars, final balances and the
+  note under them), then the sign-off note and the department table.
+
+## 2026-12-09 — Finance Overview: the three tiles leave "Is the money on track" *(no migration)*
+
+- David: "let's delete this whole section". Departments over budget, Overrun expected and Reserve
+  left are gone, with the colour key above the department table. What is left: the heading, the
+  verdict box, the amber sign-off note, Plan at sign-off (once signed off) and the department table.
+  The reserve and overrun figures are still worked out, because the verdict's sentence uses them.
+
+## 2026-12-09 — Finance Overview: "Is the money on track" at the top *(no migration)*
+
+- David: "let's move this bar to the top". The whole "Is the money on track" section (heading,
+  verdict, the sign-off note, the three boxes and the department table) now opens the Overview tab,
+  directly under the tabs and above The money. Nothing else changed order.
+
+## 2026-12-09 — PTO and Sick days for salaried people *(migration 112)*
+
+Every salaried person (the Salaried tick on Users) has **15 PTO days and 10 sick days a year**,
+counted in working days from **1 January 2027** and reset every 1 January (David: "let's leave the
+ones that are as they are, and starting Jan 1st start counting again"). Weekends and the studio
+Calendar's public holidays never count.
+- **Home:** Request days off asks **PTO or Sick day**. Your days off shows the two balances (left,
+  used, waiting, carried over) and every day off this year with what it counted as and when. Until
+  1 January 2027 the tiles show 2027's balances (15 / 10, less any 2027 days already approved).
+- **Bookings → Days off:** each request shows the person's balance and "over by N" when it goes over.
+  Going over is a warning, never a block. Any day off on Bookings counts: "Sick" is a sick day,
+  "Course" counts as neither, the rest is PTO. An admin can change the 15 / 10 / 3 there.
+- **1 December:** salaried people with PTO left get a bell and an email (once a year, from the
+  15-minute cron run) and can ask on Home, until 31 December, to carry **up to 3 PTO days** into the
+  next year. Production approves it on Bookings. Sick days never carry over. First notice: 1 Dec 2027.
+
+## 2026-12-09 — Approving a day-off request no longer fails *(no migration, PR #368)*
+
+Tim's Approve on Bookings → Days off stopped with a foreign-key error: the new day off's id was read
+after a holiday-calendar query had reset it to 0. `add_crew_absence()` now returns the id itself.
+
+## 2026-12-09 — Reviews: note chips open their version; department filter and sort on every tab *(no migration)*
+
+The "Notes on earlier versions" chips on a Reviews card (v02 💬 1) are now buttons: each opens that version in the review viewer with its notes, scrolled to the newest (David: "make these comments/notes clickable"). And the department chips and the Sort from the Approved tab are now on Supervisor approvals and Pending approvals too (David: "let's add the same filters from the approved tab"). Newest first stays the default, so nothing moves until somebody picks something. `review.php`.
+
+## 2026-12-09 — Finance Overview: bars you can open, a forecast bar, a reserve bar that tells the truth *(no migration)*
+
+- **The money:** hover any piece of a bar to see what it is (amount, share, count); click a row to open
+  the list behind its total: budget changes since sign-off, the projection by department plus each
+  other expense, every invoice with its status, and the forecast department by department. Works by
+  keyboard and on a phone (a tap opens the list). New fourth bar: **Forecast at the actual pace**, solid
+  for what is committed so far and lighter for what the pace says is still to come.
+- **Is the money on track:** the left box is now just "Departments over budget" and the list, 50%
+  bigger. The reserve bar no longer shows green once overruns have used the reserve up; a white mark
+  shows where it ran out. Committed so far and the forecast tile left the strip (the forecast is a bar).
+- **Other expenses** no longer count in the committed and forecast totals (David: the 4,400 for Art
+  Direction will also come in as an invoice). They still count in the expense projection.
+
+## 2026-12-08 — Finance Overview: The money drawn as bars *(no migration)*
+
+- David picked option C of three mock-ups: the row of seven tiles at the top of a project's Finance
+  Overview is now three bars on one scale (approved budget, expense projection split into people,
+  other and studio, invoiced split into paid and unpaid), with one white mark at the approved budget
+  running down all three and anything past it hatched red. Every figure is still there as text beside
+  its bar; the two final balances are tiles underneath, amber until final as before.
+- Under "Is the money on track", Approved budget, Plan today and Spent so far are gone (David: "the
+  same numbers as above"). Committed so far and Forecast at the actual pace stay; Plan at sign-off
+  stays once a show is signed off, because then it differs from the expense projection.
+- On a phone each bar takes the full width with its name and amount above it.
+
+## 2026-12-08 — Finance: "Expense projection" and "Budget vs Expenses" *(no migration)*
+
+- David: "let's call this expense projection and budget variance Budget vs Expenses". "Current
+  forecast cost" is now "Expense projection" and "Budget variance" is now "Budget vs Expenses", on
+  the project's money strip, the Finance list, the help text and the projection spreadsheet. Same
+  figures. The expenses note also says "invoice", not "bill".
+
+## 2026-12-07 — Artist workload: Total, Done, Open, Overdue, Due dates *(no migration)*
+
+- Wording review W21, W22. The dashboard table (already titled "Artist workload") now has the
+  columns Artist, Total, Done, Open, Overdue and Due dates. Done and Overdue are new: Done is total
+  less open; Overdue is open with its last scheduled day before today (red when above zero). Every
+  number above zero opens its list of tasks, like Total and Open already did. Due dates read
+  "Oct 29 → Nov 19".
+
+## 2026-12-07 — Dashboard: "Activity log" *(no migration)*
+
+- Wording review W16–W20. "Status changes" is now "Activity log · 10 changes today" (or "on Fri,
+  Nov 20"); the Pre-production / Production / Post-production sub-headings only show when the day
+  has more than one of them. Columns From → To. Type reads Approved, Delivered, Retake or a dash,
+  and the note under the table explains them in plain words. Source reads "Spell · Renata Ruiz", or
+  "Bulk import" (also in a task's history, which said "from the Plaky import").
+
+## 2026-12-07 — Shots table: "Whole project", Total row, status names *(no migration)*
+
+- Wording review W14, W15. A show without episodes has a single "Whole project" row (was "No
+  episode"); with several episodes a "Total" row sums them. The status names are now On track / At
+  risk / Behind (plus Finished) on the shots table legend, the overall pace card and the Department
+  page (they said On target / At risk / Critical, or on track / behind / critical). Legend: "Status
+  compares progress to how much of the department's scheduled time has passed."
+
+## 2026-12-07 — Department cards: "Department progress", "Project" tag, whole counts *(no migration)*
+
+- Wording review W9, W10, W12. The dashboard section is titled "Department progress"; a card for a
+  department that covers the whole show is tagged "Project"; counts read "18 of 18" and "0 to go"
+  (no "1.0" or "0.00" on whole counts). Seconds keep their running time, and the pace figures keep
+  their decimals. The Department page's Approved / Waiting / Remaining counts follow the same rule.
+
+## 2026-12-07 — Actual pace measured over the last 5 working days *(no migration)*
+
+- David: "5 working days (past week)". The Actual pace figures (Overall progress card, every
+  Department card and page) now compare against the count from 5 working days back, instead of 7
+  calendar days back. Labelled "Actual pace, last 5 working days".
+
+## 2026-12-07 — Overall progress and pace cards: clearer labels *(no migration)*
+
+- Wording review W4–W8. Overall progress now reads "145 tasks in total (every shot and asset, in
+  every department)" then "Due today." / "1 working day left" / "3 working days left"; the big
+  figure says "of tasks approved"; the legend says "Waiting for approval" and "Not delivered yet"
+  (now counting what has not been delivered, so the three add up to the total). The cards are
+  "Newly approved" / "Newly delivered" with "since Mon, Dec 7, 12:00 AM Pacific", "Pace needed to
+  finish on time" and "Actual pace, last 7 days". The Department page uses the same pace labels.
+
+## 2026-12-07 — Dashboard header: today and delivery in words *(no migration)*
+
+- Wording review W1/W2. The dashboard header now reads **"Today: Fri, Nov 20"** (bold, in the
+  page's own ink, so it is never mixed up with a deadline) and **"Delivery: Friday, November 20,
+  2026"**. Delivery is normal more than 7 days out, yellow with "5 days left" within 7 days, bold
+  red "DUE TODAY" on the day, and red "N days late" after it.
+
+## 2026-12-07 — Status changes: no Who column *(no migration)*
+
+- The Who column (the task's assignee) is gone from the dashboard's Status changes list. Source still
+  names who changed the status.
+
+## 2026-12-07 — Dashboard: the chart, the headline and the 7-day pace agree *(no migration)*
+
+- **Approved over time** ends on the live count, the same figure Overall progress shows (it ended
+  on that morning's count before: 129 against 132 on MSD). Only while the show is active or on hold.
+- The once-a-day count now uses Overall progress's own rule: only tasks a Department covers, and
+  never more approved than a Department has tasks. Counts already stored are unchanged, so the line
+  may step once on the first day of the new count.
+- **Real pace, last 7 days** on Overall progress really is the last 7 days (it averaged over the
+  whole show), the same window the Department cards use.
+
+## 2026-12-07 — Dashboard: "today" runs midnight to midnight Pacific; Status changes shows the status today *(no migration)*
+
+- Overall progress: **Approved today** and **Delivered today** are counted from the status-change log,
+  from 12 am Pacific, with the previous working day beside them and any task sent back today. They
+  agree row for row with the Status changes list. A task already approved (Approved → Final) is not
+  counted again.
+- The once-a-day count behind the chart and the 7-day pace is now where each show stood at midnight
+  Pacific: it still runs on the first visit of the day, but winds out whatever changed since
+  midnight.
+- Status changes: a **Status today** column right of Type (the task's current status), and the Source
+  reads **Spell · who changed it** (old Plaky imports still say Plaky import).
+
+## 2026-12-07 — Overall progress: no more "since last reading" *(no migration)*
+
+- The two Overall progress cards that read "Approved since last reading" and "Delivered since last
+  reading" now name the day they compare against ("Approved since 2026-12-04"). "Reading" came from
+  the Plaky days; everything is live from Spell now and Anima counts once a day on its own. The
+  matching "readings" wording on the dashboard chart note and the step page went too.
+
+## 2026-12-03 — My tasks: a status filter on Production tasks *(no migration)*
+
+Beside the Production tasks heading, a Status filter: pick one or more statuses, or switch to Exclude ("everything but Ready for approval"). The count says how many are showing, and the choice is remembered on that computer. Statuses are matched by name, so the same status on two shows is one choice. `mytasks.php`.
+
+## 2026-12-03 — Edit and delete a review note *(no migration)*
+
+A review note now has **Edit** and **Delete** buttons, in the viewer's side bar and on the Versions tab (David: "please add an edit and delete button for the review notes"). Edit is for whoever wrote the note and changes only its text; the drawing, pin and frame stay. Delete is for the writer or an admin and takes the note's drawing, files and replies with it; a note somebody else has replied to can only be deleted by an admin. Anybody newly @named in an edit gets their bell. `board_version.php` (edit_review, delete_review, also on the allow-list in `includes/auth.php`), `includes/board.php`, `assets/review-viewer.js`.
+
+## 2026-12-02 — Artists can set the Link on their own tasks *(no migration)*
+
+On Spell's Link column and in the task's side panel, an artist can now type or change the link of a task they are assigned to (David: "let's allow artists to edit the link column in both context, this and the side bar"). The same rule as their status: only their own tasks, and only the link; notes, dates and assignees stay Production's. `board_api.php` checks both again (`set_text` with `field=link`, plus the task-is-yours check). `spell.php`, `board_task.php`, `includes/auth.php`.
+
+## 2026-12-02 — Read a transcript: a progress bar while it reads *(no migration)*
+
+After **Read it →**, a bar under the button fills while Anthropic reads the meeting, with roughly how many seconds are left (David: "is it possible to add a progress bar when processing the transcripts?"). It is an estimate from the file's size, and says so: the page waits on one answer that reports no progress of its own. It slows near the end instead of claiming to be done; the list of action items replacing the page is the finish. `transcript.php`.
+
+## 2026-12-02 — Edit your own comment *(no migration)*
+
+Each comment and reply on a task in Spell now has an **Edit** button, shown only to the person who wrote it (David: "an edit button for the comments for the people that send that comment"). The text turns into a box with Save and Cancel. Admins can still delete anybody's comment but cannot edit it. Anybody @named for the first time in the new text gets their bell; people already named are not rung again. `board_comment.php` (edit_comment, also on the artist allow-list in `includes/auth.php`), `includes/board.php`, `assets/board-screen.js`.
+
+## 2026-12-02 — The bell opens the comment, not the task's Details *(no migration)*
+
+Clicking a mention, review-note or comment notification now opens the task on its Comments tab, scrolled to that comment and highlighted for a moment, instead of the Details tab (David: "it just takes me to the details page instead of the comments where I was mentioned"). The same link is used by the bell, its pop-up and the email digest. `includes/notify.php` `notify_link()`.
+
+## 2026-12-02 — Task comments: newest at the top *(no migration)*
+
+A task's Comments panel in Spell now lists the newest conversation first and the oldest at the bottom, with the box to write in above the list (David: "show the newest comments on the top of the bar"). A conversation is placed by its latest word, so a new reply brings an old thread back to the top; the replies inside a thread still read oldest first. `includes/board.php` `board_comments_html()`.
+
+## 2026-12-02 — Studio fixed cost: every salaried person's time, at one rate *(no migration)*
+
+- **Logged × rate** on the Studio fixed cost is now the logged days × the show's studio day rate, whatever month
+  the time was logged in (2.3 days × 168.25 = 386.98).
+- The time counted is **every salaried person's** (the Salaried tick on Users) on any task of the show, **except
+  Junior**, who is told apart by his own monthly salary on his person page and is costed on his departments.
+- The "whose logged time counts" ticks on Studio finances are gone; the section now lists who counts.
+
+## 2026-12-02 — Studio fixed cost: logged days are never priced at zero *(no migration)*
+
+- Logged days that fall in a month with no fixed costs on Studio finances were priced at nothing, so
+  2.3 days read 99.55 instead of about 387. They are now priced at the show's studio day rate, and the
+  Studio fixed cost block names the months, so the costs can be added for them.
+
+## 2026-12-01 — A Sign-off status; finishing setup no longer sends a show for sign-off *(migration 111)*
+
+- **Finish setup** in the wizard now just saves: the project stays in **Setup**, fully editable, so people can
+  be lined up, rates set and the expense projection checked first. It no longer opens the "Who should sign
+  off?" pop-up or shows the "One more step before … goes active" banner.
+- A new status, **Sign-off**, sits between Setup and Active on the projects list. Choosing it opens the same
+  pop-up as before (who signs off, "I've checked the setup", **Freeze and send**). Sending it freezes the
+  project and moves it to Sign-off; **Cancel** leaves it in Setup. It turns **Active by itself** once everybody
+  has approved, as before.
+- Withdrawing, **Reopen edits**, choosing Setup again, or a signer asking for changes puts it back in Setup,
+  unfrozen. A Sign-off project can't be set Active by hand; it stays on the projects list and on every list
+  a Setup project appears on.
+- Until **migration 111** runs, Sign-off is not offered and a project waiting for sign-off stays in Setup;
+  the project page's **Ask for sign-off** button opens the pop-up.
+
+## 2026-12-01 — Studio fixed cost counts leadership's time on every task *(no migration)*
+
+- Logged time on a show's **Studio fixed cost** now counts every hour David, Tim and Renata log on that show,
+  on **any task**: Desk time on the show, cards and department tasks. Before, only time outside a department
+  counted.
+- **Who counts** is still ticked on Studio finances ("whose logged time counts"). While nobody is ticked,
+  everyone with the Salaried tick and an administrator login counts, and both Studio finances and the show's
+  Studio fixed cost block name who that is. Before, nobody counted until someone was ticked, which is why 8
+  hours of Desk time showed nothing.
+
+## 2026-12-01 — Studio fixed cost row: logged and actual *(no migration)*
+
+- The **Studio fixed cost** row at the foot of the people table now fills **Actual days** (leadership's logged
+  days on the show), **Logged × rate**, **Actual** and **Difference**. The studio has no invoices: what is
+  charged is the time logged, so its Actual is the logged days at the studio day rate.
+- **Total projected, people and studio fixed cost** adds them in, so its Logged × rate, Actual and
+  Difference cover both.
+
+## 2026-12-01 — My tasks: no empty Production tasks section *(no migration)*
+
+- **Production tasks** only appears on My tasks when something is assigned to you; the empty heading and its
+  explanation are gone.
+
+## 2026-12-01 — "Studio fixed cost" on a show's finance page *(no migration)*
+
+- On a show's finance page the studio days' cost is now called **Studio fixed cost** (the block, the row
+  at the foot of the people table, its total and the forecast line). The row also shows the **days booked**
+  on Dates & headcount, and those days in months. Dates & headcount still books "Studio days".
+## 2026-12-01 — My tasks: Tasks/Tickets first *(no migration)*
+
+- My tasks now reads, top to bottom: **Tasks/Tickets** (with Snoozed), Production tasks, **Desk time on a show**,
+  **Studio time**, **Recently logged**, and **Mentioned** last.
+
+## 2026-12-01 — Expense projection: tips instead of paragraphs *(no migration)*
+
+- The long explanation under the people table is gone: **Projected, Actual days, Logged × rate, Actual,
+  Difference and Done** each have a small **i** beside the header that explains the column on hover.
+- The "Laid out like RTC_ExpenseProjection_v01.xlsx" paragraph above the table is removed.
+- **Minimum against ideal** moves to the bottom of the Expense projection tab.
+
+## 2026-12-01 — Studio days in the projection's total *(no migration)*
+
+- The people table on a show's finance page now ends with **+ Studio days** and **Total projected, people
+  and studio days**, so the studio days' cost is in the total you read there. The forecast at the top
+  already counted them; nothing else moves.
+
+## 2026-11-30 — Desk time on a show *(no migration)*
+
+- **My tasks** has a new **Desk time on a show** table for salaried staff (the Salaried tick on Users):
+  one row per Active or Set-up show, with **Start** and **Log**, like the Studio time categories.
+- The time is logged **on that show**, with no Department. For David, Tim and Renata it draws down the
+  show's **studio days** on the Budget pool; for a supervisor it draws down their Supervision card. Junior's
+  is recorded on the show and costed nowhere new.
+- The Studio's own **Desk time** is unchanged and separate: it is for work that is not for any one show.
+- Each show gets a hidden "Desk time" card the first time someone uses it (it never shows on a board), so
+  that show's card numbering skips one.
+
+## 2026-11-30 — The studio day rate is per person again *(no migration)*
+
+- Back to **the month's fixed costs ÷ (3 people × 21 days)**: 10,600 a month is **$168.25** a person-day.
+- **Studio days on Dates & headcount are person-days** again: all three of you for 10 days is 30 studio days.
+- Logged time counts as it is logged: each person's full day is one studio day.
+
+## 2026-11-30 — Studio fixed costs: edit a cost's name, delete an ended one *(no migration)*
+
+- On Studio finances, each cost has **Edit**: its name, kind and note. The amount and dates still change only
+  through **Change from this date**, so earlier months keep their rate.
+- A cost that has **ended** can be **deleted** (it asks first). The months it covered lose it, so their studio
+  day rate drops; budgets already signed off do not move. A running cost must be ended before it can be deleted.
+
+## 2026-11-30 — The studio day rate is the whole studio for a day *(no migration)*
+
+- **Studio day rate = the month's fixed costs ÷ 21** (it was ÷ 3 × 21). With 10,600 a month that is
+  **$504.76**, the cost of David, Tim and Renata together for one day.
+- **Studio days on Dates & headcount are whole-studio days**: all three for a day is 1 studio day.
+- Logged time is divided by the number of people (3, set on Studio finances), so all three logging a full
+  day on a show uses 1 studio day.
+
+## 2026-11-30 — Studio fixed costs, the studio day rate, and supervision in days *(migration 110, finance_install_20)*
+
+- **Studio finances** has a new **Studio fixed costs** block (administrators only): leadership payroll as one
+  monthly figure (David, Tim, Renata), rent, licences and any other fixed cost. A cost can be monthly, yearly
+  (counted as one twelfth a month) or once (a one-off, which never changes the rate). Changing an amount is
+  done **from a date**: the old line ends, a new one starts, and earlier months keep their rate. A cost in
+  another currency keeps one fixed rate of its own.
+- **Studio day rate** = the month's fixed costs ÷ (headcount × 21 working days). Headcount (3), the 21 days
+  and whose logged time counts are set in the same block. No personal salary is kept for anybody in it.
+- **Dates & headcount** has a **Studio days** box: the leadership days a show needs, for the whole show.
+  Production types the days; only administrators see the rate and the cost.
+- **Supervision** positions now take **Days** per person and a **People** count (each person still one
+  position on Staffing). Empty Days still counts the working days between the dates.
+- Studio days and Supervision now count in the **Budget pool** total, as cards of their own drawn down by
+  logged time (time logged outside any Department). Logging past the studio days booked shows as over
+  budget and raises the forecast.
+- The **expense projection**, the Studio finances project list ("of which studio days"), the **kick-off
+  sign-off snapshot** (so the approved days, rate and cost never move afterwards), the **Overview** and the
+  **Excel export** all carry the studio days. The export shows only "Studio day rate", the days and the
+  cost, never the names or amounts of the fixed costs.
+- A show that books no studio days reads exactly as before. Needs **migration 110** (the days) and
+  **finance_install_20** (the costs), both from `migrate.php`.
+
+## 2026-11-25 — Shots breakdown: a picture per shot *(migration 109)*
+
+- Each shot on **Shots** (what appears in each one) now shows a small picture under its code, so a shot can
+  be recognised at a glance. **Click it** to see it full size (a film opens in a new tab).
+- Production adds one by hand with **+ Picture** (or by dropping an image file on the shot), and can
+  **Change** or remove it (×). PNG, JPG, GIF or WebP.
+- **As soon as a Department puts a version up on the shot, the version replaces it**, and from then on it is
+  always the newest version of the Department furthest along the pipeline (Comp v01 beats Rough Animation
+  v07). The label under the picture says which ("Comp v02"). Only pictures and films count; a PDF is skipped.
+- Versions show up without the migration; adding a picture by hand needs **migration 109**.
+
+## 2026-11-25 — Realm channel settings: public/private switch, readable Archive, clearer errors *(no migration)*
+
+- A channel's Settings can now **make it public or private**. Going private keeps whoever is already listed, plus
+  the person who made it and the person switching it; everybody else stops seeing it. Asks to confirm first.
+- The **Archive channel** button was a blank red block (red text on red). It is now a red outline with the words.
+- Saving no longer says "could not be saved" when the save worked and only the redraw after it stumbled, and a
+  busy server or an unreadable answer now says so, with the details in the browser console.
+
+## 2026-11-25 — Realm: the channel settings button says Settings *(no migration)*
+
+- The button that opens a channel's settings (name, members, archiving) is now a proper gear with the word
+  **Settings**, left of Close. The old icon looked like a sun, so nobody found it.
+
+## 2026-11-25 — Reviews: a note count for each version *(no migration)*
+
+Every Reviews card (all three tabs) shows how many review notes its versions have, only when there
+are any: a 💬 count on the picture for the version shown, and a line under the card ("Notes on
+earlier versions: v01 💬 3") for older versions, so notes on v01 stay visible once v02 is up.
+Replies to a note are not counted.
+
+## 2026-11-24 — Spell: whole-show deliverables open like tasks *(no migration)*
+
+- A whole-show deliverable (Animatic, Color Script…) has no tasks under it because it IS the task. Its name is
+  now the same coloured button a task row has: it opens the task panel, so versions can be uploaded and reviewed
+  there like any task. The subscribe bell shows on it too.
+
+## 2026-11-23 — Dashboard: "Who is carrying what" is now "Artist workload" *(no migration)*
+
+On a project's **Dashboard** tab, the section listing each person's tasks, Still to do and Runs
+is now titled **Artist workload** (W21 in the MSD Dashboard changes). Only the title changed: the
+table, its columns and the PNG download are the same, and it applies to every project.
+
+## 2026-11-20 — Reviews: departments in pipeline order *(no migration)*
+
+On the **Approved** tab of Reviews, the department chips now run in the show's pipeline order
+(Concept → … → Comp) instead of A → Z, and the **Department** sort follows the same order. A
+department two shows share takes the earliest place either show gives it.
+
+## 2026-11-20 — Assign and change status on many tasks at once *(no migration)*
+
+- **Spell's selection bar has Assign… and Change status…** for Production: tick tasks (or a shot,
+  or "select all"), pick a person or a status, and every ticked task changes in one go. The rows,
+  the shot's bar and its status update in place; the tasks stay ticked for the next change.
+- Each task is saved exactly as changing it on its own row would be: the dashboards' flags, the
+  status log, the task's Timeline, an "assigned you" bell for the new owner, and a bell for anybody
+  following or subscribed. A task that already had that person or status is left alone and tells
+  nobody.
+- Artists and supervisors still change their own tasks one at a time; the bar offers them Subscribe
+  only. A Production login with no person linked now gets the tick boxes too (without Subscribe).
+
+## 2026-11-20 — Subscribe to tasks on Spell *(migration 108)*
+
+- **Tick boxes on Spell:** one on every task, one on each shot or asset for all of its tasks, and
+  one in the heading for every task the filters show (with Status: Retake picked, that is the
+  retakes). Shift-click ticks a run. A filter that hides a ticked task unticks it.
+- **A bar at the bottom while anything is ticked:** "N tasks selected · Subscribe · Unsubscribe ·
+  Clear" (Esc clears too). One request for the lot. A small bell marks the tasks you subscribed to.
+- **Subscribe in the task panel:** a bell button under the task's name, pressed when you hear about
+  that task (because you subscribed, or because you are on it or have spoken on it).
+- **What a subscriber hears**, in the bell and the 9 am / 5 pm email summary: status changes, new
+  versions, review notes, comments and replies, a new assignee, a moved due date.
+- **Unsubscribe mutes a task**, even one you would hear about because you are on it. Being handed a
+  task or @named still reaches you.
+- Anybody may subscribe themselves to tasks on shows they can see, artists included; nobody can
+  subscribe somebody else.
+
+## 2026-11-20 — Admin: Email diagnostic page removed *(no migration)*
+
+- The **Email** page under Admin (`smtp_test.php`) is gone: mail works on the new host, so the diagnostic is
+  no longer needed. Its link is removed from the Admin menu.
+
+## 2026-11-20 — Reply to a review note *(no migration)*
+
+- **Every review note has a Reply button**, on the Versions tab and in the viewer's notes beside
+  the picture. The replies sit under the note, oldest first, so the artist and the reviewer can talk
+  it through on the version itself. @names work in a reply as in a note.
+- **Anybody who can open the task may reply**, the artist included, as anybody may comment. Your
+  own reply (or any, for an admin) has an × to delete it.
+- **Who hears:** the note's author, everybody who already replied to it and whoever put the version
+  up get a bell; anybody @named gets the mention bell instead.
+- A reply is an ordinary comment threaded under the note, so it also shows under that note on the
+  Comments tab, and never counts as a note of its own (#numbers and pins are unchanged).
+
+## 2026-11-20 — The top bar stays on screen *(no migration)*
+
+- **The top bar (logo, bell, Home, Spell, … Admin) stays at the top of the window** when you scroll,
+  on every page and on a phone. On Spell the row of show chips (FCM, MST, …) stays under it too.
+- Everything else that already stuck to the top (table headings, Spell's filter row, the colour
+  key, the bulk rates) now sticks just under the bar instead of sliding behind it.
+  `assets/pin-top.js` measures the bar; `assets/style.css` (by `.topbar`) explains the rule.
+
+## 2026-11-20 — Filters pick several, and can exclude *(no migration)*
+
+- **Every filter dropdown picks one or more**, as ticks, with a search box when the list is long.
+  The chip says what is on: "Status: In progress, Pending review", or "Status: 3 selected".
+- **Include / Exclude** in each list. Exclude is "everything except the ticked ones"; the chip turns
+  amber and reads "Status: not Final". Each list has Clear and Done, works by keyboard (↓ opens,
+  ↑/↓ move, Space ticks, Esc closes) and opens as a sheet along the bottom on a phone.
+- **Where:** Spell (department, ready, asset type, status, assignee, due), the column filters of the
+  Shots, Artists, Studio tasks and My tasks grids, the Tasks board, Production tracking, the
+  Timeline's episode (and its .gan export), Reviews' show picker (in place of a chip per show),
+  Kick-off's department and person, the Bookings calendar's person, the CRM's type, source, owner
+  and follow-up, project finance's statement filters (position, rate, status), Shots' episode (and
+  its Excel export), Days off's department, Fee history's project, and the set-up wizard's lists.
+- **Old links still work** (`?status=3`, `?episode=EP01`, `?project=12`), and Spell's filters kept
+  until midnight from before today come back as they were.
+- One control for all of them: `assets/multi-filter.js` + `assets/multi-filter.css`, loaded by the
+  header; `includes/filters.php` reads the address on the server.
+
+## 2026-11-20 — Reviews in three tabs *(no migration)*
+
+- **Pending approvals**: tasks in Ready for approval, the last sign-off. Jorik and Tim approve them;
+  Production can see them but not approve them.
+- **Supervisor approvals**: tasks in Pending review, for the supervisors (and Production and admins).
+- **Approved**: everything Approved or Final on the shows you can see. It has department chips (pick
+  one or several) and a Sort: newest, oldest, shot/asset A→Z or Z→A, department, show. Both stay
+  in the address, so a filtered list can be bookmarked or sent. The cards have no verdict buttons.
+- Who sees which: admins and Production get all three tabs, supervisors get Supervisor approvals and
+  Approved, and anybody else gets no Reviews button (unchanged). Each tab shows its count; the
+  top-bar count is still what waits on you.
+
+## 2026-11-20 — Statuses: Ready for approval, Approved, Waiting to start by default *(migration 107)*
+
+- **Ready for review** is now **Ready for approval**, and **Completed** is now **Approved**. Reviews treats the old and
+  new names as the same status, so nothing breaks before or after migration 107 renames them.
+- The blank **Not started** choice is gone from Spell's and My tasks' status dropdowns. A task with no status
+  reads as its show's **Waiting to start**, and migration 107 writes that status into those tasks.
+
+## 2026-11-19 — Realm: every call written down, notes in the room's chat *(migration 106)*
+
+- **Calls are transcribed.** In any Realm room, each person's browser writes down their own voice
+  with the speech recognition it already has (Chrome, Edge, Safari) and sends only the text to
+  Anima. No new service, no new key; the sound still never passes through Anima.
+- **Call notes in the room's chat.** When the last person leaves, Claude (the Anthropic key already
+  in `config.php`) writes the agreements and the to-dos, posted in the room's channel as "Call
+  notes" with a "Read the full transcript" link. A house has no channel, so its notes go by raven
+  to each guest. A call with almost nothing said gets no notes.
+- **Everybody is told.** The room says calls are transcribed before Join call; a red pulsing
+  "Transcribing" mark shows during the call, with each person's language (English or Español,
+  remembered by the browser). Muted is not written down. Firefox cannot do it and says so.
+- **The transcript page** (`realm_call.php`): the calls you were in, who, when, the notes and every
+  line. Only the people in the call and admins can read it. Notes that failed can be written again.
+- Dormant until migration 106 runs.
+
+## 2026-11-19 — Review viewer: several notes at once, and numbered pins *(migration 105, optional)*
+
+- **A note per frame.** In the review viewer, each frame of a video (or the picture, for an image)
+  keeps its own note: text, drawing and pin. Moving to another frame no longer wipes the first; going
+  back brings it back. The notes waiting are listed above the box (#number, timecode, text) with
+  edit and delete, and marked in yellow over the scrubber.
+- **"Publish N notes"** sends them all, each as its own review on its frame with its drawing, so the
+  bell, the @mentions and the emails work for every one. Attached files go with the first. If one
+  fails, the ones already sent stay sent and the rest wait.
+- **Kept in this browser.** The notes waiting are saved as you go, so a refresh or a closed viewer
+  does not lose them; they come back when the viewer opens on that task again (forgotten after 14
+  days). Leaving the page asks first.
+- **Pins, like Frame.io.** A 📍 tool (or N): click the picture to drop a numbered pin, then type the
+  note. Published notes show their pins on their frame; hovering or clicking a note lights its pin and
+  jumps to its frame, and the other way round. Notes are numbered (#1, #2…) on the Versions tab too.
+- **Migration 105** (`ticket_comments.review_frame`, `pin_x`, `pin_y`) keeps the frame and the
+  clickable pin. Before it runs everything works: the frame is in the note's text, and the pin is
+  painted into the picture sent with the note.
+
+## 2026-11-19 — iPhone install guide redrawn from the real iOS 26 screens *(no migration)*
+
+- Redrawn from David's screen recording of the install on his iPhone:
+  1. **≡** at the left of the address;
+  2. **Share** in the floating menu;
+  3. **View More** among the share sheet's round buttons;
+  4. **Add to Home Screen** in the list;
+  5. **Add** (blue, top right), with Open as Web App on.
+
+  Each step is a drawing in iOS 26's style with the place to tap ringed in yellow, and it ends
+  with the home-screen icon.
+- Fix: the app now comes out as **Anima Reviews** and opens on Reviews. The recording showed it
+  saved as "Anima", opening on the home page, because iOS read the site-wide manifest before the
+  page's script could swap it. `includes/header.php` now names `manifest-review.json` on the Reviews
+  page on a phone, with its iPhone title and icon.
+
+## 2026-11-19 — iPhone install: Share → Add to Home Screen, on one screen *(no migration)*
+
+- The profile route (approve in Settings, "Not Verified") is gone: David found it too complicated.
+  On an iPhone, **Install Reviews as an app** now shows the three Share-menu taps on one screen, each
+  drawn with the place to tap ringed: ⋯ → Share, **Add to Home Screen**, **Add**. Chrome on an
+  iPhone is shown its Share button at the top right instead. `review_app.php` is removed.
+- A website cannot install itself on an iPhone: Safari has no install API or prompt, so those taps
+  are the person's. Since iOS 26 the result opens full screen as a web app, named Reviews, with the
+  Anima icon.
 
 ## 2026-11-19 — iPhone: the Install button walks you through every step *(no migration)*
 

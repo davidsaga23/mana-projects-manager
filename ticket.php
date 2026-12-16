@@ -551,7 +551,7 @@ require __DIR__ . '/includes/header.php';
     <label>Attach files
       <input type="file" name="attachments[]" multiple data-filepicker
              data-drop="Drop a reference here"
-             accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime,video/webm,application/pdf">
+             accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,application/pdf">
     </label>
     <div class="file-list" data-filelist></div>
     <div class="upload-progress" data-progress style="display:none;">
@@ -705,7 +705,7 @@ require __DIR__ . '/includes/header.php';
       // FIRST ascending — so leaving it out would float every show waiting on
       // its postmortem to the top of this picker, above the live ones.
       "SELECT id, code, name FROM projects WHERE status <> 'archived' ORDER BY
-         FIELD(status, 'active','setup','on_hold','wrapped','postmortem'), name"
+         FIELD(status, 'active','setup','signoff','on_hold','wrapped','postmortem'), name"
     )->fetchAll();
     $others = array_values(array_filter($others, function ($o) use ($projectId) {
         return (int)$o['id'] !== $projectId;

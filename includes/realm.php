@@ -47,6 +47,8 @@ require_once __DIR__ . '/realm_weather.php';
 require_once __DIR__ . '/realm_status.php';
 // Birthdays (migration 100): whose house is decorated today. Pure, never throws.
 require_once __DIR__ . '/birthday.php';
+// episode_task_label(): an episode's task is named by its episode (2026-12-14). Pure.
+require_once __DIR__ . '/episodes.php';
 
 /** How many plots the village has. Must match the plots assets/realm.js lays out. */
 const REALM_SLOTS = 26;
@@ -506,6 +508,7 @@ function realm_clocks(PDO $pdo): array {
                 $what = (string)($r['shot_code'] ?? '') !== ''
                     ? shot_label_safe($r['episode'], $r['shot_code'])
                     : (string)($r['asset_name'] ?? '');
+                if ($what === '') $what = episode_task_label($r['item_key'] ?? null);
                 $title = trim((string)$r['step_name'] . ($what !== '' ? ', ' . $what : ''));
                 $link = 'spell.php?project=' . (int)$r['project_id']
                       . '&open=' . rawurlencode((int)$r['step_id'] . ':' . (string)$r['item_key']);
@@ -635,7 +638,11 @@ function realm_state(PDO $pdo, int $uid): array {
             // address-lookup service the browsers ask (includes/realm_voice.php).
             // `share`: has migration 088 run, so a screen can be shared in a call.
             'voice' => ['ready' => realm_voice_available($pdo), 'cap' => REALM_VOICE_CAP, 'ice' => realm_voice_ice(),
-                        'share' => realm_share_available($pdo)],
+                        'share' => realm_share_available($pdo),
+                        // `scribe`: has migration 106 run, so calls are written down and
+                        // their notes posted (includes/realm_scribe.php). Only on the pages
+                        // that load that file; false anywhere else.
+                        'scribe' => function_exists('realm_scribe_available') && realm_scribe_available($pdo)],
             // The status picker's choices, and whether migration 099 has run.
             'statuses' => realm_status_menu($pdo)];
 }

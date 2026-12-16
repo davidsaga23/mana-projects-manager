@@ -14,6 +14,23 @@ const REVIEW_STAGES = [
     'final'      => ['from' => 'ready for review', 'to' => 'complete',         'label' => 'Final review'],
 ];
 
+/**
+ * Other spellings of a stage's status name (David, 2026-11-20 renamed Ready for
+ * review to "Ready for approval" and Completed to "Approved"). Kept HERE, not
+ * read from REQUIRED_STATUS_NAMES, because the top bar loads this file on every
+ * page and statuses.php is not always loaded with it.
+ */
+const REVIEW_NAME_ALIASES = [
+    'pending review'   => ['pending review'],
+    'ready for review' => ['ready for review', 'ready for approval'],
+    'complete'         => ['complete', 'completed', 'approved'],
+];
+
+/** Every spelling that counts as this stage status name. */
+function review_name_spellings(string $name): array {
+    return REVIEW_NAME_ALIASES[$name] ?? [$name];
+}
+
 /** A status name as compared here: lower case, single spaces. */
 function review_norm(string $name): string {
     return strtolower(trim(preg_replace('/\s+/', ' ', $name)));
@@ -49,9 +66,51 @@ function review_stages(): array {
     return $stage ? [$stage] : [];
 }
 
+/**
+ * THE THREE TABS OF REVIEWS (David, 2026-11-20):
+ *   "1. Pending approvals: This is meant for Jorik or Tim and it should only include the
+ *    Pending approval status (formerly Ready for review)
+ *    2. Supervisor approvals: This one is meant for the supervisors with the Pending
+ *    review status
+ *    3. Approved: this will have all the versions with Approved or Final status."
+ * and who sees which: "Supervisors can access only Supervisor approvals and approved.
+ * Production can see them all. Admins can see them all. Artists and others can't see
+ * the review button at all."
+ *
+ * ⚠ SEEING A TAB IS NOT APPROVING ON IT. Production sees Pending approvals but only
+ * looks (David, same day, asked: "Look only"): the Approve and Retake buttons follow
+ * review_stages(), which still gives Production the supervisor stage only, and
+ * review_apply() refuses the rest. The keys of the first two are REVIEW_STAGES keys.
+ */
+const REVIEW_TABS = [
+    'final'      => 'Pending approvals',
+    'supervisor' => 'Supervisor approvals',
+    'approved'   => 'Approved',
+];
+
+/** The statuses the Approved tab lists: Approved (once Complete/Completed) and Final. */
+const REVIEW_APPROVED_NAMES = ['approved', 'complete', 'completed', 'final'];
+
+/** Which tabs this account sees, in order. Empty: no Reviews at all. */
+function review_tabs(): array {
+    if (review_stage() === null) return [];
+    if (is_admin() || can_edit()) return array_keys(REVIEW_TABS);
+    return ['supervisor', 'approved'];
+}
+
+/** The status names (normalised) that put a task on tab $tab. */
+function review_tab_names(string $tab): array {
+    if ($tab === 'approved') return REVIEW_APPROVED_NAMES;
+    return isset(REVIEW_STAGES[$tab]) ? review_name_spellings(REVIEW_STAGES[$tab]['from']) : [];
+}
+
 /** The statuses ("from") that put a task in this account's queue. */
 function review_from_names(): array {
-    return array_map(fn($k) => REVIEW_STAGES[$k]['from'], review_stages());
+    $out = [];
+    foreach (review_stages() as $k) {
+        foreach (review_name_spellings(REVIEW_STAGES[$k]['from']) as $n) $out[] = $n;
+    }
+    return array_values(array_unique($out));
 }
 
 /**
@@ -63,7 +122,7 @@ function review_project_ids(PDO $pdo): array {
     if ($ids !== null) return $ids;
     try {
         $rows = $pdo->query(
-            "SELECT id FROM projects WHERE status IN ('setup', 'active', 'on_hold')"
+            "SELECT id FROM projects WHERE status IN ('setup', 'signoff', 'active', 'on_hold')"
             . studio_exclude_sql($pdo, '')
         )->fetchAll(PDO::FETCH_COLUMN);
     } catch (PDOException $e) {

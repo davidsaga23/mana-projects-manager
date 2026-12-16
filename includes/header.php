@@ -101,9 +101,29 @@ $tourBoot = $fa('tour') ? tour_boot(isset($pdo) && $pdo instanceof PDO ? $pdo : 
 <?php // INSTALL AS AN APP (David, 2026-11-12: "we can ask them to install the webpage as an
       // app in windows so it always opens on the startup"). With this, Edge and Chrome offer
       // "Install Anima"; the how-to is in the bell's Desktop notifications window and docs/. ?>
-<link rel="manifest" href="manifest.json">
+<?php // THE REVIEWS APP ON A PHONE (David, 2026-11-19). Saved from the Reviews page on a phone,
+      // it should be "Anima Reviews" and open on Reviews, so that page names its own manifest.
+      // ⚠ HERE, NOT IN JAVASCRIPT: David's screen recording showed iOS reading the manifest
+      // before review.php's script could swap it (the app came out as "Anima", opening on
+      // index.php). Only on a phone, so installing Anima on a computer from Reviews still
+      // installs the whole of Anima. ?>
+<?php $reviewApp = basename($_SERVER['SCRIPT_NAME'] ?? '') === 'review.php'
+          && preg_match('/iPhone|iPad|iPod|Android|Mobile/i', (string)($_SERVER['HTTP_USER_AGENT'] ?? '')); ?>
+<link rel="manifest" href="<?= $reviewApp ? 'manifest-review.json' : 'manifest.json' ?>">
+<?php if ($reviewApp): ?>
+<meta name="apple-mobile-web-app-title" content="Anima Reviews">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<?php endif; ?>
 <meta name="theme-color" content="#14161c">
 <link rel="stylesheet" href="assets/style.css<?= asset_ver('style.css') ?>">
+<?php // Pick-several filters with Include / Exclude (David, 2026-11-20). In the
+      // head and NOT deferred, so a page's own script can already ask it what is
+      // ticked when it runs. Small, and builds nothing until the page is read. ?>
+<link rel="stylesheet" href="assets/multi-filter.css<?= asset_ver('multi-filter.css') ?>">
+<script src="assets/multi-filter.js<?= asset_ver('multi-filter.js') ?>"></script>
+<?php // Videos are .mp4 only (David, 2026-12-14): warns and stops a .mov before
+      // any uploader sends it. Tiny, no work until a file is picked or dropped. ?>
+<script src="assets/upload-guard.js<?= asset_ver('upload-guard.js') ?>"></script>
 </head>
 <body>
 <div class="wrap">
@@ -310,11 +330,12 @@ $tourBoot = $fa('tour') ? tour_boot(isset($pdo) && $pdo instanceof PDO ? $pdo : 
 
       // The application itself: accounts, mail, the database, the reports.
       // USERS for Production too (David, 2026-11-05), through its switch.
-      // Email and Migrations stay admin-only and are not switches.
+      // Migrations stays admin-only and is not a switch. The Email diagnostic page
+      // (smtp_test.php) was removed once mail worked on the new host (David, 2026-11-20).
       if ($fa('users') && (is_admin() || can_edit())) $navGroups[1][] = ['href' => 'users.php', 'label' => 'Users'];
       // SHEET BACKUP (David, 2026-11-19): the hourly Google Sheet copy of Spell,
       // and where Production brings its edits back after an outage. The count
-      // is shows whose tab has edits waiting; before migration 105 the table
+      // is shows whose tab has edits waiting; before migration 114 the table
       // is missing and the catch makes it 0.
       if (can_edit()) {
           $sheetWaiting = 0;
@@ -327,7 +348,6 @@ $tourBoot = $fa('tour') ? tour_boot(isset($pdo) && $pdo instanceof PDO ? $pdo : 
                              'badge' => $sheetWaiting, 'badgeTitle' => 'Shows with sheet changes waiting for review'];
       }
       if (is_admin()) {
-          $navGroups[1][] = ['href' => 'smtp_test.php', 'label' => 'Email'];
           $navGroups[1][] = ['href' => 'migrate.php', 'label' => 'Migrations',
               'badge' => (int)$pendingMigrations, 'badgeTitle' => 'Database updates waiting',
               'warn' => $pendingMigrations > 0];
@@ -387,6 +407,8 @@ $tourBoot = $fa('tour') ? tour_boot(isset($pdo) && $pdo instanceof PDO ? $pdo : 
 <?php if ($bell['on']): ?><script src="assets/bell.js<?= asset_ver('bell.js') ?>"></script><?php endif; ?>
 <?php // The Admin / More menu above: open, close, keys. Tiny, no library. ?>
 <script defer src="assets/nav-menu.js<?= asset_ver('nav-menu.js') ?>"></script>
+<?php // The top bar stays on screen when scrolling (David, 2026-11-20); this stacks it. ?>
+<script defer src="assets/pin-top.js<?= asset_ver('pin-top.js') ?>"></script>
 <?php // The unread count on the Realm button, kept fresh (David, 2026-11-12: "I need to be
       // on that page"). Only for somebody who has the Realm; see assets/realm-nudge.js. ?>
 <?php if (function_exists('feature_on') && feature_on('realm')): ?><script defer src="assets/realm-nudge.js<?= asset_ver('realm-nudge.js') ?>"></script><?php endif; ?>

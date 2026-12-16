@@ -56,11 +56,15 @@ function supervision_crew_id(PDO $pdo, int $projectId, int $posId): int {
  * supervisor from the first day to delivery costs the days the show actually has.
  * 0 until both dates are set, which leaves the row unpriced rather than free.
  */
-function supervision_days(array $pos): int {
+function supervision_days(array $pos): float {
+    // DAYS TYPED WIN (David, 2026-11-24: "He (or any supervisor) doesn't really
+    // have a quota but only a day count on how many days we need to account his
+    // work for"; migration 110). Empty means the dates count, as before.
+    if (isset($pos['days']) && $pos['days'] !== null && $pos['days'] !== '') return max(0.0, (float)$pos['days']);
     $s = (string)($pos['start_date'] ?? '');
     $e = (string)($pos['end_date'] ?? '');
-    if ($s === '' || $e === '') return 0;
-    return working_days_between($s, $e);
+    if ($s === '' || $e === '') return 0.0;
+    return (float)working_days_between($s, $e);
 }
 
 /**
@@ -103,12 +107,20 @@ function save_supervision(PDO $pdo, array $project, array $in, string $who = '')
         $v = trim((string)$v);
         return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
     };
+    // Days per person (migration 110). Empty = count the dates, as before.
+    $hasDays = column_exists($pdo, 'supervision_positions', 'days');
+    $daysIn = function ($v): ?float {
+        $v = str_replace(',', '.', trim((string)$v));
+        if ($v === '' || !is_numeric($v) || (float)$v < 0) return null;
+        return round((float)$v, 1);
+    };
 
     $pdo->beginTransaction();
     try {
         $remove = array_map('intval', array_keys((array)($in['remove'] ?? [])));
         $upd = $pdo->prepare(
-            'UPDATE supervision_positions SET title = ?, start_date = ?, end_date = ?
+            'UPDATE supervision_positions SET title = ?, start_date = ?, end_date = ?'
+            . ($hasDays ? ', days = ?' : '') . '
               WHERE id = ? AND project_id = ?'
         );
         $renamePh = $pdo->prepare(
@@ -128,10 +140,14 @@ function save_supervision(PDO $pdo, array $project, array $in, string $who = '')
             $start = $date($in['start_date'][$id] ?? '');
             $end   = $date($in['end_date'][$id] ?? '');
             if (!$check($title, $start, $end)) continue;
+            $days = $hasDays ? $daysIn($in['days'][$id] ?? '') : null;
+            $oldDays = ($hasDays && $p['days'] !== null) ? round((float)$p['days'], 1) : null;
 
             if ($title === $p['title'] && $start === ($p['start_date'] ?: null)
-                && $end === ($p['end_date'] ?: null)) continue;
-            $upd->execute([mb_substr($title, 0, 120), $start, $end, $id, $projectId]);
+                && $end === ($p['end_date'] ?: null) && $days === $oldDays) continue;
+            $upd->execute($hasDays
+                ? [mb_substr($title, 0, 120), $start, $end, $days, $id, $projectId]
+                : [mb_substr($title, 0, 120), $start, $end, $id, $projectId]);
             if ($title !== $p['title']) $renamePh->execute([$title, $title, (int)$p['crew_id']]);
             $edited++;
         }
@@ -142,23 +158,41 @@ function save_supervision(PDO $pdo, array $project, array $in, string $who = '')
             $end   = $date($in['new_end'] ?? '');
             if ($check($newTitle, $start, $end)) {
                 $newTitle = mb_substr($newTitle, 0, 120);
-                $pdo->prepare('INSERT INTO crew (name, role, is_placeholder, active) VALUES (?, ?, 1, 1)')
-                    ->execute([$newTitle, $newTitle]);
-                $crewId = (int)$pdo->lastInsertId();
+                $newDays = $hasDays ? $daysIn($in['new_days'] ?? '') : null;
+                // HOW MANY PEOPLE (David, 2026-11-24: "similarly to the other
+                // departments where I can add how many people/slots"). Each
+                // person is still one position with its own placeholder, so
+                // Staffing fills them one by one exactly as it does a slot.
+                $people = max(1, min(20, (int)($in['new_people'] ?? 1)));
                 $next = $pdo->prepare(
                     'SELECT COALESCE(MAX(sort_order), 0) + 1 FROM supervision_positions WHERE project_id = ?'
                 );
-                $next->execute([$projectId]);
-                $pdo->prepare(
-                    'INSERT INTO supervision_positions
-                       (project_id, title, crew_id, start_date, end_date, sort_order, created_by)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)'
-                )->execute([$projectId, $newTitle, $crewId, $start, $end,
-                            (int)$next->fetchColumn(), $who ?: null]);
-                // On the show, the same as a slot's placeholder is.
-                $pdo->prepare('INSERT IGNORE INTO crew_projects (crew_id, project_id) VALUES (?, ?)')
-                    ->execute([$crewId, $projectId]);
-                $said[] = "Added the supervision position \"$newTitle\". Put somebody in it on Staffing.";
+                for ($n = 0; $n < $people; $n++) {
+                    $pdo->prepare('INSERT INTO crew (name, role, is_placeholder, active) VALUES (?, ?, 1, 1)')
+                        ->execute([$newTitle, $newTitle]);
+                    $crewId = (int)$pdo->lastInsertId();
+                    $next->execute([$projectId]);
+                    $order = (int)$next->fetchColumn();
+                    if ($hasDays) {
+                        $pdo->prepare(
+                            'INSERT INTO supervision_positions
+                               (project_id, title, crew_id, start_date, end_date, days, sort_order, created_by)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                        )->execute([$projectId, $newTitle, $crewId, $start, $end, $newDays, $order, $who ?: null]);
+                    } else {
+                        $pdo->prepare(
+                            'INSERT INTO supervision_positions
+                               (project_id, title, crew_id, start_date, end_date, sort_order, created_by)
+                             VALUES (?, ?, ?, ?, ?, ?, ?)'
+                        )->execute([$projectId, $newTitle, $crewId, $start, $end, $order, $who ?: null]);
+                    }
+                    // On the show, the same as a slot's placeholder is.
+                    $pdo->prepare('INSERT IGNORE INTO crew_projects (crew_id, project_id) VALUES (?, ?)')
+                        ->execute([$crewId, $projectId]);
+                }
+                $said[] = $people === 1
+                    ? "Added the supervision position \"$newTitle\". Put somebody in it on Staffing."
+                    : "Added $people \"$newTitle\" positions. Put somebody in each on Staffing.";
             }
         }
         $pdo->commit();

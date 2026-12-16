@@ -344,6 +344,9 @@ function digest_groups(): array {
 
 function digest_group_of(string $kind): string {
     if (in_array($kind, ['raven', 'tag'], true)) return 'realm';
+    // A change on a task subscribed to on Spell (migration 108) is an update on a
+    // task you follow, which is exactly what that group already says.
+    if ($kind === 'update') return 'status';
     return isset(digest_groups()[$kind]) ? $kind : 'other';
 }
 
@@ -391,7 +394,9 @@ function digest_items_for(PDO $pdo, int $crewId, ?int $uptoId): array {
     // for this person BECAUSE of that comment, on a task they are on.
     $cids = [];
     foreach ($rows as $r) {
-        if (!empty($r['comment_id']) && in_array($r['kind'], ['mention', 'review'], true)) $cids[] = (int)$r['comment_id'];
+        // 'update' too (108): a new comment on a task the person subscribed to,
+        // on a show they can see, which is why they were rung at all.
+        if (!empty($r['comment_id']) && in_array($r['kind'], ['mention', 'review', 'update'], true)) $cids[] = (int)$r['comment_id'];
     }
     $snips = [];
     if ($cids) {
@@ -403,7 +408,7 @@ function digest_items_for(PDO $pdo, int $crewId, ?int $uptoId): array {
     foreach ($rows as &$r) {
         $p = $projects[(int)($r['project_id'] ?? 0)] ?? null;
         $r['_project'] = $p ? trim(($p['code'] ? $p['code'] . ' · ' : '') . $p['name']) : '';
-        $r['_snippet'] = (!empty($r['comment_id']) && in_array($r['kind'], ['mention', 'review'], true))
+        $r['_snippet'] = (!empty($r['comment_id']) && in_array($r['kind'], ['mention', 'review', 'update'], true))
             ? ($snips[(int)$r['comment_id']] ?? '') : '';
     }
     unset($r);
@@ -532,6 +537,15 @@ function digest_run(PDO $pdo, string $via, array $opt = []): array {
     if (!digest_available($pdo)) { $out['status'] = 'Database update 104 has not been applied yet.'; return $out; }
 
     $now  = $opt['now'] ?? digest_now();
+
+    // The 1 December PTO notice rides on this run (David, 2026-12-09;
+    // includes/pto.php): the cron job starts it every 15 minutes, so the first
+    // run from 9 am Pacific on the 1st tells everybody, and pto_notices makes
+    // every later run a no-op. Before any "is a summary due" check, which would
+    // return early. Never throws.
+    require_once __DIR__ . '/pto.php';
+    foreach (pto_december_notice_run($pdo, $now, !empty($opt['dry'])) as $l) $out['lines'][] = $l;
+
     $slot = !empty($opt['slot']) && isset(DIGEST_SLOTS[$opt['slot']]) ? digest_slot($now, $opt['slot']) : digest_due_slot($now);
     if (!$slot) { $out['status'] = 'No summary is due at ' . $now->format('g:i a') . ' Pacific.'; return $out; }
     $out['slot'] = $slot['key'];

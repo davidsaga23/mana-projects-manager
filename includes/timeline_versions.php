@@ -84,6 +84,9 @@ function timeline_picture(PDO $pdo, array $project, ?array $steps = null): array
             $item = trim(($r['episode'] ? $r['episode'] . ' ' : '') . $r['shot_code']);
         } elseif ($r['asset_name'] !== null) {
             $item = $r['asset_name'];
+        } elseif (episode_task_label($r['item_key']) !== '') {
+            // One episode's deliverable (2026-12-14): the step AND which episode.
+            $item = $r['step_name'] . ' ' . episode_task_label($r['item_key']);
         } else {
             $item = $r['step_name'];
         }

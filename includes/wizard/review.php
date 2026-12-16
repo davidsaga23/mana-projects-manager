@@ -33,13 +33,26 @@ function wizard_save_review(PDO $pdo, ?array $project): string {
     // who sign off; the project turns active, and its starting estimate is
     // recorded, when they have all approved. Before migration 049 the old path
     // below still runs.
+    //
+    // AND FINISH NO LONGER OPENS THE SIGN-OFF EITHER (David, 2026-12-01: "Let's
+    // just avoid this entirely and add a sign off status, once I changed it
+    // from setup to signoff then we see the same pop up"). After setup he still
+    // lines people up, sets the show's rates and checks the expense projection,
+    // and freezing it then would lock all of that (only Jorik changes a budget
+    // once it is signed off). So Finish just saves: the project stays in Setup,
+    // fully editable, and the sign-off pop-up opens when the status is changed
+    // to Sign-off on the projects list (or from "Ask for sign-off" on its page).
     require_once __DIR__ . '/../kickoff.php';
     if ($justCommitted && kickoff_ready($pdo)) {
-        // wizard_step is kept, so "Resume setup" on the list comes back to this
-        // review while the sign-off is open. Approval clears it.
-        flash('ok', 'Setup is finished. One more step before "' . $project['name'] . '" goes active: '
-                  . 'freezing it and getting it signed off.');
-        return 'kickoff.php?project=' . $projectId . '&send=1';
+        // wizard_step is kept, so "Resume setup" on the list still comes back
+        // to this review. Approval clears it.
+        flash('ok', 'Setup is saved. "' . $project['name'] . '" stays in setup, and everything on it can still be '
+                  . 'changed: staffing, rates, the expense projection. When it is ready, '
+                  . (kickoff_signoff_status_ready($pdo)
+                      ? 'change its status to Sign-off on the projects list'
+                      : 'press "Ask for sign-off" on its page')
+                  . ' to freeze it and send it for approval.');
+        return 'project.php?id=' . $projectId;
     }
 
     $pdo->prepare('UPDATE projects SET status = ? WHERE id = ?')->execute(['active', $projectId]);

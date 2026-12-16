@@ -126,8 +126,10 @@ function sv_signed_off_plan(PDO $pdo, int $projectId, array $proj): array {
     $out['source'] = 'kickoff';
     $out['date']   = substr((string)($k['decided_at'] ?? $k['requested_at'] ?? ''), 0, 10) ?: null;
     $out['other']  = isset($fig['Other expenses'][0]) ? (float)$fig['Other expenses'][0] : 0.0;
+    // Studio days at sign-off (2026-11-24); 0 on a sign-off from before them.
+    $out['studio'] = isset($fig['Studio days'][0]) ? (float)$fig['Studio days'][0] : 0.0;
     $out['total']  = isset($fig['Projected total'][0]) ? (float)$fig['Projected total'][0]
-                   : array_sum($out['steps']) + array_sum($out['unmatched']) + $out['other'];
+                   : array_sum($out['steps']) + array_sum($out['unmatched']) + $out['other'] + $out['studio'];
     return $out;
 }
 
@@ -236,7 +238,7 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
                 'start' => (string)($isSup ? $r['start_date'] : ($r['step']['start_date'] ?? '')),
                 'end'   => (string)($isSup ? $r['end_date'] : ($r['step']['deadline'] ?? '')),
                 'cost_now' => 0.0, 'spent' => 0.0, 'invoiced' => 0.0, 'paid' => 0.0, 'logged_value' => 0.0,
-                'people' => 0, 'unpriced_logged' => 0.0,
+                'people' => 0, 'unpriced_logged' => 0.0, 'awaiting' => [],
             ];
         }
         $s =& $steps[$sid];
@@ -278,6 +280,14 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
             $spent = $inv['amount'];
             $s['unpriced_logged'] += (float)$r['actual_days'];
         }
+        // ⚠ EVERY PERSON ON IT HAS INVOICED (David, 2026-12-15, of Comp counted
+        // as saved while Junior's 666.68 was still to come: "if he invoices it,
+        // Comp is $250 over"). A real person with a planned cost on this
+        // department and no invoice for it yet keeps the department's saving
+        // pending, whatever they logged. Slots are not people and invoice nothing.
+        if ($r['crew_id'] && empty($r['is_slot']) && $cost > SV_CENT && $inv['amount'] < SV_CENT) {
+            $s['awaiting'][] = (string)($r['artist'] ?? $r['name'] ?? '');
+        }
         $s['invoiced'] += $inv['amount'];
         $s['paid'] += $inv['paid'];
         $s['spent'] += $spent;
@@ -287,7 +297,7 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
     // ---- per step: done, forecast, result ----------------------------------
     $rows = [];
     $locked = 0.0; $expected = 0.0; $saved = 0.0;
-    $lockedSteps = []; $expectedSteps = []; $savedSteps = [];
+    $lockedSteps = []; $expectedSteps = []; $savedSteps = []; $pendingSteps = [];
     $spentTotal = 0.0; $invoicedTotal = 0.0; $paidTotal = 0.0; $forecastTotal = 0.0; $planTotal = 0.0;
     $earnedPlan = 0.0;
     $logGaps = [];
@@ -353,8 +363,9 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
             if ($diff > SV_CENT) {
                 $locked += $diff; $lockedSteps[] = [$s['name'], $diff];
             } elseif ($diff < -SV_CENT) {
-                if ($s['spent'] < SV_CENT || $s['logged_value'] > SV_CENT) {
+                if ($s['spent'] < SV_CENT || $s['logged_value'] > SV_CENT || $s['awaiting']) {
                     $s['saving_pending'] = true;
+                    $pendingSteps[] = [$s['name'], count($s['awaiting'])];
                 } else {
                     $saved += -$diff; $savedSteps[] = [$s['name'], -$diff];
                 }
@@ -401,8 +412,40 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
             'forecast' => $otherNow, 'diff' => $diff,
         ];
         if ($diff > SV_CENT) { $expected += $diff; $expectedSteps[] = ['Other expenses', $diff]; }
-        $spentTotal += $otherNow; $paidTotal += $otherPaid; $forecastTotal += $otherNow; $planTotal += $otherPlan;
+        // ⚠ NOT ADDED TO THE COMMITTED OR FORECAST TOTALS (David, 2026-12-08): "the
+        // $4,400 is an additional spending on Art Direction services, when I add
+        // that invoice it will count as double so let's delete the 'Other
+        // expenses' from adding to the invoiced total". The line stays in the table
+        // and in the plan; only the two totals leave it out, so the Forecast bar at
+        // the top of the Overview is departments and studio days alone.
+        $paidTotal += $otherPaid; $planTotal += $otherPlan;
         $earnedPlan += $otherPlan;   // counted as done: it is already entered
+    }
+
+    // ---- studio days: leadership at the studio day rate (2026-11-24) --------
+    // Like other expenses, its own line, never netted against a department.
+    // "Spent" is the logged days at their month's rate; the forecast is the
+    // days booked, or the days logged once past them.
+    $sdNow = $proj['studio'] ?? null;
+    $studioNow  = round((float)($proj['studio_total'] ?? 0), 2);
+    $studioPlan = $plan['source'] === 'kickoff' ? (float)($plan['studio'] ?? 0) : $studioNow;
+    if ($studioNow > SV_CENT || $studioPlan > SV_CENT) {
+        $diff = round($studioNow - $studioPlan, 2);
+        $studioSpent = round((float)($sdNow['logged_value'] ?? 0), 2);
+        $rows['studio'] = [
+            'id' => 0, 'name' => 'Studio days', 'role' => '', 'department' => 'Other',
+            'order' => 9998, 'supervision' => false, 'start' => '', 'end' => '',
+            'plan' => $studioPlan, 'new_since_signoff' => $plan['source'] === 'kickoff' && $studioPlan <= SV_CENT,
+            'cost_now' => $studioNow, 'spent' => $studioSpent, 'invoiced' => 0.0, 'paid' => 0.0,
+            'logged_value' => 0.0, 'people' => 0, 'unpriced_logged' => 0.0, 'done' => null,
+            'done_text' => $sdNow ? fmt_num((float)$sdNow['logged_days'], 1) . ' of ' . fmt_num((float)$sdNow['planned_days'], 1) . ' days logged' : '',
+            'state' => 'running', 'readable' => true, 'why_unreadable' => '', 'saving_pending' => false,
+            'forecast' => $studioNow, 'diff' => $diff,
+        ];
+        if ($diff > SV_CENT) { $expected += $diff; $expectedSteps[] = ['Studio days', $diff]; }
+        $spentTotal += $studioSpent; $forecastTotal += $studioNow; $planTotal += $studioPlan;
+        $earnedPlan += $studioPlan * ((float)($sdNow['planned_days'] ?? 0) > 0
+            ? min(1.0, (float)$sdNow['logged_days'] / (float)$sdNow['planned_days']) : 0.0);
     }
 
     // The plan the reserve is measured from: the signed-off grand total when
@@ -423,6 +466,7 @@ function step_variance(PDO $pdo, array $project, array $proj, ?float $budget, ar
         'locked'      => round($locked, 2),   'locked_steps'   => $lockedSteps,
         'expected'    => round($expected, 2), 'expected_steps' => $expectedSteps,
         'saved'       => round($saved, 2),    'saved_steps'    => $savedSteps,
+        'pending_steps' => $pendingSteps,
         'reserve'     => $reserve,
         'reserve_base'=> $budget !== null ? round($budget - $planBase, 2) : null,
         'left'        => $left,
@@ -455,11 +499,13 @@ function step_variance_verdict(array $v): array {
     if ($v['budget'] === null) {
         return ['muted', 'No approved budget yet', 'Each department is shown against its plan, but there is no budget to measure the reserve against.'];
     }
-    $lockedNames   = implode(' and ', array_map(fn($x) => $x[0], $v['locked_steps']));
-    $expectedNames = implode(' and ', array_map(fn($x) => $x[0], $v['expected_steps']));
+    // Commas between the names, not "and" (David, 2026-12-10).
+    $lockedNames   = implode(', ', array_map(fn($x) => $x[0], $v['locked_steps']));
+    $expectedNames = implode(', ', array_map(fn($x) => $x[0], $v['expected_steps']));
     $parts = [];
+    // "Already" went (David, 2026-12-15): "it's over, not already".
     if ($v['locked'] > SV_CENT) {
-        $parts[] = $lockedNames . ' already cost ' . $m($v['locked']) . ' more than planned, and that cannot be won back.';
+        $parts[] = $lockedNames . ' cost ' . $m($v['locked']) . ' more than planned.';
     }
     if ($v['expected'] > SV_CENT) {
         $parts[] = $expectedNames . ' ' . (count($v['expected_steps']) === 1 ? 'is' : 'are')
@@ -467,9 +513,22 @@ function step_variance_verdict(array $v): array {
     }
     $reserve = (float)$v['reserve'];
     $left = (float)$v['left'];
+    // ⚠ THE CARD IS ABOUT DEPARTMENTS, THE LINE ABOVE IT ABOUT THE SHOW (David,
+    // 2026-12-15). "Over budget already ... 10,964.98 more than planned" read as
+    // the show's total, when that figure is what the finished departments cost
+    // beyond their own plans. The show's result is now its own line under the
+    // heading ("Over budget by ..."); the card says how many departments and by
+    // how much: "6 departments over plan: +$10,964.98".
+    $nLocked = count($v['locked_steps']);
+    $nExp    = count($v['expected_steps']);
+    // A show can be over with no department over (a budget set below the plan).
+    $deptTitle = ($nLocked + $nExp) === 0 ? 'No department over plan' : ($nLocked > 0
+        ? $nLocked . ' department' . ($nLocked === 1 ? '' : 's') . ' over plan: +$' . number_format($v['locked'], 2)
+        : $nExp . ' department' . ($nExp === 1 ? '' : 's') . ' heading over plan: +$' . number_format($v['expected'], 2));
     if ($left < -SV_CENT) {
-        $title = $v['locked'] > $reserve + SV_CENT ? 'Over budget already' : 'Heading over budget by ' . $m(-$left);
-        $parts[] = 'That is more than the ' . $m(max(0.0, $reserve)) . ' reserve: the show needs more money or a cut.';
+        $title = $deptTitle;
+        // No closing sentence about the reserve (David, 2026-12-10: "You can
+        // lose the rest"): the title already says the show is over budget.
         return ['err', $title, implode(' ', $parts)];
     }
     if ($v['locked'] + $v['expected'] < SV_CENT) {
@@ -478,8 +537,7 @@ function step_variance_verdict(array $v): array {
     $tight = $reserve > 0 && $left < 0.25 * $reserve;
     $parts[] = 'That leaves ' . $m($left) . ' of the ' . $m($reserve) . ' reserve'
              . ($tight ? ': one more slip and the show is over budget.' : '.');
-    return ['warn', $tight ? 'Not over budget yet, but the reserve is almost gone' : 'Within budget, but departments are over their plan',
-            implode(' ', $parts)];
+    return ['warn', $deptTitle . ($tight ? ' · reserve almost gone' : ''), implode(' ', $parts)];
 }
 
 /** Width, in percent of the bar, of an amount on a bar whose plan line sits at 62.5%. */
@@ -489,115 +547,115 @@ function sv_bar_pct(float $amount, float $plan, float $scaleTo): float {
 }
 
 /**
- * Draw the block. Kept here rather than in finance_project.php, which most
- * finance work touches, so the Overview gains one call and not a page of HTML.
+ * Draw the block, in TWO CALLS (David, 2026-12-09: The money "should be in between
+ * the card and the department bars"). render_step_variance_head() draws the
+ * heading and the verdict card at the top of the Overview; The money's bars go
+ * under it; render_step_variance() then draws the rest: the sign-off note, Plan
+ * at sign-off and the department table. Kept here rather than in
+ * finance_project.php, which most finance work touches, so the Overview gains
+ * two calls and not a page of HTML.
  */
-function render_step_variance(array $v): void {
-    $m = fn(?float $x) => fmt_money_plain($x, 'USD');
+function render_step_variance_head(array $v): void {
     [$vClass, $vTitle, $vText] = step_variance_verdict($v);
-    $groups = ['finished' => 'Finished', 'running' => 'Running', 'not_started' => 'Not started'];
-    $reserve = (float)($v['reserve'] ?? 0);
-    // THE RESERVE IS ALWAYS GREEN (David, 2026-11-17: "whatever is reserve should be
-    // green even if it's just 1 usd"). The bar used to draw the overruns as slices OF
-    // the reserve, so once they passed it the red and amber filled the bar and the
-    // reserve vanished. Now three parts side by side, each sized by its own amount:
-    // the reserve (green), what finished departments went over (red) and what running
-    // ones are expected to (amber). Anything above a cent gets a sliver you can see.
-    $resParts = [
-        ['sv-r-left',   $reserve,                       'Reserve'],
-        ['sv-r-locked', max(0.0, (float)$v['locked']),   'Over budget'],
-        ['sv-r-risk',   max(0.0, (float)$v['expected']), 'Expected over'],
-    ];
-    $resTotal = array_sum(array_column($resParts, 1));
-    $resPct = function (float $x) use ($resTotal): float {
-        if ($x <= SV_CENT || $resTotal <= SV_CENT) return 0.0;
-        return max(2.0, min(100.0, $x / $resTotal * 100));
-    };
     ?>
-<h3>Is the money on track <span class="muted">· every department against its own plan, never netted against another</span></h3>
+<?php // "BUDGET RESULT" (David, 2026-12-15, of the old heading "Is the money on
+      // track · every department against its own plan, never netted against
+      // another": "What does this mean?"). The heading, then the show's result in
+      // one line: the reserve left after every overrun, finished or heading that
+      // way, the same figure the verdict used to put in its title. ?>
+<h3>Budget result</h3>
+<?php if ($v['budget'] !== null && $v['left'] !== null): $left = (float)$v['left']; ?>
+  <p class="sv-result <?= $left < -SV_CENT ? 'err' : 'ok' ?>"><strong><?=
+    $left < -SV_CENT ? 'Over budget by $' . e(number_format(-$left, 2))
+    : ($left > SV_CENT ? 'Under budget by $' . e(number_format($left, 2)) : 'On budget') ?></strong></p>
+<?php endif; ?>
 
-<div class="sv-verdict sv-<?= e($vClass) ?>">
+<?php // A SECOND CARD BESIDE IT (David, 2026-12-10: "another card on the side of
+      // that one to list (the same way of the over budget) those departments where
+      // we saved money and how much we saved on those"). The same savings the
+      // reserve counts: finished departments under their plan, with all their
+      // work invoiced. One still waiting for an invoice is not a saving yet. ?>
+<div class="sv-verdicts">
+<?php // CLICKING IT JUMPS TO THE DEPARTMENT TABLE (David, 2026-12-15), where each
+      // department's figures are. ?>
+<a class="sv-verdict sv-<?= e($vClass) ?>" href="#sv-departments">
   <strong><?= e($vTitle) ?></strong>
   <p><?= e($vText) ?></p>
+</a>
+<?php [$sClass, $sTitle, $sText] = step_variance_savings($v); ?>
+<div class="sv-verdict sv-<?= e($sClass) ?>">
+  <strong><?= e($sTitle) ?></strong>
+  <p><?= e($sText) ?></p>
 </div>
+</div>
+<?php
+}
 
+/** The savings card: [class, title, text]. Names with commas, like the verdict. */
+function step_variance_savings(array $v): array {
+    $m = fn(float $x) => fmt_money_plain($x, 'USD');
+    $steps = $v['saved_steps'] ?? [];
+    // Departments under plan that still wait for an invoice are named, not
+    // counted (2026-12-15): a saving is only real once everyone has invoiced.
+    $pending = $v['pending_steps'] ?? [];
+    $wait = $pending ? ' Not counted until everyone has invoiced: '
+        . implode(', ', array_map(fn($x) => $x[0], $pending)) . '.' : '';
+    if (!$steps || (float)$v['saved'] < SV_CENT) {
+        return ['muted', 'Saved so far', 'No department has finished under its plan with every invoice in yet.' . $wait];
+    }
+    // ONE FIGURE, no amount per department (David, 2026-12-10: "don't describe
+    // how much was saved per department, just one total figure").
+    $names = implode(', ', array_map(fn($x) => $x[0], $steps));
+    return ['ok', 'Saved ' . $m((float)$v['saved']),
+            $names . ' finished under ' . (count($steps) === 1 ? 'its' : 'their') . ' plan, every invoice in.' . $wait];
+}
+
+/** The rest of the block, under The money: see render_step_variance_head(). */
+function render_step_variance(array $v): void {
+    $m = fn(?float $x) => fmt_money_plain($x, 'USD');
+    $groups = ['finished' => 'Finished', 'running' => 'Running', 'not_started' => 'Not started'];
+    ?>
 <?php if ($v['plan_source'] !== 'kickoff'): ?>
   <p class="warn-text small"><?= e($v['plan_why']) ?>, so each department is judged against <strong>today's</strong>
     expense projection, which moves whenever the plan does. Once the show is signed off, every department keeps
     the plan it was approved at.</p>
 <?php endif; ?>
 
-<div class="sv-heads">
-  <div class="sv-head<?= $v['locked'] > SV_CENT ? ' sv-locked' : '' ?>">
-    <span class="sv-lbl">Over budget</span>
-    <span class="sv-big"><?= e($m($v['locked'])) ?></span>
-    <span class="muted small">finished departments that cost more than their plan</span>
-    <?php if ($v['locked_steps']): ?><ul>
-      <?php foreach ($v['locked_steps'] as [$n, $x]): ?><li><?= e($n) ?> +<?= e($m($x)) ?></li><?php endforeach; ?>
-    </ul><?php endif; ?>
-  </div>
-  <div class="sv-head<?= $v['expected'] > SV_CENT ? ' sv-risk' : '' ?>">
-    <span class="sv-lbl">Overrun expected</span>
-    <span class="sv-big"><?= e($m($v['expected'])) ?></span>
-    <span class="muted small">running departments, at the pace they are actually going</span>
-    <?php if ($v['expected_steps']): ?><ul>
-      <?php foreach ($v['expected_steps'] as [$n, $x]): ?><li><?= e($n) ?> +<?= e($m($x)) ?></li><?php endforeach; ?>
-    </ul><?php endif; ?>
-  </div>
-  <div class="sv-head<?= $v['left'] !== null && $v['left'] < -SV_CENT ? ' sv-locked' : '' ?>">
-    <span class="sv-lbl">Reserve left</span>
-    <?php if ($v['reserve'] === null): ?>
-      <span class="sv-big">—</span><span class="muted small">no approved budget yet</span>
-    <?php else: ?>
-      <span class="sv-big"><?= $v['left'] < -SV_CENT ? 'over by ' . e($m(-$v['left'])) : e($m($v['left'])) ?></span>
-      <span class="muted small">of <?= e($m($reserve)) ?></span>
-      <?php if ($resTotal > SV_CENT): ?>
-        <div class="sv-reserve"><?php foreach ($resParts as [$cls, $amt, $lbl]):
-          if ($amt <= SV_CENT) continue; ?><i class="<?= $cls ?>" title="<?= e($lbl . ' ' . $m($amt)) ?>"
-             style="width:<?= e(fmt_num($resPct($amt), 1)) ?>%"></i><?php endforeach; ?></div>
-        <span class="sv-reserve-key muted small"><i class="sv-r-left"></i> reserve
-          <i class="sv-r-locked"></i> over budget <i class="sv-r-risk"></i> expected over</span>
-      <?php endif; ?>
-      <span class="muted small"><?= e($m($v['reserve_base'])) ?> between the approved budget and the plan<?php
-        if ($v['saved'] > SV_CENT): ?>, + <?= e($m($v['saved'])) ?> that finished departments saved<?php endif; ?>.</span>
-    <?php endif; ?>
-  </div>
-</div>
-
+<?php // THE THREE TILES WENT (David, 2026-12-09, crossing out Departments over budget,
+      // Overrun expected and Reserve left: "let's delete this whole section"). The
+      // verdict above still names every department over budget and says whether the
+      // show is over; the department table below gives each one's figures. The
+      // reserve, overrun and saving are still WORKED OUT in step_variance(), because
+      // the verdict's sentence is built from them; they are just not drawn as tiles. ?>
+<?php // TRIMMED (David, 2026-12-08, crossing them out on a screenshot: "let's also
+      // delete these as they're the same numbers as above"). The bars of The money
+      // at the top of the Overview already show the approved budget, the expense
+      // projection and what has been paid, so Approved budget, Plan today and
+      // Spent so far went from here.
+      //
+      // ⚠ PLAN AT SIGN-OFF STAYS. Once a show is signed off, the plan each
+      // department is judged against is the one frozen that day, which is NOT the
+      // expense projection at the top any more — so that one is not a repeat and
+      // still earns its place. Before sign-off it is today's projection, the same
+      // number as the bar, and is hidden. ?>
+<?php // COMMITTED SO FAR AND THE FORECAST LEFT TOO (David, 2026-12-08): "let's get
+      // rid of it as we already have an invoiced number in the bars above", and
+      // "let's add the forecast at the actual pace as a bar below the invoiced
+      // bar". The forecast is now a bar in The money; Committed went. ?>
+<?php if ($v['plan_source'] === 'kickoff'): ?>
 <div class="dash-strip">
-  <div><span class="muted small">Approved budget</span>
-    <strong><?= e($m($v['budget'])) ?></strong></div>
-  <div><span class="muted small">Plan <?= $v['plan_source'] === 'kickoff' ? 'at sign-off' : 'today' ?></span>
+  <div><span class="muted small">Plan at sign-off</span>
     <strong><?= e($m($v['plan_total'])) ?></strong>
     <?php if ($v['plan_date']): ?><span class="muted small">signed off <?= e($v['plan_date']) ?></span><?php endif; ?></div>
-  <?php // TWO FIGURES, KEPT APART (David, 2026-10-29). "Spent" is money that has
-        // actually left: paid invoices and paid expenses. "Committed" is what the
-        // show owes for the work done so far, paid or not: every invoice plus
-        // logged days nobody has invoiced yet. The forecast and the results below
-        // are built on Committed, because an unpaid invoice is still a cost. ?>
-  <div><span class="muted small">Committed so far</span>
-    <strong><?= e($m($v['spent'])) ?></strong>
-    <span class="muted small"><?= e($m($v['invoiced'])) ?> invoiced, the rest logged and not invoiced yet</span></div>
-  <div><span class="muted small">Spent so far</span>
-    <strong><?= e($m($v['paid'])) ?></strong>
-    <span class="muted small">invoices paid<?php
-      $unpaid = (float)$v['invoiced'] - (float)$v['paid'];
-      if ($unpaid > SV_CENT): ?>; <?= e($m($unpaid)) ?> invoiced, not paid yet<?php endif; ?></span></div>
-  <div><span class="muted small">Forecast at the real pace</span>
-    <strong class="<?= $v['budget'] !== null && $v['forecast'] > $v['budget'] + SV_CENT ? 'err' : '' ?>"><?= e($m($v['forecast'])) ?></strong>
-    <?php if ($v['pct_done'] !== null): ?><span class="muted small"><?= e(fmt_num($v['pct_done'] * 100, 0)) ?>% of the work done, weighted by plan</span><?php endif; ?></div>
 </div>
+<?php endif; ?>
 
-<?php // THE KEY ABOVE THE TABLE (David, 2026-11-17: "let's move these to the top of the
-      // table"): read before the bars it explains, not after scrolling past them. ?>
-<div class="sv-legend muted small">
-  <span><i class="sv-k-spent"></i>committed so far</span>
-  <span><i class="sv-k-over"></i>committed beyond the plan</span>
-  <span><i class="sv-k-fc"></i>still to commit (forecast)</span>
-  <span><i class="sv-k-fc-bad"></i>forecast past the plan</span>
-  <span><i class="sv-k-plan"></i>the plan</span>
-</div>
-<div class="sv-table">
+<?php // The colour key above the table went with the tiles (David, 2026-12-09, crossed
+      // out on the same screenshot). ?>
+<?php // A TITLE FOR THE TABLE (David, 2026-12-15, marking the spot on a screenshot:
+      // "Cost by department ... new title goes here"). ?>
+<h3 class="sv-table-title">Cost by department</h3>
+<div class="sv-table" id="sv-departments">
 <table>
   <thead><tr>
     <th>Department</th><th class="num">Plan</th><th class="num">Committed</th><th>Work done</th>
@@ -617,7 +675,7 @@ function render_step_variance(array $v): void {
     <tr>
       <td><strong><?= e($r['name']) ?></strong>
         <?php if ($r['new_since_signoff']): ?><span class="sv-sub warn-text">not in the plan at sign-off</span>
-        <?php elseif ($r['supervision']): ?><span class="sv-sub">supervision, by dates</span>
+        <?php elseif ($r['supervision']): ?><span class="sv-sub">supervision, by days</span>
         <?php elseif ($r['people'] > 0): ?><span class="sv-sub"><?= (int)$r['people'] ?> <?= $r['people'] === 1 ? 'person' : 'people' ?></span><?php endif; ?></td>
       <td class="num"><?= $r['plan'] === null ? '—' : e($m($plan)) ?></td>
       <td class="num"><?= $r['spent'] > SV_CENT ? e($m($r['spent'])) : '<span class="muted">0.00</span>' ?>

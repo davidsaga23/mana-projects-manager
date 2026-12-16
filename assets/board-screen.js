@@ -190,7 +190,7 @@
       if (opt.getAttribute('data-begun') === '1') started++;
     });
 
-    var name = 'Not started', color = 'var(--violet)';
+    var name = 'Waiting to start', color = 'var(--violet)';
     if (live > 0 && done === live) { name = 'Finished'; color = 'var(--ok)'; }
     else if (started > 0) { name = 'In progress'; color = 'var(--warn)'; }
 
@@ -338,7 +338,7 @@
       var key = opt.value === '' ? '__none' : opt.value;
       if (!buckets[key]) {
         buckets[key] = {
-          name: opt.value === '' ? 'Not started' : (opt.textContent || '').trim(),
+          name: opt.value === '' ? 'Waiting to start' : (opt.textContent || '').trim(),
           color: opt.getAttribute('data-color') || 'var(--border-strong)',
           rank: rankOf(opt),
           order: opt.index,
@@ -487,20 +487,37 @@
     return true;
   }
 
+  // ⚠ EVERY DROPDOWN HERE PICKS SEVERAL, with Include / Exclude (David,
+  // 2026-11-20: "Multiple selection … Reverse selection: exclude from filtering
+  // the selected options"). assets/multi-filter.js draws them; the <select>
+  // still holds the ticks, so these read it through MultiFilter. A row passes
+  // when its value is ANY of the ticked ones, or NONE of them under Exclude.
+  var MF = window.MultiFilter || {
+    // Without the control (it failed to load) the plain dropdowns still work.
+    state: function (el) { return { values: el && el.value ? [el.value] : [], exclude: false }; },
+    active: function (el) { return !!(el && el.value); },
+    matches: function (el, v) { return !el || !el.value || el.value === v; },
+    set: function (el, v) { if (el) el.value = Array.isArray(v) ? (v[0] || '') : v; },
+    clear: function (el) { if (el) el.value = ''; }
+  };
+  function dueOk(due) {
+    if (!fDue) return true;
+    var s = MF.state(fDue);
+    if (!s.values.length) return true;
+    var hit = s.values.some(function (w) { return dueMatches(w, due); });
+    return s.exclude ? !hit : hit;
+  }
+
   function applyFilters() {
     var q = search ? search.value.trim().toLowerCase() : '';
-    var st = fStatus ? fStatus.value : '';
-    var cr = fCrew ? fCrew.value : '';
-    var du = fDue ? fDue.value : '';
-    var sp = fStep ? fStep.value : '';
-    var rd = fReady ? fReady.value : '';
-    var at = fAssetType ? fAssetType.value : '';
+    var dues = fDue ? MF.state(fDue).values : [];
 
     // The extra boxes belong to their own choice and nothing else.
-    if (fDueOn) fDueOn.hidden = du !== 'on';
-    if (fDueRange) fDueRange.hidden = du !== 'range';
+    if (fDueOn) fDueOn.hidden = dues.indexOf('on') === -1;
+    if (fDueRange) fDueRange.hidden = dues.indexOf('range') === -1;
 
-    var on = q !== '' || st !== '' || cr !== '' || du !== '' || sp !== '' || rd !== '' || at !== '';
+    var on = q !== '' || [fStatus, fCrew, fDue, fStep, fReady, fAssetType]
+      .some(function (el) { return el && MF.active(el); });
 
     // Remember the board as the person left it, once, so Clear can restore it.
     if (on && wasOpen === null) {
@@ -519,7 +536,7 @@
       // ⚠ A SHOT IS NOT AN ASSET: with a type picked, shots and whole-show
       // deliverables carry no type and drop out, and only that type's assets
       // (with the departments scoped to them) stay.
-      var typeOk = at === '' || item.getAttribute('data-asset-type') === at;
+      var typeOk = !fAssetType || MF.matches(fAssetType, item.getAttribute('data-asset-type') || '');
 
       Array.prototype.forEach.call(tasks, function (r) {
         all++;
@@ -527,11 +544,11 @@
         // task alone, so a shot's name never satisfies them.
         var hit = typeOk
                && (q === '' || itemHit || (r.getAttribute('data-search') || '').indexOf(q) !== -1)
-               && (st === '' || r.getAttribute('data-status') === st)
-               && (cr === '' || r.getAttribute('data-crew') === cr)
-               && (sp === '' || r.getAttribute('data-step-id') === sp)
-               && (rd === '' || r.getAttribute('data-ready') === rd)
-               && dueMatches(du, r.getAttribute('data-due') || '');
+               && (!fStatus || MF.matches(fStatus, r.getAttribute('data-status')))
+               && (!fCrew || MF.matches(fCrew, r.getAttribute('data-crew')))
+               && (!fStep || MF.matches(fStep, r.getAttribute('data-step-id')))
+               && (!fReady || MF.matches(fReady, r.getAttribute('data-ready')))
+               && dueOk(r.getAttribute('data-due') || '');
         r.hidden = on && !hit;
         if (hit) { any = true; shown++; }
       });
@@ -559,6 +576,8 @@
       countEl.textContent = on ? (shown + ' of ' + all + ' tasks match') : '';
       countEl.classList.toggle('is-empty', on && shown === 0);
     }
+    // The selection drops what the filters just hid (subscribing, below).
+    document.dispatchEvent(new CustomEvent('board:filtered'));
   }
 
   var filterEls = [fStatus, fCrew, fStep, fReady, fAssetType, fDue, fDueOnDate, fDueFrom, fDueTo];
@@ -568,7 +587,10 @@
   });
   function clearFilters() {
     if (search) search.value = '';
-    filterEls.forEach(function (el) { if (el) el.value = ''; });
+    filterEls.forEach(function (el) {
+      if (!el) return;
+      if (el.tagName === 'SELECT') MF.clear(el); else el.value = '';
+    });
     applyFilters();
     keepForDay();                          // the filters leave the memory with it
   }
@@ -615,7 +637,18 @@
     if (!memKey) return;
     var f = {};
     if (search && search.value.trim() !== '') f.q = search.value;
-    filterEls.forEach(function (el) { if (el && el.value !== '') f[el.id] = el.value; });
+    // A dropdown is kept as { v: [ticked], x: excluding? }; a date box as its
+    // text. Entries saved before 2026-11-20 hold one string per dropdown, and
+    // restore() below still reads those.
+    filterEls.forEach(function (el) {
+      if (!el) return;
+      if (el.tagName === 'SELECT') {
+        var s = MF.state(el);
+        if (s.values.length) f[el.id] = { v: s.values, x: s.exclude };
+      } else if (el.value !== '') {
+        f[el.id] = el.value;
+      }
+    });
 
     var open = [];
     if (wasOpen) {
@@ -676,12 +709,21 @@
     var f = m.f || {};
     if (search && typeof f.q === 'string') search.value = f.q;
     filterEls.forEach(function (el) {
-      if (!el || typeof f[el.id] !== 'string') return;
+      if (!el || f[el.id] == null) return;
+      var kept = f[el.id];
+      if (el.tagName !== 'SELECT') {
+        if (typeof kept === 'string') el.value = kept;
+        return;
+      }
+      // An old entry is one string, meaning "only this one".
+      var vals = typeof kept === 'string' ? [kept] : (Array.isArray(kept.v) ? kept.v : []);
       // A choice no longer on the list (somebody left the show) is dropped,
       // rather than leaving the box reading "Anybody" over a filtered board.
-      if (el.tagName === 'SELECT'
-          && !Array.prototype.some.call(el.options, function (o) { return o.value === f[el.id]; })) return;
-      el.value = f[el.id];
+      vals = vals.filter(function (v) {
+        return typeof v === 'string' && v !== ''
+          && Array.prototype.some.call(el.options, function (o) { return o.value === v; });
+      });
+      if (vals.length) MF.set(el, vals, typeof kept === 'object' && kept.x === true);
     });
     applyFilters();
   }());
@@ -943,6 +985,64 @@
     if (jump && panelInner && panelInner.contains(jump)) {
       e.preventDefault();
       showTab(jump.getAttribute('data-tab') || 'versions');
+      return;
+    }
+
+    // EDITING YOUR OWN COMMENT (David, 2026-12-02), in place: the text turns
+    // into a box with Save and Cancel; Save posts edit_comment and the pane is
+    // redrawn by the server, exactly as after a delete.
+    var ed = e.target.closest('.board-comment-edit');
+    if (ed && panelInner && panelInner.contains(ed)) {
+      e.preventDefault();
+      var com = ed.closest('.comment');
+      if (!com || com.querySelector('.comment-edit-box')) return;
+      var bodyEl = com.querySelector('.comment-body');
+      var box = document.createElement('div');
+      box.className = 'comment-edit-box';
+      var ta = document.createElement('textarea');
+      ta.rows = 3;
+      ta.value = ed.getAttribute('data-body') || '';
+      var save = document.createElement('button');
+      save.type = 'button'; save.className = 'primary'; save.textContent = 'Save';
+      save.setAttribute('data-edit-save', ed.getAttribute('data-comment'));
+      var cancel = document.createElement('button');
+      cancel.type = 'button'; cancel.className = 'linkish'; cancel.textContent = 'Cancel';
+      cancel.setAttribute('data-edit-cancel', '1');
+      box.appendChild(ta); box.appendChild(save); box.appendChild(cancel);
+      if (bodyEl) { bodyEl.hidden = true; bodyEl.parentNode.insertBefore(box, bodyEl.nextSibling); }
+      else { var head = com.querySelector('.comment-head'); com.insertBefore(box, head ? head.nextSibling : com.firstChild); }
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      return;
+    }
+    var edCancel = e.target.closest('[data-edit-cancel]');
+    if (edCancel && panelInner && panelInner.contains(edCancel)) {
+      var eb = edCancel.closest('.comment-edit-box');
+      var ec = eb && eb.closest('.comment');
+      var hiddenBody = ec && ec.querySelector('.comment-body');
+      if (hiddenBody) hiddenBody.hidden = false;
+      if (eb) eb.remove();
+      return;
+    }
+    var edSave = e.target.closest('[data-edit-save]');
+    if (edSave && panelInner && panelInner.contains(edSave)) {
+      var epane = edSave.closest('[data-pane]');
+      var ehost = epane && epane.querySelector('form[data-project]');
+      var espec = epane && PANES[epane.getAttribute('data-pane')];
+      var eta = edSave.closest('.comment-edit-box').querySelector('textarea');
+      if (!epane || !ehost || !espec || !eta) return;
+      edSave.disabled = true;
+      var fd = new FormData();
+      fd.append('edit_comment', edSave.getAttribute('data-edit-save'));
+      fd.append('body', eta.value);
+      fd.append('project_id', ehost.getAttribute('data-project'));
+      fd.append('step_id', ehost.getAttribute('data-step'));
+      fd.append('item_key', ehost.getAttribute('data-item'));
+      var ewhich = epane.getAttribute('data-pane');
+      fetch(espec.url, { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.text(); })
+        .then(function (html) { epane.innerHTML = html; paneReady(ewhich); timelineRefresh(); })
+        .catch(function () { edSave.disabled = false; window.alert('That did not save. Check your connection and try again.'); });
       return;
     }
 
@@ -1455,5 +1555,267 @@
     paneReady: paneReady,
     timelineRefresh: timelineRefresh
   };
+
+  // --- subscribing to tasks (David, 2026-11-20, migration 108) ---------------
+  //
+  // "a way to select all or by and the tasks and add a subscription button,
+  // that will basically means that whoever is subscribed to a task, will get
+  // notifications on all the tasks they're subscribed to".
+  //
+  // A box on every task row (.board-pick), one on each shot or asset that ticks
+  // all of its tasks (.board-pick-item), and one in the heading (#boardPickAll).
+  // Shift-click ticks the run between the last box and this one. While anything
+  // is ticked the bar at the bottom says how many and offers Subscribe,
+  // Unsubscribe and Clear; each is ONE post to board_api.php for the lot.
+  //
+  // ⚠ "ALL" IS WHAT THE FILTERS SHOW. A row the filters hid (hidden on the row,
+  // its shot or its group) is never ticked by "all", a shot's box or a shift
+  // run, and is unticked the moment a filter hides it, so the number on the bar
+  // is always the tasks you can see. A row inside a SHUT shot still counts:
+  // shutting a shot is tidying, not filtering, and the shot's box says so.
+  //
+  // The panel's bell (.board-follow-btn) is the same post for one task.
+
+  function followPost(projectId, keys, on) {
+    var body = new URLSearchParams();
+    body.set('follow_tasks', '1');
+    body.set('project_id', projectId);
+    body.set('on', on ? '1' : '0');
+    body.set('tasks', JSON.stringify(keys));
+    return fetch('board_api.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      credentials: 'same-origin'
+    }).then(function (r) {
+      return r.json().catch(function () {
+        throw new Error('The server did not answer in a way this page understands. '
+                      + 'Your session may have expired — reload the page.');
+      });
+    }).then(function (data) {
+      if (!data.ok) throw new Error(data.error || 'That did not save.');
+      return data;
+    });
+  }
+
+  function pickKey(cb) {
+    var item = cb.closest('.board-item');
+    return cb.getAttribute('data-step') + ':' + (item ? item.getAttribute('data-item') : '');
+  }
+
+  // The little bell on the row of each task just (un)subscribed.
+  function markFollowing(keys, on) {
+    keys.forEach(function (k) {
+      var at = k.indexOf(':');
+      var step = k.slice(0, at), itemKey = k.slice(at + 1);
+      // Any row's: a whole-show deliverable's button sits on its item row (2026-11-24).
+      var btn = document.querySelector('.board-open-task[data-step="' + step + '"][data-item="'
+                                        + (window.CSS && CSS.escape ? CSS.escape(itemKey) : itemKey) + '"]');
+      var bell = btn ? btn.parentNode.querySelector('.board-following') : null;
+      if (bell) bell.hidden = !on;
+    });
+  }
+
+  // The panel's own button: one task.
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.board-follow-btn');
+    if (!btn || btn.disabled) return;
+    var on = btn.getAttribute('aria-pressed') !== 'true';
+    var key = btn.getAttribute('data-step') + ':' + btn.getAttribute('data-item');
+    btn.disabled = true;
+    followPost(btn.getAttribute('data-project'), [key], on).then(function (data) {
+      btn.disabled = false;
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.classList.toggle('is-on', on);
+      var label = btn.querySelector('span');
+      if (label) label.textContent = on ? 'Subscribed' : 'Subscribe';
+      btn.title = on ? 'You subscribed to this task. Press to stop hearing about it.'
+                     : 'Hear about every change to this task in your bell and your email summary.';
+      markFollowing([key], on);
+      say(on ? 'Subscribed. You will hear about every change to this task.' : 'Unsubscribed from this task.', false);
+    }).catch(function (err) {
+      btn.disabled = false;
+      say(err.message, true);
+    });
+  });
+
+  var pickBar = document.getElementById('boardPickBar');
+  if (pickBar) {
+    var pickAll = document.getElementById('boardPickAll');
+    var pickCount = document.getElementById('boardPickCount');
+    var pickOn = document.getElementById('boardPickOn');
+    var pickOff = document.getElementById('boardPickOff');
+    var pickClear = document.getElementById('boardPickClear');
+    var lastPick = null;
+
+    function allPicks() { return Array.prototype.slice.call(document.querySelectorAll('.board-pick')); }
+
+    // Shown by the filters: not hidden on its row, its shot or its group.
+    function shown(el) {
+      var row = el.closest('.board-row');
+      var item = el.closest('.board-item');
+      var group = el.closest('.board-group');
+      return !(row && row.hidden) && !(item && item.hidden) && !(group && group.hidden);
+    }
+
+    function syncPicks() {
+      var picks = allPicks();
+      var vis = picks.filter(shown);
+      var ticked = picks.filter(function (c) { return c.checked; });
+
+      // Each shot's box: ticked when all its shown tasks are, half when some.
+      Array.prototype.forEach.call(document.querySelectorAll('.board-pick-item'), function (box) {
+        var mine = Array.prototype.filter.call(box.closest('.board-item').querySelectorAll('.board-pick'), shown);
+        var on = mine.filter(function (c) { return c.checked; }).length;
+        box.checked = mine.length > 0 && on === mine.length;
+        box.indeterminate = on > 0 && on < mine.length;
+      });
+      if (pickAll) {
+        var onAll = vis.filter(function (c) { return c.checked; }).length;
+        pickAll.checked = vis.length > 0 && onAll === vis.length;
+        pickAll.indeterminate = onAll > 0 && onAll < vis.length;
+      }
+
+      pickBar.hidden = ticked.length === 0;
+      document.body.classList.toggle('has-pickbar', ticked.length > 0);
+      if (pickCount) pickCount.textContent = ticked.length + (ticked.length === 1 ? ' task' : ' tasks') + ' selected';
+      Array.prototype.forEach.call(document.querySelectorAll('.board-row'), function (row) {
+        var c = row.querySelector('.board-pick');
+        row.classList.toggle('is-picked', !!(c && c.checked));
+      });
+    }
+
+    function setPicks(list, on) { list.forEach(function (c) { c.checked = on; }); }
+
+    // A task's box. `click` rather than `change`, because only the click knows
+    // whether Shift was held.
+    document.addEventListener('click', function (e) {
+      var cb = e.target.closest('.board-pick');
+      if (!cb) return;
+      if (e.shiftKey && lastPick && lastPick !== cb && document.contains(lastPick)) {
+        var vis = allPicks().filter(shown);
+        var a = vis.indexOf(lastPick), b = vis.indexOf(cb);
+        if (a !== -1 && b !== -1) setPicks(vis.slice(Math.min(a, b), Math.max(a, b) + 1), cb.checked);
+      }
+      lastPick = cb;
+      syncPicks();
+    });
+
+    // A shot's or asset's box: all of its tasks the filters show.
+    document.addEventListener('change', function (e) {
+      var box = e.target.closest('.board-pick-item');
+      if (!box) return;
+      setPicks(Array.prototype.filter.call(box.closest('.board-item').querySelectorAll('.board-pick'), shown), box.checked);
+      syncPicks();
+    });
+
+    if (pickAll) pickAll.addEventListener('change', function () {
+      if (pickAll.checked) setPicks(allPicks().filter(shown), true);
+      else setPicks(allPicks(), false);
+      syncPicks();
+    });
+
+    // A filter that hides a ticked task unticks it.
+    document.addEventListener('board:filtered', function () {
+      allPicks().forEach(function (c) { if (c.checked && !shown(c)) c.checked = false; });
+      syncPicks();
+    });
+
+    function clearPicks() { setPicks(allPicks(), false); lastPick = null; syncPicks(); }
+    if (pickClear) pickClear.addEventListener('click', clearPicks);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !pickBar.hidden && (!panel || panel.hidden)) clearPicks();
+    });
+
+    var pickCrew = document.getElementById('boardPickCrew');
+    var pickStatus = document.getElementById('boardPickStatus');
+    var barControls = [pickOn, pickOff, pickCrew, pickStatus].filter(Boolean);
+    function busy(on) { barControls.forEach(function (c) { c.disabled = on; }); }
+
+    function sendPicks(on) {
+      var keys = allPicks().filter(function (c) { return c.checked; }).map(pickKey);
+      if (!keys.length) return;
+      busy(true);
+      followPost(pickBar.getAttribute('data-project'), keys, on).then(function (data) {
+        busy(false);
+        markFollowing(keys, on);
+        clearPicks();
+        say(data.message || 'Saved.', false);
+      }).catch(function (err) {
+        busy(false);
+        say(err.message, true);
+      });
+    }
+    if (pickOn) pickOn.addEventListener('click', function () { sendPicks(true); });
+    if (pickOff) pickOff.addEventListener('click', function () { sendPicks(false); });
+
+    // ASSIGN and CHANGE STATUS on every ticked task (David, 2026-11-20). One
+    // post; when it is agreed, each ticked row's own dropdown is set to match,
+    // so the row, its shot's bar and the filters read the new value without a
+    // reload. The selection stays ticked, so a status and an assignee can be
+    // given to the same tasks one after the other.
+    function bulkApply(sel, field) {
+      var value = sel.value;
+      if (value === '__pick') return;
+      var ticked = allPicks().filter(function (c) { return c.checked; });
+      var keys = ticked.map(pickKey);
+      if (!keys.length) { sel.value = '__pick'; return; }
+
+      var body = new URLSearchParams();
+      body.set(field, '1');
+      body.set('project_id', pickBar.getAttribute('data-project'));
+      body.set('value', value);
+      body.set('tasks', JSON.stringify(keys));
+      busy(true);
+      fetch('board_api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+        credentials: 'same-origin'
+      }).then(function (r) {
+        return r.json().catch(function () {
+          throw new Error('The server did not answer in a way this page understands. '
+                        + 'Your session may have expired — reload the page.');
+        });
+      }).then(function (data) {
+        if (!data.ok) throw new Error(data.error || 'That did not save.');
+        busy(false);
+        sel.value = '__pick';
+        var items = [], groups = [];
+        ticked.forEach(function (c) {
+          var row = c.closest('.board-row');
+          var ctl = row && row.querySelector(field === 'bulk_status' ? '.board-status' : '.board-crew');
+          if (ctl && ctl.tagName === 'SELECT') {
+            ctl.value = value;
+            ctl.setAttribute('data-was', value);
+            if (field === 'bulk_status') {
+              ctl.style.background = data.color ? tint(data.color) : '';
+              ctl.style.color = data.color || '';
+            }
+          }
+          if (row && row.classList.contains('board-row-task')) {
+            row.setAttribute(field === 'bulk_status' ? 'data-status' : 'data-crew', value === '' ? '__none' : value);
+          }
+          var item = c.closest('.board-item');
+          if (item && items.indexOf(item) === -1) items.push(item);
+          var group = c.closest('.board-group');
+          if (group && groups.indexOf(group) === -1) groups.push(group);
+        });
+        if (field === 'bulk_status') {
+          items.forEach(function (it) { redrawDerived(it); redrawBar(it); });
+          groups.forEach(redrawGroupBar);
+        }
+        say(data.message || 'Saved.', false);
+      }).catch(function (err) {
+        busy(false);
+        sel.value = '__pick';
+        say(err.message, true);
+      });
+    }
+    if (pickCrew) pickCrew.addEventListener('change', function () { bulkApply(pickCrew, 'bulk_crew'); });
+    if (pickStatus) pickStatus.addEventListener('change', function () { bulkApply(pickStatus, 'bulk_status'); });
+
+    syncPicks();
+  }
 
 }());

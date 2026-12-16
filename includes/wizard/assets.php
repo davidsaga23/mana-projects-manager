@@ -99,6 +99,24 @@ function wizard_assets_apply_edits(PDO $pdo, int $projectId): int {
 
 function wizard_save_assets(PDO $pdo, ?array $project): string {
     $projectId = (int)$project['id'];
+
+    // ⚠ A LONG LIST USED TO LOSE THE BUTTON (David, 2026-12-14: "delete ticked is
+    // not properly working"). Every asset row posts four fields, and PHP keeps only
+    // the first max_input_vars (1000) without a word. The pressed button sits
+    // AFTER the table, so past ~250 assets it never arrived: the action fell back
+    // to "continue", nothing was deleted, and a row cut in half had its type
+    // wiped by the edit pass below. Two guards: assets/wizard.js now leaves
+    // untouched rows out of the post, so it stays small; and `_end`, the form's
+    // last field, tells us whether the post arrived whole. If it did not, no
+    // typed edit is trusted and no action is guessed.
+    $fromTable = isset($_POST['_assets_form']);
+    $truncated = $fromTable && !isset($_POST['_end']);
+    if ($truncated) {
+        throw new RuntimeException(
+            'That list was too long for the server to take in one go, so NOTHING was changed. '
+            . 'Reload the page and try again: only the rows you edit or tick are sent now.'
+        );
+    }
     $action = $_POST['action'] ?? 'continue';
 
     if ($action === 'paste') {
@@ -372,7 +390,8 @@ function wizard_render_assets(PDO $pdo, ?array $project): void {
                   data-filter-note="asset-filter-note" data-filter-noun="assets">
             <option value="">all types (<?= count($assets) ?>)</option>
             <?php foreach ($typeCounts as $t => $n): ?>
-              <option value="<?= e($t) ?>"><?= $t === '' ? 'No type' : e($t) ?> (<?= $n ?>)</option>
+              <?php // '__none', not '': the empty value is "all types". ?>
+              <option value="<?= $t === '' ? '__none' : e($t) ?>"><?= $t === '' ? 'No type' : e($t) ?> (<?= $n ?>)</option>
             <?php endforeach; ?>
           </select>
         </label>
@@ -381,7 +400,9 @@ function wizard_render_assets(PDO $pdo, ?array $project): void {
       </div>
       <?php endif; ?>
 
-      <form method="post">
+      <form method="post" data-asset-form>
+        <?php // First and last fields: see the truncation guard in wizard_save_assets(). ?>
+        <input type="hidden" name="_assets_form" value="1">
         <button type="submit" name="action" value="save" hidden></button>
 
         <table class="asset-table">
@@ -439,6 +460,7 @@ function wizard_render_assets(PDO $pdo, ?array $project): void {
 
 This also deletes their breakdown links, tracked rows and scheduled dates, and any logged hours on them. It cannot be undone.">Delete ticked</button>
         </div>
+        <input type="hidden" name="_end" value="1">
       </form>
     <?php else: ?>
       <p class="muted">No assets yet.</p>

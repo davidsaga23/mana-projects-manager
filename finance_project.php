@@ -139,9 +139,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // SELECT * from crew_terms, so the keys here are the column names
             // save_crew_terms() reads — contract_url, contract_status and the two
             // contract dates come back out exactly as they went in. Only the rate
-            // is overwritten. The unit and currency are NOT posted at all: this
-            // column edits one number, and a hidden field carrying the other two
-            // would be a second copy of them, free to drift.
+            // is overwritten, plus the unit when its picker posts one (2026-12-14,
+            // below). The currency is NOT posted: a hidden field carrying it would
+            // be a second copy, free to drift.
             // A ROW ON A POSITION'S OWN CONTRACT (finance_install_13, David
             // 2026-10-29) saves to that contract, not to the person's default:
             // the box shows the position's rate, so that is what it edits. The
@@ -153,6 +153,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // 1.3399 USD saves 400.00 GBP. Which currency the contract is in
             // comes from the stored terms, never the browser.
             $stepId = (int)($_POST['step_id'] ?? 0);
+            // THE UNIT, NOW CHOSEN HERE TOO (David, 2026-12-14: "these departments
+            // are supposed to be by the second, why isn't it reflected like that in
+            // the expense projection?" then "let's implement both, automatic from
+            // the pipeline and a switcher between days and seconds"). The picker
+            // beside the box posts it; it starts on "second" for a row with no rate
+            // yet on a Department measured in seconds, so typing the first rate on
+            // a Rough Animation slot saves it per second without a second click.
+            // Only day and second are offered; an hourly or flat contract keeps its
+            // unit, because only day and second are taken from the picker.
+            $unitIn = (string)($_POST['rate_unit'] ?? '');
+            $unitPick = in_array($unitIn, ['day', 'second'], true) ? ['rate_unit' => $unitIn] : [];
             if (($_POST['in_usd'] ?? '') === '1') {
                 $termsNow = $stepId !== 0
                     ? (position_terms_for([$crewId], $projectId)[$crewId . '|' . $stepId] ?? null)
@@ -170,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('That position has no contract of its own on this project, so no rate was saved.');
                 }
                 flash('ok', save_position_terms($crewId, $name, $projectId, $stepId, $posName,
-                    array_merge($own, ['day_rate' => $_POST['day_rate'] ?? '']), $who));
+                    array_merge($own, ['day_rate' => $_POST['day_rate'] ?? ''], $unitPick), $who));
             } else {
                 $existing = crew_term($crewId) ?? [];
                 // A day rate worked out from a monthly salary (2026-11-11) is not
@@ -179,7 +190,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException($name . "'s day rate is worked out from their monthly salary. "
                         . 'Change the salary on their person page. Nothing was saved.');
                 }
-                $merged = array_merge($existing, ['day_rate' => $_POST['day_rate'] ?? '']);
+                $merged = array_merge($existing, ['day_rate' => $_POST['day_rate'] ?? ''], $unitPick);
                 flash('ok', save_crew_terms($crewId, $name, $merged, $who));
             }
 
@@ -247,20 +258,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // typed, in its own currency, as before.
             $fxNow = project_fx_rates($projectId);
             $inOwn = fn(?array $t) => rate_from_usd_box($clean, $t['rate_currency'] ?? 'USD', $fxNow, true);
+
+            // THE UNIT (David, 2026-12-14). "auto" follows the pipeline: per
+            // second where the Department is measured in seconds, per day where
+            // it is not. A person's default rate covers every Department they
+            // hold here, so it goes per second only when ALL of them are in
+            // seconds, per day when none is, and keeps its unit when mixed.
+            // "day" / "second" set it outright.
+            $bulkUnit = (string)($_POST['rate_unit'] ?? 'auto');
+            if (!in_array($bulkUnit, ['auto', 'day', 'second'], true)) $bulkUnit = 'auto';
+            $secondsStep = [];
+            foreach (pipeline_steps($pdo, $projectId) as $ps) $secondsStep[(int)$ps['id']] = !empty($ps['tracks_seconds']);
+            $crewSteps = [];
+            foreach (project_positions($pdo, $projectId) as $l) $crewSteps[$l['crew_id']][] = $l['step_id'];
+            $unitFor = function (array $stepIds) use ($bulkUnit, $secondsStep): array {
+                if ($bulkUnit !== 'auto') return ['rate_unit' => $bulkUnit];
+                $secs = 0;
+                foreach ($stepIds as $sid) if (!empty($secondsStep[$sid])) $secs++;
+                if ($secs === 0) return ['rate_unit' => 'day'];
+                if ($secs === count($stepIds)) return ['rate_unit' => 'second'];
+                return [];
+            };
             $salaried = [];
             foreach ($ids as $id) {
                 $existing = crew_term($id) ?? [];
                 // A rate from a monthly salary (2026-11-11) is left as it is.
                 if (!empty($existing['from_salary'])) { $salaried[] = $onShow[$id]['name']; continue; }
                 save_crew_terms($id, $onShow[$id]['name'],
-                    array_merge($existing, ['day_rate' => $inOwn($existing)]), $who);
+                    array_merge($existing, ['day_rate' => $inOwn($existing)], $unitFor($crewSteps[$id] ?? [])), $who);
             }
             if ($posPicks) {
                 $ownAll = position_terms_for(array_values(array_unique(array_map(fn($p) => $p[0], $posPicks))), $projectId);
                 foreach ($posPicks as $key => [$cid, $sid]) {
                     if (!isset($ownAll[$key])) continue;
                     save_position_terms($cid, $onShow[$cid]['name'], $projectId, $sid, $posNames[$key],
-                        array_merge($ownAll[$key], ['day_rate' => $inOwn($ownAll[$key])]), $who);
+                        array_merge($ownAll[$key], ['day_rate' => $inOwn($ownAll[$key])], $unitFor([$sid])), $who);
                 }
             }
             $n = count($ids) - count($salaried) + count($posPicks);
@@ -717,125 +749,352 @@ if ($configured && $dbError === null) {
 }
 ?>
 
+<?php // IS THE MONEY ON TRACK LEADS THE TAB (David, 2026-12-09: "let's move this bar to
+      // the top", an arrow from the section's heading to just under the tabs). Its
+      // verdict is the one-sentence answer, so it is read first; The money below
+      // shows the figures behind it. Only its heading and verdict card lead now:
+      // The money goes between the card and the department table (David,
+      // 2026-12-09: "this section should be in between the card and the
+      // department bars"), and the rest of the section follows it below. ?>
+<?php if ($stepVar) render_step_variance_head($stepVar); ?>
+
 <?php // THE MONEY FIRST (David, 2026-11-02, of this strip: "let's add this at the top
       // of the screen"). Budget, forecast, invoiced, paid and the two final
-      // balances are what an admin opens this tab for; the step-by-step check and
-      // the show's progress below explain them rather than lead. Moved, not
-      // copied — one strip, so the figures can only ever come out one way. ?>
-<h3>The money</h3>
-<div class="dash-strip">
-  <?php // SEVEN FIGURES, IN THE ORDER DAVID LISTED THEM on 2026-10-12, and they
-        // are all about COST. What we may spend, what we now expect to spend,
-        // whether that is inside the approval; then what has actually been
-        // billed to us, how much of that is settled, how much is not, and what
-        // is still to come.
-        //
-        // Revenue was here for a week and was removed with this change. It took
-        // part in no sum, which is exactly why it had to go: a client figure
-        // sitting on a panel of costs gets read as profit by somebody skimming. ?>
-  <div><span class="muted small">Approved production budget</span>
-    <strong><?= $budgetAmount === null ? '—' : e(fmt_money_plain($budgetAmount, $cur)) ?></strong>
-    <?php // Both of these are TYPED IN, and the box is far down the page — further
-          // since the Cost to date panel went in above it. A figure you can set
-          // should say where it is set. ?>
-    <a class="muted small" href="#budget-form">what we may spend · set it ↓</a></div>
-  <?php // RENAMED 2026-10-05 (David): "Projected cost" sounded like a figure
-         // agreed once at the start. It is recomputed on every page load from
-         // the current pipeline, staffing and rates, so the name now says which
-         // of the two it is. Sentence case, like every other label on this strip.
-         ?>
-  <div><span class="muted small">Current forecast cost</span>
-    <strong><?= $grandTotal > 0 ? e(fmt_money_plain($grandTotal, $proj['currency'])) : '—' ?></strong>
-    <?php if (!empty($proj['other_total'])): ?>
-      <span class="muted small">
-        <?= e(number_format($proj['total'], 2)) ?> people
-        + <?= e(number_format($proj['other_total'], 2)) ?> other
-      </span>
+      // balances are what an admin opens this tab for. Since 2026-12-09 the
+      // step-by-step check sits above it (see there). Moved, not copied — one
+      // strip, so the figures can only ever come out one way. ?>
+<?php // "Financial summary" (David, 2026-12-15, as agreed: renamed from "The money"). ?>
+<h3>Financial summary</h3>
+<?php // DRAWN AS BARS, ONE SCALE FOR ALL OF THEM (David, 2026-12-08: shown three
+      // mock-ups of this strip drawn like the department table below, "let's go
+      // with option C"). What we may spend, what we now expect to spend, what has
+      // actually been invoiced and what the work is heading for, one under the
+      // other on the SAME scale, so which is longer is read before any number is.
+      // A white mark at the approved budget runs down all of them; anything past
+      // it is hatched red.
+      //
+      // ⚠ NO FIGURE WENT. Every number the old row of seven tiles carried is
+      // still here, as text beside its bar: Budget vs Expenses under the
+      // projection, Paid and Unpaid under Invoiced, the two final balances as
+      // the tiles underneath.
+      //
+      // EVERY BAR EXPLAINS ITSELF (David, 2026-12-08: "if you hover it shows you
+      // details, if you click in more, then a list with those expenses, invoices
+      // or departments show to see where the total is coming from"). Hovering a
+      // piece of a bar says what it is; each row is a <details>, so a click (or a
+      // tap, or Enter) opens the list its total is the sum of. No script: the
+      // browser does the opening, and the hover box is CSS.
+      //
+      // Revenue stays off it, for the reason it was taken off the tiles in
+      // October: a client figure on a panel of costs gets read as profit.
+      $mbFc       = $stepVar !== null ? (float)$stepVar['forecast'] : null;
+      $mbCommit   = $stepVar !== null ? (float)$stepVar['spent'] : null;
+      // The scale is the longest bar, so nothing overflows; zero or negative
+      // parts draw as nothing rather than as a bar going backwards.
+      $mbScale = max((float)($budgetAmount ?? 0), (float)$grandTotal, (float)$billed, (float)($mbFc ?? 0));
+      $mbPct = function ($v) use ($mbScale) {
+          return $mbScale > 0 ? round(max(0.0, (float)$v) / $mbScale * 100, 2) : 0;
+      };
+      $mbPlan = $budgetAmount !== null ? $mbPct($budgetAmount) : null;
+      // The red hatch from the approved budget to the end of a bar, or nothing.
+      $mbOver = function ($v) use ($mbPct, $mbPlan, $budgetAmount) {
+          if ($mbPlan === null || (float)$v <= $budgetAmount) return null;
+          return [$mbPlan, max(0, $mbPct($v) - $mbPlan)];
+      };
+      $mbM = fn($v) => fmt_money_plain((float)$v, $cur);
+      // A share of something, for the hover boxes: "90% of the projection".
+      $mbShare = fn($part, $whole) => (float)$whole > 0 ? fmt_num((float)$part / (float)$whole * 100, 0) . '%' : '';
+      $mbPastBudget = fn($v) => $budgetAmount !== null && (float)$v > $budgetAmount
+          ? "Past the approved budget\n" . $mbM((float)$v - $budgetAmount) : '';
+
+      // ---- what the projection is made of: one line per department ---------
+      $mbDepts = [];
+      foreach ($proj['rows'] as $r) {
+          $sid = (int)$r['step']['id'];
+          if (!isset($mbDepts[$sid])) $mbDepts[$sid] = ['name' => (string)$r['step']['name'], 'cost' => 0.0, 'people' => 0, 'unpriced' => false];
+          if ($r['cost'] === null) $mbDepts[$sid]['unpriced'] = true;
+          else $mbDepts[$sid]['cost'] += (float)$r['cost'];
+          if (!empty($r['crew_id']) && empty($r['is_slot'])) $mbDepts[$sid]['people']++;
+      }
+      $mbPeopleCount = 0;
+      foreach ($mbDepts as $d) $mbPeopleCount += $d['people'];
+      $mbOtherItems = $proj['other'] ?? [];
+
+      // ---- the invoices, in dollars at the project's fixed rate --------------
+      $mbInv = [];
+      foreach ($invoices as $iv) {
+          $usd = fx_usd_or_own((float)$iv['amount'], $iv['currency'] ?? 'USD', $fxRates)[0];
+          if (!empty($iv['paid_date']))                                    $st = ['ok', 'paid ' . $iv['paid_date']];
+          elseif (!empty($iv['due_date']) && $iv['due_date'] < $todayStr) $st = ['err', 'overdue since ' . $iv['due_date']];
+          elseif (!empty($iv['due_date']))                                 $st = ['muted', 'due ' . $iv['due_date']];
+          else                                                             $st = ['muted', 'not paid yet'];
+          $mbInv[] = ['who' => trim((string)($iv['crew_name'] ?? '')) ?: '—',
+                      'dept' => trim((string)($iv['step_name'] ?? '')) ?: '—',
+                      'ref' => (string)($iv['invoice_ref'] ?? ''), 'issued' => (string)($iv['issued_date'] ?? ''),
+                      'usd' => $usd, 'paid' => !empty($iv['paid_date']), 'status' => $st];
+      }
+      $mbPaidN = count(array_filter($mbInv, fn($x) => $x['paid']));
+      $mbUnpaidN = count($mbInv) - $mbPaidN;
+
+      // ---- the forecast, department by department ---------------------------
+      $mbFcRows = [];
+      if ($stepVar !== null) {
+          $mbStateLbl = ['finished' => 'Finished', 'running' => 'Running', 'not_started' => 'Not started'];
+          foreach (['finished', 'running', 'not_started'] as $g) {
+              foreach ($stepVar['groups'][$g] as $k => $r) {
+                  if ($k === 'other') continue;   // left out of the forecast, see step_variance.php
+                  $mbFcRows[] = ['name' => $r['name'], 'state' => $mbStateLbl[$g], 'done' => $r['done'],
+                                 'done_text' => $r['done_text'], 'spent' => (float)$r['spent'],
+                                 'forecast' => (float)$r['forecast'], 'plan' => $r['plan']];
+              }
+          }
+      }
+      $mbProjOver = $mbOver($grandTotal);
+      $mbBillOver = $mbOver($billed);
+      $mbFcOver   = $mbFc !== null ? $mbOver($mbFc) : null; ?>
+<div class="money-bars">
+  <?php // ---- Approved production budget ---- ?>
+  <details class="mb-wrap">
+  <summary class="mb-row">
+    <div class="mb-name"><strong>Approved budget</strong>
+      <span class="muted small"><?= $budgetChanges ? count($budgetChanges) . ' change' . (count($budgetChanges) === 1 ? '' : 's') . ' since sign-off' : 'what we may spend' ?></span></div>
+    <div class="mb-track">
+      <?php if ($mbPlan !== null): ?>
+        <i class="mb-budget" style="width:<?= $mbPlan ?>%" data-tip="<?= e("Approved production budget\n" . $mbM($budgetAmount) . ($budgetChanges ? "\nchanged " . count($budgetChanges) . ' time' . (count($budgetChanges) === 1 ? '' : 's') . ' since sign-off' : '')) ?>"></i>
+        <i class="mb-plan" style="left:<?= $mbPlan ?>%"><span>approved budget</span></i>
+      <?php endif; ?>
+    </div>
+    <div class="mb-figs">
+      <strong><?= $budgetAmount === null ? '—' : e($mbM($budgetAmount)) ?></strong>
+      <?php if ($budgetAmount === null): ?><span class="muted small">no approved budget yet</span><?php endif; ?>
+    </div>
+  </summary>
+  <div class="mb-list">
+    <?php if ($budgetChanges): ?>
+      <table>
+        <thead><tr><th>When</th><th>Who</th><th class="num">Was</th><th class="num">Now</th><th>Why</th></tr></thead>
+        <tbody><?php foreach ($budgetChanges as $bc): ?>
+          <tr><td><?= e(substr((string)$bc['changed_at'], 0, 16)) ?></td><td><?= e($bc['changed_by']) ?></td>
+            <td class="num"><?= $bc['old_amount'] === null ? '—' : e(fmt_money_plain((float)$bc['old_amount'], (string)($bc['old_currency'] ?: 'USD'))) ?></td>
+            <td class="num"><?= $bc['new_amount'] === null ? '—' : e(fmt_money_plain((float)$bc['new_amount'], (string)($bc['new_currency'] ?: 'USD'))) ?></td>
+            <td><?= e($bc['reason']) ?></td></tr>
+        <?php endforeach; ?></tbody>
+      </table>
+    <?php else: ?>
+      <p class="muted small">No change since it was set.</p>
     <?php endif; ?>
-    <?php if ($proj['unpriced_days'] > 0): ?>
-      <span class="warn-text small"><?= e(fmt_num($proj['unpriced_days'], 1)) ?> days unpriced</span>
-    <?php endif; ?></div>
-  <?php // ⚠ THE SIGN IS SPELLED OUT, NOT LEFT TO A MINUS. "-2,000.00 USD"
-        // against a budget is read at a glance as "2,000 left" by anybody not
-        // looking closely, and this is the figure the whole panel exists for.
-        // The absolute amount plus the word is unambiguous either way up. ?>
-  <div><span class="muted small">Budget variance</span>
-    <strong class="<?= $variance !== null ? ($variance < 0 ? 'err' : 'ok') : '' ?>">
-      <?= $variance === null ? '—' : e(fmt_money_plain(abs($variance), $cur)) ?></strong>
-    <?php if ($variance !== null): ?>
-      <?php // Dead level is its own answer. "0.00 UNDER BUDGET" is true and reads
-            // as a near miss; spending the budget exactly is neither under nor
-            // over, and saying so costs one branch. ?>
-      <span class="<?= $variance < 0 ? 'err' : 'ok' ?> small">
-        <?= $variance < 0 ? 'OVER BUDGET' : ($variance > 0 ? 'UNDER BUDGET' : 'ON BUDGET') ?></span>
-    <?php else: ?>
-      <span class="muted small"><?= e($varianceWhy) ?></span>
-    <?php endif; ?></div>
-  <div><span class="muted small">Invoiced</span><strong><?= e(fmt_money_plain($billed, $cur)) ?></strong>
-    <span class="muted small"><?= count($invoices) ?> invoice(s)</span></div>
-  <?php // Paid and Unpaid add up to Invoiced, deliberately shown as three tiles
-        // rather than one with a split underneath: "how much have we actually
-        // parted with" is its own question, and it was only answerable from the
-        // Cost to date panel further down until now. ?>
-  <div><span class="muted small">Paid</span>
-    <strong><?= e(fmt_money_plain($paid, $cur)) ?></strong>
-    <span class="muted small">money that has left</span></div>
-  <div><span class="muted small">Unpaid</span>
-    <strong class="<?= $overdue ? 'err' : '' ?>"><?= e(fmt_money_plain($unpaid, $cur)) ?></strong>
-    <?php if ($overdue): ?><span class="err small"><?= $overdue ?> overdue</span><?php endif; ?></div>
-  <?php // ⚠ THE SIGN IS SPELLED OUT, exactly as it is on Budget variance and for
-        // the same reason: a bare minus in front of money is read as "less" by
-        // anybody not looking closely, and these two are the figures somebody
-        // carries into a meeting.
-        //
-        // The TINT is on these two tiles and nowhere else (David, 2026-10-12:
-        // the colour goes on "just the final balance number"). Yellow is the
-        // same --warn-tint the pending staffing slots use, so "not settled yet"
-        // reads identically on both screens; green only once it is really over.
-        //
-        // $finalClass is computed once rather than twice: two tiles that could
-        // disagree about whether the show is finished would be worse than
-        // either answer. ?>
+    <?php // TYPED IN, and the box is far down the page: a figure you can set
+          // should say where it is set. ?>
+    <p class="small"><a href="#budget-form">Set or change it in the box further down ↓</a></p>
+  </div>
+  </details>
+
+  <?php // ---- Expense projection (renamed from Current forecast cost 2026-12-08),
+        //      split into what it is made of ---- ?>
+  <details class="mb-wrap">
+  <summary class="mb-row">
+    <div class="mb-name"><strong>Expense projection</strong>
+      <span class="muted small">people<?= !empty($proj['other_total']) ? ' + other' : '' ?><?= !empty($proj['studio_total']) ? ' + studio' : '' ?></span></div>
+    <div class="mb-track">
+      <span class="mb-fill">
+        <i class="mb-people" style="width:<?= $mbPct($proj['total']) ?>%" data-tip="<?= e("People\n" . $mbM($proj['total']) . ' · ' . $mbShare($proj['total'], $grandTotal) . " of the projection\n" . count($mbDepts) . ' departments, ' . $mbPeopleCount . ' people') ?>"></i>
+        <i class="mb-other" style="width:<?= $mbPct($proj['other_total'] ?? 0) ?>%" data-tip="<?= e("Other expenses\n" . $mbM($proj['other_total'] ?? 0) . ' · ' . count($mbOtherItems) . ' item' . (count($mbOtherItems) === 1 ? '' : 's')) ?>"></i>
+        <i class="mb-studio" style="width:<?= $mbPct($proj['studio_total'] ?? 0) ?>%" data-tip="<?= e("Studio fixed cost\n" . $mbM($proj['studio_total'] ?? 0)) ?>"></i>
+      </span>
+      <?php if ($mbProjOver): ?><i class="mb-over" style="left:<?= $mbProjOver[0] ?>%;width:<?= $mbProjOver[1] ?>%" data-tip="<?= e($mbPastBudget($grandTotal)) ?>"></i><?php endif; ?>
+      <?php if ($mbPlan !== null): ?><i class="mb-plan" style="left:<?= $mbPlan ?>%"></i><?php endif; ?>
+    </div>
+    <div class="mb-figs">
+      <strong><?= $grandTotal > 0 ? e(fmt_money_plain($grandTotal, $proj['currency'])) : '—' ?></strong>
+      <?php // ⚠ THE SIGN IS SPELLED OUT, NOT LEFT TO A MINUS. "-2,000.00 USD"
+            // against a budget is read at a glance as "2,000 left". Dead level is
+            // its own answer: "0.00 UNDER BUDGET" reads as a near miss. ?>
+      <?php if ($variance !== null): ?>
+        <span class="<?= $variance < 0 ? 'err' : 'ok' ?> small">
+          <?= $variance == 0 ? 'ON BUDGET'
+              : e($mbM(abs($variance))) . ($variance < 0 ? ' OVER BUDGET' : ' UNDER BUDGET') ?></span>
+      <?php else: ?>
+        <span class="muted small"><?= e($varianceWhy) ?></span>
+      <?php endif; ?>
+      <?php if ($proj['unpriced_days'] > 0): ?>
+        <span class="warn-text small"><?= e(fmt_num($proj['unpriced_days'], 1)) ?> days unpriced</span>
+      <?php endif; ?>
+    </div>
+  </summary>
+  <div class="mb-list">
+    <table>
+      <thead><tr><th>Department</th><th class="num">People</th><th class="num">Cost</th><th class="num">Share</th></tr></thead>
+      <tbody>
+      <?php foreach ($mbDepts as $d): ?>
+        <tr><td><i class="mb-key mb-people"></i><?= e($d['name']) ?><?php if ($d['unpriced']): ?> <span class="warn-text small">has unpriced days</span><?php endif; ?></td>
+          <td class="num"><?= (int)$d['people'] ?></td><td class="num"><?= e($mbM($d['cost'])) ?></td>
+          <td class="num muted"><?= e($mbShare($d['cost'], $grandTotal)) ?></td></tr>
+      <?php endforeach; ?>
+      <?php foreach ($mbOtherItems as $x): $xa = (float)($x['amount_usd'] ?? $x['amount']); ?>
+        <tr><td><i class="mb-key mb-other"></i><?= e(trim((string)$x['category']) ?: 'Other') ?> · <?= e($x['description']) ?><?php
+            if (!empty($x['vendor'])): ?> <span class="muted small"><?= e($x['vendor']) ?></span><?php endif; ?></td>
+          <td class="num muted"><?= !empty($x['paid_date']) ? 'paid' : '' ?></td><td class="num"><?= e($mbM($xa)) ?></td>
+          <td class="num muted"><?= e($mbShare($xa, $grandTotal)) ?></td></tr>
+      <?php endforeach; ?>
+      <?php if (!empty($proj['studio_total'])): ?>
+        <tr><td><i class="mb-key mb-studio"></i>Studio fixed cost<?php if (!empty($proj['studio']['planned_days'])): ?>
+            <span class="muted small"><?= e(fmt_num((float)$proj['studio']['planned_days'], 1)) ?> studio days</span><?php endif; ?></td>
+          <td class="num"></td><td class="num"><?= e($mbM($proj['studio_total'])) ?></td>
+          <td class="num muted"><?= e($mbShare($proj['studio_total'], $grandTotal)) ?></td></tr>
+      <?php endif; ?>
+      </tbody>
+      <tfoot><tr><th>Total</th><th class="num"><?= (int)$mbPeopleCount ?></th><th class="num"><?= e($mbM($grandTotal)) ?></th><th></th></tr></tfoot>
+    </table>
+  </div>
+  </details>
+
+  <?php // ---- Invoiced, split into paid and unpaid ---- ?>
+  <details class="mb-wrap">
+  <summary class="mb-row">
+    <div class="mb-name"><strong>Invoiced</strong>
+      <span class="muted small"><?= count($invoices) ?> invoice<?= count($invoices) === 1 ? '' : 's' ?> · paid + unpaid</span></div>
+    <div class="mb-track">
+      <span class="mb-fill">
+        <i class="mb-paid" style="width:<?= $mbPct($paid) ?>%" data-tip="<?= e("Paid\n" . $mbM($paid) . ' · ' . $mbPaidN . ' invoice' . ($mbPaidN === 1 ? '' : 's') . "\nmoney that has left") ?>"></i>
+        <i class="mb-unpaid" style="width:<?= $mbPct($unpaid) ?>%" data-tip="<?= e("Unpaid\n" . $mbM($unpaid) . ' · ' . $mbUnpaidN . ' invoice' . ($mbUnpaidN === 1 ? '' : 's') . ($overdue ? "\n" . $overdue . ' overdue' : '')) ?>"></i>
+      </span>
+      <?php if ($mbBillOver): ?><i class="mb-over" style="left:<?= $mbBillOver[0] ?>%;width:<?= $mbBillOver[1] ?>%" data-tip="<?= e($mbPastBudget($billed)) ?>"></i><?php endif; ?>
+      <?php if ($mbPlan !== null): ?><i class="mb-plan" style="left:<?= $mbPlan ?>%"></i><?php endif; ?>
+    </div>
+    <div class="mb-figs">
+      <strong><?= e($mbM($billed)) ?></strong>
+      <span class="muted small"><?= e(number_format($paid, 2)) ?> paid · <?= e(number_format($unpaid, 2)) ?> unpaid</span>
+      <?php if ($overdue): ?><span class="err small"><?= $overdue ?> overdue</span><?php endif; ?>
+    </div>
+  </summary>
+  <div class="mb-list">
+    <?php if ($mbInv): ?>
+    <table>
+      <thead><tr><th>Who</th><th>Department</th><th>Reference</th><th>Issued</th><th class="num">Amount</th><th>Status</th></tr></thead>
+      <tbody><?php foreach ($mbInv as $x): ?>
+        <tr><td><i class="mb-key <?= $x['paid'] ? 'mb-paid' : 'mb-unpaid' ?>"></i><?= e($x['who']) ?></td><td><?= e($x['dept']) ?></td>
+          <td class="muted"><?= e($x['ref']) ?></td><td class="muted"><?= e($x['issued']) ?></td>
+          <td class="num"><?= e($mbM($x['usd'])) ?></td><td class="<?= e($x['status'][0]) ?> small"><?= e($x['status'][1]) ?></td></tr>
+      <?php endforeach; ?></tbody>
+      <tfoot><tr><th colspan="4">Total</th><th class="num"><?= e($mbM($billed)) ?></th><th></th></tr></tfoot>
+    </table>
+    <?php else: ?><p class="muted small">Nothing invoiced yet.</p><?php endif; ?>
+    <p class="small"><a href="?project=<?= $projectId ?>&amp;tab=invoices">Open the Invoices tab</a></p>
+  </div>
+  </details>
+
+  <?php // ---- Forecast at the actual pace (David, 2026-12-08: "let's add the
+        //      forecast at the actual pace as a bar below the invoiced bar"). The
+        //      same figure "Is the money on track" works out, department by
+        //      department: committed ÷ work done, or the department's cost once
+        //      it has finished. Other expenses are left out of it (David, the same
+        //      day), so a cost entered as an expense and later invoiced is not
+        //      counted twice. Solid is what is committed so far, the lighter part
+        //      is what the pace says is still to come. ---- ?>
+  <?php if ($mbFc !== null): ?>
+  <details class="mb-wrap">
+  <summary class="mb-row">
+    <div class="mb-name"><strong>Forecast at the actual pace</strong>
+      <span class="muted small"><?= $stepVar['pct_done'] !== null ? e(fmt_num($stepVar['pct_done'] * 100, 0)) . '% of the work done' : 'departments' ?></span></div>
+    <div class="mb-track">
+      <span class="mb-fill">
+        <i class="mb-commit" style="width:<?= $mbPct(min($mbCommit, $mbFc)) ?>%" data-tip="<?= e("Committed so far\n" . $mbM($mbCommit) . "\ninvoiced, plus logged days not invoiced yet") ?>"></i>
+        <i class="mb-tocome" style="width:<?= $mbPct($mbFc - $mbCommit) ?>%" data-tip="<?= e("Still to come at the current pace\n" . $mbM(max(0, $mbFc - $mbCommit))) ?>"></i>
+      </span>
+      <?php if ($mbFcOver): ?><i class="mb-over" style="left:<?= $mbFcOver[0] ?>%;width:<?= $mbFcOver[1] ?>%" data-tip="<?= e($mbPastBudget($mbFc)) ?>"></i><?php endif; ?>
+      <?php if ($mbPlan !== null): ?><i class="mb-plan" style="left:<?= $mbPlan ?>%"></i><?php endif; ?>
+    </div>
+    <div class="mb-figs">
+      <strong class="<?= $budgetAmount !== null && $mbFc > $budgetAmount + 0.005 ? 'err' : '' ?>"><?= e($mbM($mbFc)) ?></strong>
+      <?php if ($budgetAmount !== null): $fcGap = $budgetAmount - $mbFc; ?>
+        <span class="<?= $fcGap < 0 ? 'err' : 'ok' ?> small"><?= abs($fcGap) < 0.005 ? 'ON BUDGET'
+            : e($mbM(abs($fcGap))) . ($fcGap < 0 ? ' OVER BUDGET' : ' UNDER BUDGET') ?></span>
+      <?php endif; ?>
+      <span class="muted small"><?= e($mbM($mbCommit)) ?> committed so far</span>
+    </div>
+  </summary>
+  <div class="mb-list">
+    <table>
+      <thead><tr><th>Department</th><th>Status</th><th>Work done</th><th class="num">Committed</th><th class="num">Forecast at the end</th><th class="num">Against its plan</th></tr></thead>
+      <tbody><?php foreach ($mbFcRows as $x): $dPlan = $x['plan'] !== null ? $x['forecast'] - (float)$x['plan'] : null; ?>
+        <tr><td><i class="mb-key mb-commit"></i><?= e($x['name']) ?></td><td class="muted"><?= e($x['state']) ?></td>
+          <td class="muted"><?= e($x['done_text']) ?></td>
+          <td class="num"><?= e($mbM($x['spent'])) ?></td><td class="num"><?= e($mbM($x['forecast'])) ?></td>
+          <td class="num <?= $dPlan !== null && $dPlan > 0.005 ? 'err' : ($dPlan !== null && $dPlan < -0.005 ? 'ok' : 'muted') ?>"><?=
+            $dPlan === null ? '—' : (abs($dPlan) < 0.005 ? 'on plan' : ($dPlan > 0 ? '+' : '−') . e($mbM(abs($dPlan)))) ?></td></tr>
+      <?php endforeach; ?>
+      <?php foreach ($stepVar['unmatched'] as $role => $amt): ?>
+        <tr><td><i class="mb-key mb-tocome"></i><?= e($role) ?></td><td class="muted" colspan="2">signed off, no longer on a department</td>
+          <td class="num">—</td><td class="num"><?= e($mbM($amt)) ?></td><td class="num muted">—</td></tr>
+      <?php endforeach; ?></tbody>
+      <tfoot><tr><th colspan="3">Total</th><th class="num"><?= e($mbM($mbCommit)) ?></th><th class="num"><?= e($mbM($mbFc)) ?></th><th></th></tr></tfoot>
+    </table>
+    <?php if (!empty($proj['other_total'])): ?>
+      <p class="muted small">Other expenses (<?= e($mbM($proj['other_total'])) ?>) are not in this forecast, so a cost that is
+        entered as an expense and later invoiced is not counted twice.</p>
+    <?php endif; ?>
+  </div>
+  </details>
+  <?php endif; ?>
+
+  <div class="mb-legend small">
+    <span><i class="mb-people"></i>people</span>
+    <?php if (!empty($proj['other_total'])): ?><span><i class="mb-other"></i>other</span><?php endif; ?>
+    <?php if (!empty($proj['studio_total'])): ?><span><i class="mb-studio"></i>studio fixed cost</span><?php endif; ?>
+    <span><i class="mb-paid"></i>paid</span>
+    <span><i class="mb-unpaid"></i>unpaid</span>
+    <?php if ($mbFc !== null): ?><span><i class="mb-commit"></i>committed so far</span><span><i class="mb-tocome"></i>still to come</span><?php endif; ?>
+    <span><i class="mb-over"></i>past the approved budget</span>
+    <span><i class="mb-key-plan"></i>the approved budget</span>
+    <span class="muted">· hover a bar for details, click a row for the list behind it</span>
+  </div>
+
+  <?php // THE TWO FINAL BALANCES, as tiles under the bars. The sign is spelled
+        // out, as on Budget vs Expenses. The TINT is on these two and nowhere
+        // else (David, 2026-10-12: the colour goes on "just the final balance
+        // number"): amber while not settled, green once it really is over.
+        // $finalClass is computed once so the two can never disagree. ?>
   <?php $finalClass = $isFinal ? 'tile-final' : 'tile-pending'; ?>
-  <div class="<?= $finalClass ?>"><span class="muted small">Final balance — invoiced</span>
-    <strong class="<?= $finalVsInvoiced !== null && $finalVsInvoiced < 0 ? 'err' : '' ?>">
-      <?= $finalVsInvoiced === null ? '—' : e(fmt_money_plain(abs($finalVsInvoiced), $cur)) ?></strong>
-    <?php if ($finalVsInvoiced === null): ?>
-      <span class="muted small">no approved budget yet</span>
-    <?php elseif ($finalVsInvoiced < 0): ?>
-      <span class="err small">OVER BUDGET</span>
-    <?php else: ?>
-      <span class="muted small">approved less everything billed</span>
-    <?php endif; ?></div>
-  <div class="<?= $finalClass ?>"><span class="muted small">Final balance — paid</span>
-    <strong class="<?= $finalVsPaid !== null && $finalVsPaid < 0 ? 'err' : '' ?>">
-      <?= $finalVsPaid === null ? '—' : e(fmt_money_plain(abs($finalVsPaid), $cur)) ?></strong>
-    <?php if ($finalVsPaid === null): ?>
-      <span class="muted small">no approved budget yet</span>
-    <?php elseif ($finalVsPaid < 0): ?>
-      <span class="err small">OVER BUDGET</span>
-    <?php else: ?>
-      <span class="<?= $isFinal ? 'ok' : 'muted' ?> small">
-        <?= $isFinal ? 'FINAL' : e($finalWhy) ?></span>
-    <?php endif; ?></div>
+  <div class="mb-finals">
+    <div class="<?= $finalClass ?>">
+      <div><span class="muted small">Final balance — invoiced</span>
+        <?php if ($finalVsInvoiced === null): ?>
+          <span class="muted small">no approved budget yet</span>
+        <?php elseif ($finalVsInvoiced < 0): ?>
+          <span class="err small">OVER BUDGET</span>
+        <?php else: ?>
+          <span class="muted small">approved less everything invoiced</span>
+        <?php endif; ?></div>
+      <strong class="<?= $finalVsInvoiced !== null && $finalVsInvoiced < 0 ? 'err' : '' ?>">
+        <?= $finalVsInvoiced === null ? '—' : e(fmt_money_plain(abs($finalVsInvoiced), $cur)) ?></strong>
+    </div>
+    <div class="<?= $finalClass ?>">
+      <div><span class="muted small">Final balance — paid</span>
+        <?php if ($finalVsPaid === null): ?>
+          <span class="muted small">no approved budget yet</span>
+        <?php elseif ($finalVsPaid < 0): ?>
+          <span class="err small">OVER BUDGET</span>
+        <?php else: ?>
+          <span class="<?= $isFinal ? 'ok' : 'muted' ?> small"><?= $isFinal ? 'FINAL' : e($finalWhy) ?></span>
+        <?php endif; ?></div>
+      <strong class="<?= $finalVsPaid !== null && $finalVsPaid < 0 ? 'err' : '' ?>">
+        <?= $finalVsPaid === null ? '—' : e(fmt_money_plain(abs($finalVsPaid), $cur)) ?></strong>
+    </div>
+    <?php // PAID INVOICES (David, 2026-12-15: "include a card stating all the paid
+          // invoices and the amount"). The same $paid the Invoiced bar shows as
+          // paid, and the count of the same invoices, so the two always agree.
+          // Opens the Invoices tab: it has no paid-only filter to land on. ?>
+    <a class="mb-paid-card" href="?project=<?= $projectId ?>&amp;tab=invoices">
+      <div><span class="muted small">Paid invoices</span>
+        <span class="muted small"><?= (int)$mbPaidN ?> invoice<?= (int)$mbPaidN === 1 ? '' : 's' ?> paid</span></div>
+      <strong><?= e(fmt_money_plain($paid, 'USD')) ?></strong>
+    </a>
+  </div>
 </div>
 
-<?php // Said once, under the strip, because the pair invites exactly this
-      // question and David asked it himself: the figure is not final until the
-      // last invoice is in AND settled. ?>
-<p class="muted small">
-  <strong>Final balance</strong> is the approved production budget less what the show has
-  actually cost — against everything <em>invoiced</em>, and against what has actually been
-  <em>paid</em>. The two meet when the last invoice is settled. Both tiles stay
-  <span class="tile-pending" style="padding:1px 5px;border-radius:3px;">amber</span> until every
-  staffed position has been invoiced and nothing is outstanding, then turn
-  <span class="tile-final" style="padding:1px 5px;border-radius:3px;">green</span>.
-  <?php if (!$isFinal && $billed > 0 && $slotsAwaiting > 0): ?>
-    Right now <?= (int)$slotsAwaiting ?> staffed position<?= $slotsAwaiting === 1 ? ' has' : 's have' ?>
-    no invoice against <?= $slotsAwaiting === 1 ? 'it' : 'them' ?> — the
-    <a href="?project=<?= $projectId ?>&amp;tab=invoices">Invoices tab</a> is where they go.
-  <?php endif; ?>
-</p>
+<?php // The "Final balance is the approved production budget less…" paragraph that
+      // sat here was removed (David, 2026-12-15: "delete this text"). The tiles
+      // say what they are; 'N positions not invoiced yet' is on the paid tile. ?>
 
 <?php foreach ($fxNotes as $n): ?>
   <div class="flash <?= strpos($n, 'Could not') === 0 || strpos($n, 'could not') !== false ? 'flash-warn' : 'flash-ok' ?>"><?= e($n) ?></div>
@@ -847,18 +1106,20 @@ if ($configured && $dbError === null) {
       $fxUnfixed = array_values(array_diff(fx_project_currencies($proj, $invoices), array_keys($fxRates)));
       if ($fxUnfixed): ?>, and <strong><?= e(implode(', ', $fxUnfixed)) ?></strong> has no exchange rate
       fixed for this project yet<?php endif; ?>, so these totals simply add the numbers together.
-    <strong>Treat the current forecast cost as indicative until that is resolved</strong>:
+    <strong>Treat the expense projection as indicative until that is resolved</strong>:
     <?= fx_available() ? 'fix a rate under Exchange rates below.'
                        : 'import <code>finance_install_11.sql</code> into the finance database to fix one.' ?>
   </div>
 <?php endif; ?>
 
+<?php // The rest of "Is the money on track": the sign-off note and the department
+      // table, under The money (see the heading and card at the top of the tab). ?>
 <?php if ($stepVar) render_step_variance($stepVar); ?>
 
 <?php // "Where the show is", "Cost to date" (with its notes on contracts, missing rates
       // and flat fees, and the person-by-person arithmetic) and "Cost by phase" were here.
       // Removed from the Overview (David, 2026-11-17: "let's remove all this from the
-      // finance overview"): "Is the money on track" above is the Overview now. ?>
+      // finance overview"): "Is the money on track" is the Overview now. ?>
 
 
 <h3 id="budget-form">Approved production budget</h3>
@@ -1026,8 +1287,10 @@ endif; ?>
 
 
 <?php
-// ---- ABOVE the table, deliberately ------------------------------------------
+// ---- Worked out here, DRAWN AT THE FOOT of the tab since 2026-12-01 ----------
 //
+// (David asked for it at the bottom again on 2026-12-01; the note below is why
+// it had been moved up, kept for the record.)
 // This sat below the projection until 2026-08-17, and David could not find it:
 // the table it followed runs to forty-odd rows on a real show, so the one block
 // that says whether the budget is DELIVERABLE was permanently past the fold.
@@ -1127,109 +1390,6 @@ try {
 }
 ?>
 
-<h3>Minimum against ideal</h3>
-
-<p class="muted small">
-  Two numbers from opposite directions. <strong>Minimum</strong> is what the plan demands of one
-  person per day: the department's work spread over the working days from its start to its deadline,
-  divided by the people on it, the same figure Dates &amp; headcount shows. It is arithmetic and
-  <strong>not editable</strong>. <strong>Ideal</strong> is what this project says that work actually
-  takes, its days per item on
-  <a href="wizard.php?project=<?= $projectId ?>&amp;step=6">Dates &amp; headcount</a>.
-</p>
-
-<?php if (!$quotaRows): ?>
-  <div class="empty-state">
-    <p>This project has no departments yet, so there is nothing to compare.</p>
-  </div>
-<?php else: ?>
-
-  <?php if ($quotaOver > 0): ?>
-    <div class="flash flash-err">
-      <strong><?= $quotaOver ?> department<?= $quotaOver === 1 ? '' : 's' ?></strong>
-      <?= $quotaOver === 1 ? 'demands' : 'demand' ?> a pace above this project's ideal. That is not
-      an ambitious plan, it is one the people on it are not expected to hit. The three fixes are
-      more people, more time, or less work, and all three land on this page.
-    </div>
-  <?php endif; ?>
-
-  <?php
-  // ⚠ NO .grid-scroll WRAPPER — that is what stopped the header sticking.
-  // overflow-x:auto makes the div the nearest scrolling ancestor, and
-  // position:sticky sticks to THAT box, not the page. The box itself never
-  // scrolls vertically, so the header looked frozen rather than stuck. Same
-  // fix as standards.php the same day: drop the wrapper, give the table a
-  // colgroup so it lays out in the page width without needing one.
-  ?>
-  <table class="grid-table quota-compare-table">
-    <colgroup>
-      <col style="width:16%"> <?php // Step ?>
-      <col style="width:12%"> <?php // Covers ?>
-      <col style="width:10%"> <?php // Work ?>
-      <col style="width:8%">  <?php // People ?>
-      <col style="width:12%"> <?php // Minimum / person / day ?>
-      <col style="width:12%"> <?php // Ideal / person / day ?>
-      <col style="width:30%"> <?php // Verdict ?>
-    </colgroup>
-    <thead>
-      <tr>
-        <th>Department</th><th>Covers</th>
-        <th class="num">Work</th>
-        <th class="num">People</th>
-        <th class="num">Minimum / person / day</th>
-        <th class="num">Ideal / person / day</th>
-        <th>Verdict</th>
-      </tr>
-    </thead>
-    <tbody>
-    <?php foreach ($quotaRows as $q):
-      $qq = $q['q']; $over = $q['over'];
-      $cls = ($over === null) ? '' : ($over > 1.05 ? 'err' : ($over < 0.95 ? 'ok' : 'muted')); ?>
-      <tr class="<?= $over !== null && $over > 1.05 ? 'has-problem' : '' ?>">
-        <td class="wf-name">
-          <span class="dot" style="background:<?= e($q['step']['color'] ?: '#ccc') ?>"></span><?= e($q['step']['name']) ?>
-        </td>
-        <td class="muted small">
-          <?= e(applies_to_phrase($q['step']['applies_to'], $q['step']['applies_to_asset_type'] ?? null)) ?>
-        </td>
-        <?php // The work this step actually covers, after coverage — the same
-              // figure the Dates & headcount screen shows in its Work column. ?>
-        <td class="num"><?= e(fmt_num((float)($qq['units'] ?? 0), 1)) ?>
-          <div class="muted small"><?= e($qq['unit_label'] ?? '') ?></div></td>
-        <td class="num muted"><?= !empty($qq['headcount']) ? e(fmt_num((float)$qq['headcount'], 1)) : '—' ?></td>
-        <td class="num <?= $cls ?>">
-          <?= $q['min_per_artist'] !== null ? e(fmt_num($q['min_per_artist'], 2)) : '<span class="muted">—</span>' ?>
-        </td>
-        <td class="num"><?= $q['ideal_per_day'] !== null ? e(fmt_num($q['ideal_per_day'], 2)) : '—' ?></td>
-        <td class="small">
-          <?php if ($over === null): ?>
-            <?php // Whatever stopped the pace being worked out: no deadline, no
-                  // people, a deadline before the start. Said as the quota says it,
-                  // not as one guess that was only right for the first of those. ?>
-            <span class="muted"><?= e((string)($qq['problems'][0] ?? 'There is no pace to compare yet.')) ?></span>
-          <?php elseif ($over > 1.05): ?>
-            <span class="err">Asks for <?= e(fmt_num(($over - 1) * 100, 0)) ?>% more than the ideal.</span>
-          <?php elseif ($over < 0.95): ?>
-            <span class="ok">Comfortable, <?= e(fmt_num((1 - $over) * 100, 0)) ?>% under the ideal.</span>
-          <?php else: ?>
-            <span class="muted">Right at the ideal.</span>
-          <?php endif; ?>
-        </td>
-      </tr>
-    <?php endforeach; ?>
-    </tbody>
-  </table>
-
-  <p class="muted small">
-    The minimum here is the one on
-    <a href="wizard.php?project=<?= $projectId ?>&amp;step=6">Dates &amp; headcount</a>, over each
-    department's own dates, so the two cannot disagree. The
-    <a href="dashboard.php?project=<?= $projectId ?>">production dashboard</a> asks the other
-    question, what the work still left needs from today, and on a department that is running late that
-    is the number that goes red first.
-  </p>
-
-<?php endif; ?>
 
 <?php
 // WHERE THE DAYS CAME FROM, said in one line rather than left to be worked out
@@ -1296,20 +1456,6 @@ if ($retakePct <= 0):
     per item, so these figures already include revision time.
   </p>
 <?php endif; ?>
-<p class="muted small">
-  Laid out like <code>RTC_ExpenseProjection_v01.xlsx</code>: <strong>one row per person</strong>,
-  grouped by phase with subtotals. Two artists in a department are two rows, because they are two
-  people who each get paid. Person-days come from the same <code>step_quota()</code> the dashboard
-  and the CSV export use; the rate comes from each person's page.
-  <strong>Computed every time this page loads</strong>, never stored, so it cannot disagree with the plan.
-  <br><strong>A rate belongs to the PERSON, not to this row or this project.</strong> Type one in the
-  Rate column and it saves against them everywhere, the other rows they appear on here, and every
-  future show they are booked on. A rate set on a <em>slot</em> is the exception: a slot exists only
-  on this project, so its rate goes when the slot does.
-  <br><strong>Many at once:</strong> tick rows (or a whole phase, or a whole role), type one
-  rate in the bar and apply. If the ticks include real people you are asked first, because of the
-  rule above.
-</p>
 
 <?php if (!$proj['rows']): ?>
   <p class="muted">No departments yet.</p>
@@ -1338,33 +1484,57 @@ if ($retakePct <= 0):
     <button type="button" class="secondary" id="bulk-clear">Unselect all</button>
     <span class="bulk-apply">
       <input name="day_rate" inputmode="decimal" size="6" placeholder="rate" aria-label="Rate for the selected rows">
+      <select name="rate_unit" aria-label="Unit for the selected rows" class="rate-unit-pick">
+        <option value="auto">per second on seconds Departments, else per day</option>
+        <option value="day">per day</option>
+        <option value="second">per second</option>
+      </select>
       <button type="submit">Apply to selection</button>
     </span>
-    <span class="muted small">The rate is in USD. Each row keeps its unit (day or second); a contract in another
-      currency is converted at this project's fixed rate.</span>
+    <span class="muted small">The rate is in USD; a contract in another currency is converted at this project's
+      fixed rate. The first choice follows the pipeline: a Department ticked "seconds" is paid per second.</span>
   </form>
 
+  <?php // A hover "i" for a column header (.info-tip in assets/style.css). $right
+        // opens it leftwards, for the columns near the table's right edge. ?>
+  <?php $colTip = function (string $what, string $html, bool $right = false): string {
+      return '<span class="info-tip' . ($right ? ' info-tip-left' : '') . '" tabindex="0" aria-label="About '
+           . e($what) . '"><span class="info-tip-i">i</span><span class="info-tip-body" role="tooltip">'
+           . $html . '</span></span>';
+  }; ?>
   <div class="grid-scroll">
   <table class="proj-table">
     <thead>
       <tr>
         <th>Role / Position</th><th>Artist</th><th>Rate</th>
-        <th class="num">Days</th><th class="num">Months</th><th class="num">Projected</th>
+        <th class="num">Days</th><th class="num">Months</th><th class="num">Projected<?= $colTip('Projected', '<strong>Projected</strong> is this person\'s days times their rate. '
+          . '<strong>Months</strong> is days ÷ ' . (int)DAYS_PER_MONTH . ', the working days in a month. '
+          . 'A day is ' . e(fmt_num($proj['hours_per_day'], 1)) . ' hours on this project. Worked out every time the page loads, never stored.') ?></th>
         <?php // Says WHOLE STEP because it is the one column here that is not
               // per-row: Days, Months and Projected are all one person's share,
               // and reading this as theirs too is what made the export charge
               // every animator for all of the footage. ?>
         <th class="num" title="The department's total. Days, Months and Projected are one person's share of it.">Units
           <span class="muted">(department)</span></th>
-        <th class="num">Actual days</th>
-        <th class="num" title="The days logged, at this row's rate. What the work done is worth, not what was invoiced.">Logged
-          <span class="muted">× rate</span></th>
-        <th class="num">Actual</th>
-        <th class="num">Difference</th>
+        <th class="num">Actual days<?= $colTip('Actual days', '<strong>Actual days</strong> is the time logged by this '
+          . 'person in this department. <em>+ days</em> logs days for them here with no task, adding to what they '
+          . 'logged (it counts on their statement too).', true) ?></th>
+        <th class="num">Logged
+          <span class="muted">× rate</span><?= $colTip('Logged × rate', '<strong>Logged × rate</strong> is the actual days at '
+          . 'this row\'s rate: what the work done so far is worth. An estimate beside the invoices, never counted in '
+          . 'Actual or Difference. A flat fee or a per-second rate has no days to price.', true) ?></th>
+        <th class="num">Actual<?= $colTip('Actual', '<strong>Actual</strong> comes from the invoices attached to this '
+          . 'position, not from days times a rate. A dash means nothing was invoiced, which is not the same as free. '
+          . 'Invoices that name no position are not in it.', true) ?></th>
+        <th class="num">Difference<?= $colTip('Difference', '<strong>Difference</strong> is projected minus actual: '
+          . 'green means it cost less than planned. On a subtotal it is the whole phase\'s projection minus what has '
+          . 'been invoiced so far, so it also counts the rows nobody has invoiced yet.', true) ?></th>
         <?php // David, 2026-11-04: "a check mark to state if the artist or account
               // has already finished worked and so we can say the difference
               // between actual vs projected is final". ?>
-        <th title="Tick when this person has finished on this position: no more invoices are expected, so its Difference is final.">Done</th>
+        <th>Done<?= $colTip('Done', 'Tick <strong>Done</strong> when somebody has finished on this position: '
+          . 'no more invoices are expected, so its Difference is marked <em>final</em>. A subtotal is final once '
+          . 'every row in it is done.', true) ?></th>
       </tr>
     </thead>
     <tbody>
@@ -1459,7 +1629,20 @@ if ($retakePct <= 0):
                        value="<?= $r['rate'] !== null ? e(fmt_num(round((float)($boxUsd ? $r['rate_usd'] : $r['rate']), 2), 2)) : '' ?>"
                        placeholder="set" aria-label="Day rate for <?= e((string)$r['artist']) ?>"
                        class="<?= $r['rate'] === null ? 'rate-unset' : '' ?>">
-                <span class="muted"><?= e($boxUsd ? 'USD' : ($r['currency'] ?: 'USD')) ?> / <?= e($r['rate_unit'] ?: 'day') ?></span>
+                <?php // DAY OR SECOND (David, 2026-12-14). With no rate yet, a row on a
+                      // Department measured in seconds starts on "second": the
+                      // pipeline decides, the picker overrides. An hourly or flat
+                      // contract shows its own unit as a third choice, so opening
+                      // the row never quietly turns it into days. ?>
+                <?php $secDept = !empty($r['step']['tracks_seconds']);
+                      $unitNow = $r['rate'] !== null ? (string)($r['rate_unit'] ?: 'day') : ($secDept ? 'second' : 'day'); ?>
+                <span class="muted"><?= e($boxUsd ? 'USD' : ($r['currency'] ?: 'USD')) ?> /</span>
+                <select name="rate_unit" class="rate-unit-pick" onchange="this.form.submit()"
+                        aria-label="Unit of the rate for <?= e((string)$r['artist']) ?>">
+                  <?php foreach (array_unique(['day', 'second', $unitNow]) as $u): ?>
+                    <option value="<?= e($u) ?>" <?= $u === $unitNow ? 'selected' : '' ?>><?= e($u) ?></option>
+                  <?php endforeach; ?>
+                </select>
                 <?php if (!empty($r['own_position'])): ?>
                   <div class="muted small" title="This position has its own contract on this show; the box changes it here only">own contract</div>
                 <?php endif; ?>
@@ -1614,6 +1797,44 @@ if ($retakePct <= 0):
               ? e(number_format($proj['total'] - $proj['actual_total'], 2)) : '—' ?></th>
         <th></th>
       </tr>
+      <?php // Studio days counted into the total (David, 2026-12-01: "we need to
+            // include the studio days in the total budget"). The days are their own
+            // block below, not a position, so they join here at the foot only. ?>
+      <?php if (!empty($proj['studio_total'])): ?>
+      <tr>
+        <?php // Named "Studio fixed cost", with the days booked on Dates & headcount
+              // in the Days and Months columns (David, 2026-12-01). ?>
+        <?php $sdDays = (float)($proj['studio']['planned_days'] ?? 0);
+              // Actual days, Logged × rate and Actual too (David, 2026-12-01: "make
+              // sure we're reflecting the logged x rate and actual expense"). The
+              // studio has no invoices: what is charged is the time leadership logs
+              // (2026-11-24), so its Actual IS logged days × the studio day rate.
+              $sdLoggedDays = (float)($proj['studio']['logged_days'] ?? 0);
+              $sdActual     = (float)($proj['studio']['logged_value'] ?? 0);
+              $allActual    = (float)$proj['actual_total'] + $sdActual;
+              $allTotal     = (float)$proj['total'] + (float)$proj['studio_total']; ?>
+        <th colspan="3" class="muted">+ Studio fixed cost <a href="#studio-days" class="small">(below)</a></th>
+        <th class="num"><?= $sdDays > 0 ? e(fmt_num($sdDays, 1)) : '—' ?></th>
+        <th class="num"><?= $sdDays > 0 ? e(fmt_num($sdDays / DAYS_PER_MONTH, 2)) : '—' ?></th>
+        <th class="num"><?= e(fmt_money_plain($proj['studio_total'], 'USD')) ?></th>
+        <th></th>
+        <th class="num"><?= $sdLoggedDays > 0 ? e(fmt_num($sdLoggedDays, 1)) : '—' ?></th>
+        <th class="num muted"><?= $sdActual > 0 ? e(number_format($sdActual, 2)) : '—' ?></th>
+        <th class="num"><?= $sdActual > 0 ? e(number_format($sdActual, 2)) : '—' ?></th>
+        <th class="num"><?= $sdActual > 0 ? e(number_format((float)$proj['studio_total'] - $sdActual, 2)) : '—' ?></th>
+        <th></th>
+      </tr>
+      <tr>
+        <th colspan="5">Total projected, people and studio fixed cost</th>
+        <th class="num"><?= e(fmt_money_plain($allTotal, $proj['currency'])) ?></th>
+        <th></th><th></th>
+        <th class="num muted"><?php $allLogged = (float)($proj['logged_total'] ?? 0) + $sdActual; ?>
+          <?= $allLogged > 0 ? e(number_format($allLogged, 2)) : '—' ?></th>
+        <th class="num"><?= $allActual > 0 ? e(number_format($allActual, 2)) : '—' ?></th>
+        <th class="num"><?= $allActual > 0 ? e(number_format($allTotal - $allActual, 2)) : '—' ?></th>
+        <th></th>
+      </tr>
+      <?php endif; ?>
     </tfoot>
   </table>
   </div>
@@ -1680,34 +1901,13 @@ if ($retakePct <= 0):
   }());
   </script>
 
-  <p class="muted small">
-    <strong>Months</strong> is days ÷ <?= (int)DAYS_PER_MONTH ?>, the working days in a month.
-    <strong>Actual days</strong> comes from time logged against that person in that department.
-    <strong>Logged × rate</strong> is those days at the row's rate: what the work done so far is
-    worth, an estimate beside the invoices, never counted in Actual or Difference. A flat fee or a
-    per-second rate has no days to price.
-    <strong>Actual cost comes from the invoices</strong> attached to that position, not from days
-    times a rate, which would be a second estimate rather than a fact. A dash in either means
-    nothing was recorded, which is not the same as it having been free.
-    <strong>Difference</strong> is projected minus actual: green means it cost less than planned.
-    On a subtotal it is the whole phase's projection minus what has been invoiced so far, so
-    it also counts the rows nobody has invoiced yet.
-    <strong>Actual days</strong> is what was logged; <em>+ days</em> logs days for that person in
-    that department from here, with no task, adding to what they logged (it counts on their statement too).
-    Tick <strong>Done</strong> when somebody has finished on a position: its Difference is then
-    marked <em>final</em>, and a subtotal is final once every row in it is done.
-    <?php if (!$doneReady): ?>
-      <span class="warn-text">The Done ticks need <code>finance_install_14.sql</code> imported into the
-      finance database first.</span>
-    <?php endif; ?>
-    <?php if ($unattached > 0): ?>
-      The actual total here counts only invoices attached to a position, so it is
-      <?= e(fmt_money_plain($unattached, $cur)) ?> lower than the <em>Invoiced</em> figure at the
-      top of the page. That gap is the unattached invoices, and it is a real difference rather
-      than a rounding error, the money is spent either way, it just belongs to no row.
-    <?php endif; ?>
-    A day is <?= e(fmt_num($proj['hours_per_day'], 1)) ?> hours on this project.
-  </p>
+  <?php // The column meanings live in the "i" beside each header now (David,
+        // 2026-12-01: "instead of having all this paragraph let's just have a
+        // small circle button"). Only a missing update is still said here. ?>
+  <?php if (!$doneReady): ?>
+    <p class="warn-text small">The Done ticks need <code>finance_install_14.sql</code> imported into the
+      finance database first.</p>
+  <?php endif; ?>
 
   <?php if ($proj['unpriced_days'] > 0): ?>
     <p class="flash flash-warn">
@@ -1728,16 +1928,60 @@ if ($retakePct <= 0):
   </p>
 <?php endif; ?>
 
+<?php // STUDIO DAYS (David, 2026-11-24): leadership at the studio day rate, booked
+      // on Dates & headcount. Its own block, not a row of the table above: it is
+      // nobody's position, and the table's subtotals are positions. ?>
+<?php if (!empty($proj['studio'])): $sd = $proj['studio']; ?>
+<h3 id="studio-days">Studio fixed cost</h3>
+<?php if (!empty($sd['error'])): ?>
+  <div class="flash flash-err">The studio fixed cost could not be worked out: <?= e($sd['error']) ?></div>
+<?php else: ?>
+  <table class="review-table">
+    <tr><th>Booked</th><th class="num">Logged</th><th class="num">Studio day rate</th>
+        <th class="num">Cost of the days booked</th><th class="num">Logged × rate</th><th class="num">In the forecast</th></tr>
+    <tr>
+      <td><a href="wizard.php?project=<?= (int)$projectId ?>&amp;step=6#studio-days"><?= e(fmt_num($sd['planned_days'], 1)) ?> days</a></td>
+      <td class="num<?= $sd['over_days'] > 0.05 ? ' err' : '' ?>"><?= e(fmt_num($sd['logged_days'], 1)) ?>
+        <?php if ($sd['over_days'] > 0.05): ?><span class="small">· <?= e(fmt_num($sd['over_days'], 1)) ?> over</span><?php endif; ?></td>
+      <td class="num"><?= $sd['rate'] !== null && $sd['priced'] ? e(fmt_money_plain((float)$sd['rate'], 'USD')) : '—' ?></td>
+      <td class="num"><?= $sd['planned_cost'] !== null ? e(fmt_money_plain((float)$sd['planned_cost'], 'USD')) : '—' ?></td>
+      <td class="num muted"><?= $sd['logged_value'] !== null ? e(fmt_money_plain((float)$sd['logged_value'], 'USD')) : '—' ?></td>
+      <td class="num"><strong><?= $sd['cost'] !== null ? e(fmt_money_plain((float)$sd['cost'], 'USD')) : '—' ?></strong></td>
+    </tr>
+  </table>
+  <p class="muted small">
+    <?php if (!$sd['set_up']): ?>
+      <span class="warn-text">Not priced yet: the studio day rate needs finance update 20.</span>
+    <?php elseif (!$sd['priced']): ?>
+      <span class="warn-text">Not priced yet: add the studio's fixed costs on <a href="finance.php#studio-costs">Studio finances</a>.</span>
+    <?php else: ?>
+      <?php if ($sd['unpriced_days'] > 0.05): ?>
+        <span class="warn-text"><?= e(fmt_num($sd['unpriced_days'], 1)) ?> of the days fall in
+          <?= e($sd['unpriced_text']) ?>, when <a href="finance.php#studio-costs">Studio finances</a> has no fixed
+          costs, so they are not priced and the cost leaves them out.</span><br>
+      <?php endif; ?>
+      The days booked, spread over the show's working days at each month's rate. Logged time is every hour
+      <?= $sd['member_names'] ? e(implode(', ', $sd['member_names'])) : 'leadership' ?> log on this show, on any task
+      (Desk time on the show, cards, departments): every salaried person except Junior, all priced at this show's
+      studio day rate whatever month it was logged. Once that passes the days booked, the extra days count too.
+      <?php if (!$sd['members']): ?>
+        <span class="warn-text">Nobody counts yet: tick Salaried for leadership on Users.</span>
+      <?php endif; ?>
+    <?php endif; ?>
+  </p>
+<?php endif; ?>
+<?php endif; ?>
+
 <h3>Other expenses <span class="muted">· <?= count($proj['other'] ?? []) ?></span></h3>
 
 <p class="muted small">
   Costs with no lane behind them, software seats, render or cloud time, a music licence, stock,
   equipment, travel. The projection above is computed from departments and can only ever contain
   people; <strong>these are the rest of what a show spends</strong>, and they count toward the
-  Current forecast cost and Budget variance at the top of this page.
+  Expense projection and Budget vs Expenses at the top of this page.
   <br>
-  <strong>An invoice is a person billing you; an expense is everything that is not somebody's
-  time.</strong> Put a freelancer's bill in Invoices below and a vendor's in here, and the two can
+  <strong>An invoice is a person charging you for their time; an expense is everything that is
+  not somebody's time.</strong> Put a freelancer's invoice in Invoices below and a vendor's in here, and the two can
   never double-count the same money.
 </p>
 
@@ -1745,7 +1989,7 @@ if ($retakePct <= 0):
   <div class="flash flash-warn">
     Other expenses need <code>finance_install_05.sql</code>, which hasn't been imported into the
     finance database yet. Until it is, this section cannot record anything, and
-    <strong>Current forecast cost and Budget variance above are people only</strong>.
+    <strong>Expense projection and Budget vs Expenses above are people only</strong>.
   </div>
 <?php else: ?>
 
@@ -1827,6 +2071,9 @@ if ($retakePct <= 0):
     <p class="summary-line">
       <strong><?= e(number_format($proj['total'], 2)) ?></strong> people
       + <strong><?= e(number_format($proj['other_total'], 2)) ?></strong> other
+      <?php if (!empty($proj['studio_total'])): ?>
+        + <strong><?= e(number_format($proj['studio_total'], 2)) ?></strong> studio fixed cost
+      <?php endif; ?>
       = <strong><?= e(fmt_money_plain($grandTotal, $proj['currency'])) ?></strong> projected
       <?php if ($budgetAmount !== null): ?>
         against a <?= e(fmt_money_plain($budgetAmount, $cur)) ?> budget
@@ -1912,6 +2159,114 @@ if ($retakePct <= 0):
     }
     </script>
   <?php endif; ?>
+<?php endif; ?>
+
+<?php // MINIMUM AGAINST IDEAL, at the foot of the tab since 2026-12-01 (David:
+      // "let's move this part to the bottom of the page"). It was moved to the
+      // top on 2026-08-17 because it got lost below the table; David now wants
+      // the cost first. Its figures are worked out above ($quotaRows). ?>
+<h3>Minimum against ideal</h3>
+
+<p class="muted small">
+  Two numbers from opposite directions. <strong>Minimum</strong> is what the plan demands of one
+  person per day: the department's work spread over the working days from its start to its deadline,
+  divided by the people on it, the same figure Dates &amp; headcount shows. It is arithmetic and
+  <strong>not editable</strong>. <strong>Ideal</strong> is what this project says that work actually
+  takes, its days per item on
+  <a href="wizard.php?project=<?= $projectId ?>&amp;step=6">Dates &amp; headcount</a>.
+</p>
+
+<?php if (!$quotaRows): ?>
+  <div class="empty-state">
+    <p>This project has no departments yet, so there is nothing to compare.</p>
+  </div>
+<?php else: ?>
+
+  <?php if ($quotaOver > 0): ?>
+    <div class="flash flash-err">
+      <strong><?= $quotaOver ?> department<?= $quotaOver === 1 ? '' : 's' ?></strong>
+      <?= $quotaOver === 1 ? 'demands' : 'demand' ?> a pace above this project's ideal. That is not
+      an ambitious plan, it is one the people on it are not expected to hit. The three fixes are
+      more people, more time, or less work, and all three land on this page.
+    </div>
+  <?php endif; ?>
+
+  <?php
+  // ⚠ NO .grid-scroll WRAPPER — that is what stopped the header sticking.
+  // overflow-x:auto makes the div the nearest scrolling ancestor, and
+  // position:sticky sticks to THAT box, not the page. The box itself never
+  // scrolls vertically, so the header looked frozen rather than stuck. Same
+  // fix as standards.php the same day: drop the wrapper, give the table a
+  // colgroup so it lays out in the page width without needing one.
+  ?>
+  <table class="grid-table quota-compare-table">
+    <colgroup>
+      <col style="width:16%"> <?php // Step ?>
+      <col style="width:12%"> <?php // Covers ?>
+      <col style="width:10%"> <?php // Work ?>
+      <col style="width:8%">  <?php // People ?>
+      <col style="width:12%"> <?php // Minimum / person / day ?>
+      <col style="width:12%"> <?php // Ideal / person / day ?>
+      <col style="width:30%"> <?php // Verdict ?>
+    </colgroup>
+    <thead>
+      <tr>
+        <th>Department</th><th>Covers</th>
+        <th class="num">Work</th>
+        <th class="num">People</th>
+        <th class="num">Minimum / person / day</th>
+        <th class="num">Ideal / person / day</th>
+        <th>Verdict</th>
+      </tr>
+    </thead>
+    <tbody>
+    <?php foreach ($quotaRows as $q):
+      $qq = $q['q']; $over = $q['over'];
+      $cls = ($over === null) ? '' : ($over > 1.05 ? 'err' : ($over < 0.95 ? 'ok' : 'muted')); ?>
+      <tr class="<?= $over !== null && $over > 1.05 ? 'has-problem' : '' ?>">
+        <td class="wf-name">
+          <span class="dot" style="background:<?= e($q['step']['color'] ?: '#ccc') ?>"></span><?= e($q['step']['name']) ?>
+        </td>
+        <td class="muted small">
+          <?= e(applies_to_phrase($q['step']['applies_to'], $q['step']['applies_to_asset_type'] ?? null)) ?>
+        </td>
+        <?php // The work this step actually covers, after coverage — the same
+              // figure the Dates & headcount screen shows in its Work column. ?>
+        <td class="num"><?= e(fmt_num((float)($qq['units'] ?? 0), 1)) ?>
+          <div class="muted small"><?= e($qq['unit_label'] ?? '') ?></div></td>
+        <td class="num muted"><?= !empty($qq['headcount']) ? e(fmt_num((float)$qq['headcount'], 1)) : '—' ?></td>
+        <td class="num <?= $cls ?>">
+          <?= $q['min_per_artist'] !== null ? e(fmt_num($q['min_per_artist'], 2)) : '<span class="muted">—</span>' ?>
+        </td>
+        <td class="num"><?= $q['ideal_per_day'] !== null ? e(fmt_num($q['ideal_per_day'], 2)) : '—' ?></td>
+        <td class="small">
+          <?php if ($over === null): ?>
+            <?php // Whatever stopped the pace being worked out: no deadline, no
+                  // people, a deadline before the start. Said as the quota says it,
+                  // not as one guess that was only right for the first of those. ?>
+            <span class="muted"><?= e((string)($qq['problems'][0] ?? 'There is no pace to compare yet.')) ?></span>
+          <?php elseif ($over > 1.05): ?>
+            <span class="err">Asks for <?= e(fmt_num(($over - 1) * 100, 0)) ?>% more than the ideal.</span>
+          <?php elseif ($over < 0.95): ?>
+            <span class="ok">Comfortable, <?= e(fmt_num((1 - $over) * 100, 0)) ?>% under the ideal.</span>
+          <?php else: ?>
+            <span class="muted">Right at the ideal.</span>
+          <?php endif; ?>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+
+  <p class="muted small">
+    The minimum here is the one on
+    <a href="wizard.php?project=<?= $projectId ?>&amp;step=6">Dates &amp; headcount</a>, over each
+    department's own dates, so the two cannot disagree. The
+    <a href="dashboard.php?project=<?= $projectId ?>">production dashboard</a> asks the other
+    question, what the work still left needs from today, and on a department that is running late that
+    is the number that goes red first.
+  </p>
+
 <?php endif; ?>
 
 <?php endif; ?>
@@ -2405,14 +2760,14 @@ function invAddRows() {
     <div class="inline-form stmt-filter-bar" id="stmtFilter" hidden>
       <label>Artist <input type="search" id="stmtFilterName" placeholder="Search by name" autocomplete="off"></label>
       <label>Position
-        <select id="stmtFilterPos"><option value="">All positions</option></select></label>
+        <select id="stmtFilterPos" data-multi data-multi-label=""><option value="">All positions</option></select></label>
       <label>Rate
-        <select id="stmtFilterRate"><option value="">Any rate</option>
+        <select id="stmtFilterRate" data-multi data-multi-label=""><option value="">Any rate</option>
           <option value="day">Per day</option><option value="hour">Per hour</option>
           <option value="second">Per second</option><option value="flat">Flat fee</option>
         </select></label>
       <label>Status
-        <select id="stmtFilterStatus"><option value="">All</option>
+        <select id="stmtFilterStatus" data-multi data-multi-label=""><option value="">All</option>
           <option value="left">Left to invoice</option>
           <option value="over">Invoiced ahead of logged</option>
           <option value="nolog">Nothing logged</option>
@@ -2556,28 +2911,41 @@ function invAddRows() {
       function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
       function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
+      // Position, Rate and Status pick several, with Include / Exclude (David,
+      // 2026-11-20): assets/multi-filter.js. A row passes on ANY ticked, or
+      // NONE under Exclude. A plain dropdown still works without it.
+      var MF = window.MultiFilter || {
+        state: function (el) { return { values: el.value ? [el.value] : [], exclude: false }; },
+        matches: function (el, v, same) { return !el.value || (same ? same(el.value, v) : el.value === v); },
+        set: function (el, v) { el.value = v[0] || ''; }, clear: function (el) { el.value = ''; }
+      };
+      function statusIs(status, tr) {
+        var left = num(tr, 'left'), due = num(tr, 'due');
+        if (status === 'left') return left !== null && left > 0;
+        // Left to invoice never goes below zero since 2026-11-11 (it is
+        // the work still to do), so over-invoiced is the "ahead of
+        // logged" case: more invoiced than the logged time has earned.
+        if (status === 'over') return due !== null && num(tr, 'inv') > due + 0.005;
+        if (status === 'nolog') return !(num(tr, 'hours') > 0) && !(num(tr, 'secs') > 0);
+        // Settled: nothing left to invoice, something earned, and all of
+        // it invoiced. Somebody with nothing earned yet is not settled.
+        if (status === 'settled') return left !== null && left === 0 && due !== null && due > 0 && num(tr, 'inv') >= due - 0.005;
+        return true;
+      }
       function apply(persist) {
-        var q = nameIn.value.trim().toLowerCase(), pos = posSel.value, rate = rateSel.value, status = statusSel.value, when = whenSel.value;
+        var q = nameIn.value.trim().toLowerCase(), when = whenSel.value;
+        var pos = MF.state(posSel).values.length, rate = MF.state(rateSel).values.length,
+            status = MF.state(statusSel).values.length;
         dateIn.hidden = when !== 'date';
         var on = when === 'today' ? today() : (when === 'date' ? dateIn.value : '');
         var shown = [];
         rows.forEach(function (tr) {
           var ok = true;
           if (q && (tr.getAttribute('data-name') || '').toLowerCase().indexOf(q) === -1) ok = false;
-          if (ok && pos && ('|' + tr.getAttribute('data-positions') + '|').indexOf('|' + pos + '|') === -1) ok = false;
-          if (ok && rate && (' ' + tr.getAttribute('data-units') + ' ').indexOf(' ' + rate + ' ') === -1) ok = false;
-          if (ok && status) {
-            var left = num(tr, 'left'), due = num(tr, 'due');
-            if (status === 'left') ok = left !== null && left > 0;
-            // Left to invoice never goes below zero since 2026-11-11 (it is
-            // the work still to do), so over-invoiced is the "ahead of
-            // logged" case: more invoiced than the logged time has earned.
-            else if (status === 'over') ok = due !== null && num(tr, 'inv') > due + 0.005;
-            else if (status === 'nolog') ok = !(num(tr, 'hours') > 0) && !(num(tr, 'secs') > 0);
-            // Settled: nothing left to invoice, something earned, and all of
-            // it invoiced. Somebody with nothing earned yet is not settled.
-            else if (status === 'settled') ok = left !== null && left === 0 && due !== null && due > 0 && num(tr, 'inv') >= due - 0.005;
-          }
+          // A person on two steps holds two positions and is paid in two units.
+          if (ok && pos) ok = MF.matches(posSel, (tr.getAttribute('data-positions') || '').split('|').filter(Boolean));
+          if (ok && rate) ok = MF.matches(rateSel, (tr.getAttribute('data-units') || '').split(' ').filter(Boolean));
+          if (ok && status) ok = MF.matches(statusSel, tr, function (st, row) { return statusIs(st, row); });
           // On the show on a date: inside their Dates. A missing end is open,
           // so a row with no dates at all (salaried, say) is never hidden.
           if (ok && on) {
@@ -2612,14 +2980,20 @@ function invAddRows() {
             + '<td class="num"><strong>' + cell('inv') + '</strong></td>'
             + '<td class="num"><strong>' + cell('left') + '</strong></td><td></td></tr>';
         }
-        if (persist) save({ q: nameIn.value, pos: pos, rate: rate, status: status, when: when, date: dateIn.value });
+        var kept = function (el) { var s = MF.state(el); return s.values.length ? { v: s.values, x: s.exclude } : ''; };
+        if (persist) save({ q: nameIn.value, pos: kept(posSel), rate: kept(rateSel), status: kept(statusSel), when: when, date: dateIn.value });
       }
 
       var s = load();
       nameIn.value = s.q || '';
-      if (s.pos && posSeen[s.pos]) posSel.value = s.pos;
-      if (s.rate && rateSel.querySelector('option[value="' + s.rate + '"]')) rateSel.value = s.rate;
-      if (s.status) statusSel.value = s.status;
+      // Kept as { v, x } since 2026-11-20; an older entry is one string.
+      function restore(el, k) {
+        var p = typeof k === 'string' ? { v: k ? [k] : [], x: false } : (k || { v: [], x: false });
+        var have = Array.prototype.map.call(el.options, function (o) { return o.value; });
+        var v = (p.v || []).filter(function (x) { return x && have.indexOf(x) !== -1; });
+        if (v.length) MF.set(el, v, !!p.x);
+      }
+      restore(posSel, s.pos); restore(rateSel, s.rate); restore(statusSel, s.status);
       if (s.when) whenSel.value = s.when;
       dateIn.value = s.date || '';
       if (whenSel.value === 'date' && !dateIn.value) dateIn.value = today();
@@ -2632,7 +3006,7 @@ function invAddRows() {
       });
       clearA.addEventListener('click', function (e) {
         e.preventDefault();
-        nameIn.value = ''; posSel.value = ''; rateSel.value = ''; statusSel.value = ''; whenSel.value = ''; dateIn.value = '';
+        nameIn.value = ''; MF.clear(posSel); MF.clear(rateSel); MF.clear(statusSel); whenSel.value = ''; dateIn.value = '';
         apply(true);
       });
       bar.hidden = false;
@@ -2647,7 +3021,7 @@ function invAddRows() {
 
 <h3>The pool <span class="muted">— the show in days, not money</span></h3>
 
-<?php if (!$pool['days']['rows'] && !$pool['seconds']['rows']): ?>
+<?php if (!$pool['days']['rows'] && !$pool['seconds']['rows'] && empty($pool['days']['extra'])): ?>
   <?php // ⚠ AN EMPTY SCREEN HAS TO SAY WHY. Three different things produce no
         // pool at all, and "nothing here" would send somebody hunting through
         // four screens to find out which. ?>
@@ -2824,6 +3198,41 @@ function invAddRows() {
             — the pool assumes <?= (int)$r['slots'] ?></div>
         <?php endif; ?>
       </div>
+    </article>
+  <?php endforeach; ?>
+</div>
+<?php endif; ?>
+
+<?php // SUPERVISION AND STUDIO DAYS (David, 2026-11-24): days with no quota, in the
+      // pool's total above. Booked against logged, nothing else: no items, so no
+      // pace. Over budget is said the same three ways as on a department card. ?>
+<?php if (!empty($pool['days']['extra'])): ?>
+<h3>Supervision and studio days <span class="muted small">no quota, drawn down by logged time</span></h3>
+<div class="step-cards">
+  <?php foreach ($pool['days']['extra'] as $x): $over = $x['pool'] > 0 && $x['left'] < -0.05; ?>
+    <article class="step-card">
+      <div class="step-card-head">
+        <h4><?= e($x['name']) ?></h4>
+        <span class="unit-badge"><?= e($x['who']) ?></span>
+      </div>
+      <?php if ($over): ?>
+        <div class="mini-bar" style="display:flex" title="<?= e(fmt_num($x['used'], 1)) ?> days logged against <?= e(fmt_num($x['pool'], 1)) ?> booked">
+          <span style="width:<?= e(fmt_num($x['pool'] / $x['used'] * 100, 1)) ?>%;background:var(--step-default);border-radius:3px 0 0 3px"></span>
+          <span style="flex:1;background:var(--danger);border-left:2px solid var(--text);border-radius:0 3px 3px 0"></span>
+        </div>
+      <?php else: ?>
+        <div class="mini-bar"><span style="width:<?= e(fmt_num(min(100, $x['pct_used']), 1)) ?>%;background:var(--violet)"></span></div>
+      <?php endif; ?>
+      <div class="mini-num<?= $over ? ' err' : '' ?>"><?= e(fmt_num($x['used'], 1)) ?><span class="mini-total">/<?= e(fmt_num($x['pool'], 1)) ?> days</span></div>
+      <div class="muted small">
+        <?php if ($over): ?>
+          <span class="err"><?= e(fmt_num(abs($x['left']), 1)) ?> days over budget</span>
+        <?php else: ?>
+          <?= e(fmt_num(max(0, $x['left']), 1)) ?> days unused
+        <?php endif; ?>
+        <?php if ($x['rate'] !== null): ?> · <?= e(fmt_money_plain($x['rate'], $x['currency'])) ?> a day<?php endif; ?>
+      </div>
+      <?php if ($x['used'] <= 0): ?><div class="warn-text small">No time logged yet</div><?php endif; ?>
     </article>
   <?php endforeach; ?>
 </div>

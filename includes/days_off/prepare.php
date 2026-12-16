@@ -54,13 +54,19 @@ $nextMonth  = (clone $first)->modify('+1 month')->format('Y-m');
 // year, off the grid. 'all' is everybody in Anima, for the rare case.
 $show = (string)($_GET['show'] ?? $_POST['show'] ?? 'any');
 if ($show !== 'any' && $show !== 'all' && !ctype_digit($show)) $show = 'any';
-$dept = (string)($_GET['dept'] ?? $_POST['dept'] ?? '');
+// Department: several, or all but some (David, 2026-11-20, pick-several
+// filters). A filter_get() result; ?dept=Animation still means just Animation.
+$dept = filter_get('dept', array_key_exists('dept', $_GET) ? $_GET : $_POST);
 
 $selfQuery = function (array $over = []) use ($month, $show, $dept): string {
-    $q = array_merge(['tab' => 'days-off', 'm' => $month, 'show' => $show, 'dept' => $dept], $over);
+    $q = array_merge(['tab' => 'days-off', 'm' => $month, 'show' => $show], $over);
+    // `'dept' => ''` in $over is "drop the department filter".
+    $keepDept = !array_key_exists('dept', $over);
+    unset($q['dept']);
     $q = array_filter($q, function ($v) { return $v !== '' && $v !== null; });
     if (($q['show'] ?? '') === 'any') unset($q['show']);
-    return 'bookings.php?' . http_build_query($q);
+    $d = $keepDept ? filter_query('dept', $dept) : '';
+    return 'bookings.php?' . http_build_query($q) . ($d !== '' ? '&' . $d : '');
 };
 
 // --- saving: add, change, remove ---------------------------------------------
@@ -72,6 +78,24 @@ $selfQuery = function (array $over = []) use ($month, $show, $dept): string {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$mayEdit) {
         flash('err', 'Only Production can enter days off. Nothing was saved.');
+    } elseif (in_array((string)($_POST['action'] ?? ''), ['approve_carry', 'decline_carry'], true)) {
+        // Carrying unused PTO into next year (David, 2026-12-09; includes/pto.php).
+        // Like a day-off answer: only the id is posted, the rest is the row's.
+        try {
+            flash('ok', pto_decide_carryover($pdo, (int)($_POST['carry_id'] ?? 0),
+                $_POST['action'] === 'approve_carry', (string)($_POST['note'] ?? ''), current_user_display()));
+        } catch (Throwable $e) {
+            flash('err', $e->getMessage());
+        }
+    } elseif ((string)($_POST['action'] ?? '') === 'pto_settings') {
+        // How many PTO and sick days a year, and how many may be carried over.
+        // Admins only: it is a studio rule, not a booking.
+        try {
+            if (!is_admin()) throw new RuntimeException('Only an administrator can change the PTO and Sick days allowance. Nothing was saved.');
+            flash('ok', pto_settings_save($pdo, $_POST, current_user_display()));
+        } catch (Throwable $e) {
+            flash('err', $e->getMessage());
+        }
     } elseif (in_array((string)($_POST['action'] ?? ''), ['approve', 'decline'], true)) {
         // Answering a request somebody made on Home (David, 2026-11-16). The
         // request id is all that is posted: whose it is, and that it is still
@@ -138,9 +162,10 @@ if (!$seeAll) {
         $where[] = "(c.id IN (SELECT crew_id FROM crew_projects WHERE project_id IN ($in))
                   OR c.id IN (SELECT crew_id FROM crew_lanes WHERE project_id IN ($in)))";
     }
-    if ($hasDept && $dept !== '') {
-        $where[] = 'c.department = ?';
-        $args[]  = $dept;
+    if ($hasDept && $dept['on']) {
+        $where[] = 'c.department ' . ($dept['not'] ? 'NOT ' : '') . 'IN ('
+                 . implode(',', array_fill(0, count($dept['in']), '?')) . ')';
+        array_push($args, ...$dept['in']);
     }
     $stmt = $pdo->prepare(
         'SELECT c.id, c.name, c.role' . ($hasDept ? ', c.department' : '') . '
@@ -160,6 +185,11 @@ $absences = $personIds ? absences_between($pdo, $personIds, $monthStart, $monthE
 // An artist sees only their own (they asked on Home), never the list.
 $requestsOn = day_off_requests_available($pdo);
 $pendingRequests = ($requestsOn && $seeAll) ? day_off_requests_pending($pdo) : [];
+// PTO and Sick days (migration 112): the balance beside each request, so the
+// approver sees it before answering, and carry-over requests in the same list.
+$ptoOn = pto_available($pdo);
+$pendingCarry = ($ptoOn && $seeAll) ? pto_carryovers_pending($pdo) : [];
+$ptoSet = pto_settings($pdo);
 $requestsByDay = [];
 if ($requestsOn) {
     $mine = $seeAll ? $pendingRequests
@@ -190,9 +220,15 @@ for ($d = clone $first; $d->format('Y-m-d') <= $monthEnd; $d->modify('+1 day')) 
     ];
 }
 
-/** A colour family for a reason, by its first word. Anything else is grey. */
-function days_off_kind(string $reason): string {
+/**
+ * A colour family for a reason, by its first word. Anything else is grey.
+ * $kind is what a request said (migration 112): a sick day is always red and
+ * PTO violet whatever was typed as the reason (David, 2026-12-10).
+ */
+function days_off_kind(string $reason, ?string $kind = null): string {
+    if ($kind === 'sick') return 'sick';
     $r = strtolower($reason);
+    if ($kind === 'pto' && !preg_match('/\b(personal|family|moving|wedding|funeral)/', $r)) return 'holiday';
     if (preg_match('/\b(sick|ill|doctor|medical)/', $r)) return 'sick';
     if (preg_match('/\b(holiday|vacation|leave|pto|annual)/', $r)) return 'holiday';
     if (preg_match('/\b(personal|family|moving|wedding|funeral)/', $r)) return 'personal';
@@ -201,9 +237,11 @@ function days_off_kind(string $reason): string {
 }
 
 /** The month and filters, carried through a save so the page comes back as it was. */
-function days_off_keep_fields(string $month, string $show, string $dept): string {
-    return '<input type="hidden" name="tab" value="days-off">'
+function days_off_keep_fields(string $month, string $show, array $dept): string {
+    $out = '<input type="hidden" name="tab" value="days-off">'
          . '<input type="hidden" name="m" value="' . e($month) . '">'
-         . '<input type="hidden" name="show" value="' . e($show) . '">'
-         . '<input type="hidden" name="dept" value="' . e($dept) . '">';
+         . '<input type="hidden" name="show" value="' . e($show) . '">';
+    foreach ($dept['in'] ?? [] as $d) $out .= '<input type="hidden" name="dept[]" value="' . e($d) . '">';
+    if (!empty($dept['not'])) $out .= '<input type="hidden" name="dept_not" value="1">';
+    return $out;
 }

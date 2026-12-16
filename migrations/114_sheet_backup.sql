@@ -1,4 +1,4 @@
--- 105 - The Google Sheet backup: what Anima last wrote to each show's tab.
+-- 114 - The Google Sheet backup: what Anima last wrote to each show's tab.
 --
 -- David, 2026-11-19, after a morning he could not open Anima: a spreadsheet
 -- copy of Spell, updated hourly, for the studio to work from when Anima is

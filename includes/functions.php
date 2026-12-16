@@ -213,6 +213,24 @@ function enum_has_value(PDO $pdo, string $table, string $column, string $value):
     return in_array($value, $cache[$key], true);
 }
 
+/**
+ * How a project status reads on screen: 'on_hold' is "on hold", and 'signoff'
+ * (migration 111, David 2026-12-01) is "sign-off". Every pill and dropdown that
+ * shows a project's status goes through here, so the hyphen is in one place.
+ */
+function project_status_label(string $status): string {
+    return $status === 'signoff' ? 'sign-off' : str_replace('_', ' ', $status);
+}
+
+/**
+ * Not launched yet: still in setup, or frozen and waiting for its first
+ * kick-off sign-off. Both are "before active" for the kick-off, the wizard and
+ * the project list; only Setup can be edited.
+ */
+function project_prelaunch(array $project): bool {
+    return in_array((string)($project['status'] ?? ''), ['setup', 'signoff'], true);
+}
+
 /* ---------------------------------------------------------------------------
  * PROJECT TYPES
  *
@@ -373,6 +391,11 @@ require_once __DIR__ . '/project_nav.php';
 // auth.php only ever calls into it through function_exists(), so a page that
 // never loads this file keeps working exactly as before.
 require_once __DIR__ . '/features.php';
+
+// Pick-several filters read from the address, with Include / Exclude (David,
+// 2026-11-20): filter_get(), filter_hit() and friends. Pure functions, no
+// database, safe on every page.
+require_once __DIR__ . '/filters.php';
 
 function working_days_list(string $from, string $to): array {
     $holidays = non_working_days();

@@ -167,27 +167,27 @@ require __DIR__ . '/includes/header.php';
 
 <div class="kpi-grid kpi-grid-6">
   <div><div class="kpi-label">Approved</div>
-    <div class="kpi-value ok"><?= e(fmt_unit($s['approved_v'], $unit)) ?></div>
-    <div class="muted small">of <?= e(fmt_unit($s['target'], $unit)) ?></div></div>
-  <div><div class="kpi-label">Delivered, awaiting approval</div>
-    <div class="kpi-value info"><?= e(fmt_unit(max(0, $s['delivered_v'] - $s['approved_v']), $unit)) ?></div></div>
+    <div class="kpi-value ok"><?= e(fmt_count($s['approved_v'], $unit)) ?></div>
+    <div class="muted small">of <?= e(fmt_count($s['target'], $unit)) ?></div></div>
+  <div><div class="kpi-label">Waiting for approval</div>
+    <div class="kpi-value info"><?= e(fmt_count(max(0, $s['delivered_v'] - $s['approved_v']), $unit)) ?></div></div>
   <div><div class="kpi-label">Remaining</div>
-    <div class="kpi-value"><?= e(fmt_unit($s['remaining'], $unit)) ?></div>
+    <div class="kpi-value"><?= e(fmt_count($s['remaining'], $unit)) ?></div>
     <?php if ($s['blocked']): ?><div class="warn-text small"><?= (int)$s['blocked'] ?> blocked</div><?php endif; ?></div>
   <div><div class="kpi-label">Working days left</div>
     <div class="kpi-value <?= ($s['days_left'] !== null && $s['days_left'] <= 5) ? 'warn' : '' ?>">
       <?= $s['overdue'] ? 'overdue' : ($s['days_left'] === null ? '—' : (int)$s['days_left']) ?></div>
     <div class="muted small">to <?= e($s['deadline'] ?: 'no deadline') ?></div></div>
-  <div><div class="kpi-label">Required pace</div>
+  <div><div class="kpi-label">Pace needed to finish on time</div>
     <div class="kpi-value warn"><?= e(pace_text($s['required_pace'], $unit)) ?></div>
     <div class="muted small">across the team</div></div>
-  <div><div class="kpi-label">Real pace, last 7 days</div>
+  <div><div class="kpi-label">Actual pace, last 5 working days</div>
     <div class="kpi-value status-<?= e($s['status']) ?>">
       <?= $s['actual_pace'] === null ? '—' : e(fmt_unit((float)$s['actual_pace'], $unit)) ?></div>
     <div class="muted small">
       <?php if ($s['status'] === 'ontrack'): ?>on track
-      <?php elseif ($s['status'] === 'behind'): ?>behind
-      <?php elseif ($s['status'] === 'critical'): ?>critical
+      <?php elseif ($s['status'] === 'behind'): ?>at risk
+      <?php elseif ($s['status'] === 'critical'): ?>behind
       <?php else: ?>not enough history yet<?php endif; ?>
     </div></div>
 </div>
@@ -263,7 +263,7 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
       </form>
     <?php endif; ?>
     <p class="muted small">
-      The <strong>deadline</strong> recalculates the required pace and every figure on this page
+      The <strong>deadline</strong> recalculates the pace needed to finish on time and every figure on this page
       straight away. The <strong>start date</strong> changes nothing here — the pace is measured
       from today — but it is what the timeline bar and the scheduler are drawn from. Clearing
       either box empties that date.
@@ -296,7 +296,7 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
     <div><span class="muted small">Being finished</span>
       <strong class="status-<?= e($s['status']) ?>">
         <?= $s['actual_pace'] === null ? '—' : e(fmt_unit((float)$s['actual_pace'], $unit)) ?></strong>
-      <span class="muted small">per day, measured over the last 7 days</span></div>
+      <span class="muted small">per working day, measured over the last 5 working days</span></div>
     <?php if ($idealPerDay !== null): ?>
       <div><span class="muted small">This project's ideal is</span>
         <strong><?= e(fmt_unit($idealPerDay, $unit)) ?></strong>
@@ -361,7 +361,7 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
 <?php if (count($trendRows) < 2): ?>
   <p class="muted">
     A trend needs at least two days of history, and snapshots only began on 13 August 2026,
-    the day the writer was added. This fills in on its own from here, one reading per day, and
+    the day the writer was added. This fills in on its own from here, one count per day, and
     <strong>cannot be backfilled</strong>: a day nobody opened the app is a day that was never
     recorded. That is why the snapshot work jumped the queue.
   </p>
@@ -420,7 +420,8 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
   <p class="flash flash-warn">
     <strong><?= (int)$s['stale_rows'] ?> of these were tracked under a different scope</strong>
     and are not counted any more. This department now covers
-    <?= e(applies_to_phrase((string)$step['applies_to'], $step['applies_to_asset_type'] ?? null)) ?>, so only
+    <?= e($step['applies_to'] === 'episode' ? 'each episode'   /* reads as a sentence, 2026-12-14 */
+          : applies_to_phrase((string)$step['applies_to'], $step['applies_to_asset_type'] ?? null)) ?>, so only
     <?= (int)$s['tracked'] ?> of the rows below count towards its
     <?= e(fmt_unit($s['target'], $unit)) ?>. They are kept rather than deleted: they are
     what really happened, and the scope may change back.
@@ -436,7 +437,7 @@ $idealPerDay = $idealDays > 0 ? 1 / $idealDays : null;
     <?php foreach ($rows as $r):
       $name = $r['shot_code'] !== null
             ? trim(($r['episode'] ? $r['episode'] . ' ' : '') . $r['shot_code'])
-            : ($r['asset_name'] ?? $r['item_key']);
+            : ($r['asset_name'] ?? (episode_task_label($r['item_key']) ?: $r['item_key']));
       $cls = (int)$r['is_approved'] === 1 ? 'row-done'
            : ((int)$r['is_blocked'] === 1 ? 'has-problem' : '');
     ?>
