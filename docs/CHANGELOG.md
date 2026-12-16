@@ -14,6 +14,19 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-16 — Review viewer: full screen, and a proper landscape view on a phone *(no migration)*
+
+**Asked by David (on his iPhone):** "can we make the preview to have a full screen option and able to rotate in landscape mode?"
+
+- **A ⛶ Full screen button** in the viewer's top bar (or press **F**): only the picture and its play controls are left, on
+  black, filling the screen. Out with the **✕**, **Esc**, **F** or the browser's own exit. On a computer and Android the
+  browser's bars go too; iPhone Safari does not allow that for a page, so there it fills everything below Safari's bar.
+  On Android it also tries to hold the screen sideways while in full screen.
+- **Turn the phone sideways** and the viewer lays itself out for it: the picture on the left as big as the screen
+  allows, the play controls in one strip under it, and the review box with Approve / Retake in a column on the right.
+- Drawings and pins stay on the right spot through full screen and turning. Computers look the same as before, apart
+  from the new button. `assets/review-viewer.js`, `assets/style.css`.
+
 ## 2026-12-16 — Timer capsule: tidier layout, and My tasks opens your open tasks *(no migration)*
 
 **Asked by David** on the first live version: "let's better align these and when you hit my tasks let's

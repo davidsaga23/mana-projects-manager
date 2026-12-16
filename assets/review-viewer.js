@@ -74,7 +74,12 @@
   // phone rules in assets/style.css. There the verdicts move from the top bar
   // to the bottom, under the review box, where a thumb reaches them.
   var PHONE = window.matchMedia ? window.matchMedia('(max-width: 700px)') : null;
-  function isPhone() { return !!(PHONE && PHONE.matches); }
+  // A PHONE TURNED SIDEWAYS (David, 2026-12-16: "able to rotate in landscape
+  // mode"). Wider than 700px, so not PHONE, but far too short for the
+  // computer layout: style.css lays the picture out big on the left with the
+  // review box and the verdicts in a column on the right. Same query as there.
+  var SHORT = window.matchMedia ? window.matchMedia('(max-height: 500px) and (orientation: landscape)') : null;
+  function isPhone() { return !!((PHONE && PHONE.matches) || (SHORT && SHORT.matches)); }
   // A finger, not a mouse: the pen starts off, so a finger pans and swipes
   // until ✎ is tapped. A pen started on would turn every swipe into a line.
   function isTouch() { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
@@ -177,13 +182,18 @@
         + 'Close the viewer? They stay saved in this browser and come back when you open this task again.')) return;
     saveDrafts(true);
     stopMedia();
+    if (S.full) setFull(false);
     if (S.stageWatch) S.stageWatch.disconnect();
     S.root.remove();
     document.body.classList.remove('rv-open');
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('orientationchange', onTurn);
+    document.removeEventListener('fullscreenchange', onFsChange);
+    document.removeEventListener('webkitfullscreenchange', onFsChange);
     window.removeEventListener('beforeunload', onLeave);
     if (PHONE && PHONE.removeListener) PHONE.removeListener(placeVerdict);
+    if (SHORT && SHORT.removeListener) SHORT.removeListener(placeVerdict);
     S = null;
   }
 
@@ -543,6 +553,13 @@
     });
     top.appendChild(S.notesBtn);
 
+    // FULL SCREEN (David, 2026-12-16, on his iPhone: "can we make the preview to
+    // have a full screen option"). Only the picture and its transport on black;
+    // see setFull() below.
+    S.fullBtn = btn('rv-btn rv-full-btn', '⛶', 'Full screen (F)', function () { setFull(!S.full); });
+    S.fullBtn.setAttribute('aria-label', 'Full screen');
+    top.appendChild(S.fullBtn);
+
     S.verdict = null;
     if (S.actions.length) {
       var verdict = el('div', 'rv-verdict');
@@ -598,12 +615,17 @@
     S.bottom = el('div', 'rv-bottom');
     S.bottom.hidden = true;
     root.appendChild(S.bottom);
+    // The way back out of full screen: the only button left over the picture.
+    S.fullExit = btn('rv-btn rv-full-exit', '✕', 'Leave full screen (Esc or F)', function () { setFull(false); });
+    S.fullExit.setAttribute('aria-label', 'Leave full screen');
+    root.appendChild(S.fullExit);
 
     document.body.appendChild(root);
     S.root = root;
     S.top = top;
     placeVerdict();
     if (PHONE && PHONE.addListener) PHONE.addListener(placeVerdict);
+    if (SHORT && SHORT.addListener) SHORT.addListener(placeVerdict);
     setTool(S.tool);
 
     // Fingers on the picture: two pinch and pan, one pans (or, at fit size,
@@ -625,6 +647,9 @@
     }, { passive: false });
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onTurn);
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
     // The list of notes waiting grows and shrinks under the picture: refit,
     // or a fitted picture spills into scroll bars.
     if (window.ResizeObserver) {
@@ -1198,7 +1223,12 @@
   // --- zoom -------------------------------------------------------------------------
 
   function fitScale() {
-    var w = S.stage.clientWidth - 32, h = S.stage.clientHeight - 32;
+    // The stage's own padding is the air round the picture (16px a side on a
+    // computer, as before). Read, not assumed: full screen has none, so every
+    // pixel goes to the picture (David, 2026-12-16), and a turned phone less.
+    var cs = window.getComputedStyle(S.stage);
+    var w = S.stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    var h = S.stage.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
     return Math.max(0.05, Math.min(w / S.w, h / S.h));
   }
 
@@ -1233,6 +1263,76 @@
   }
 
   function onResize() { if (S && S.fitted) layout(); }
+
+  // --- full screen and turning the phone (David, 2026-12-16) -------------------------
+  //
+  // "can we make the preview to have a full screen option and able to rotate in
+  // landscape mode?" — asked on his iPhone, where the picture was a small strip
+  // between the controls.
+  //
+  // Full screen is two things at once. The class rv-full on the viewer hides
+  // everything but the picture and its transport, on black (style.css); that
+  // alone already fills the screen, because the viewer is a fixed layer over
+  // the page. And, where the browser allows it, the Fullscreen API takes the
+  // browser's own bars away too. iPhone Safari does not allow it for anything
+  // but a bare <video> (which would lose the drawing and the pins), so there
+  // the class is all there is: still the whole screen below Safari's bar.
+  //
+  // The drawing needs nothing special: the canvas holds the picture's own
+  // pixels and is only stretched over it, and the pins are placed in percent,
+  // so both stay on the right spot at any size. layout() refits the picture.
+
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+
+  function setFull(on) {
+    if (!S || !!S.full === !!on) return;
+    S.full = !!on;
+    S.root.classList.toggle('rv-full', S.full);
+    S.fullBtn.classList.toggle('is-on', S.full);
+    var r = S.root;
+    if (S.full) {
+      var ask = r.requestFullscreen || r.webkitRequestFullscreen;
+      if (ask) {
+        try {
+          var p = ask.call(r);
+          var turn = function () {
+            // Android Chrome can hold the screen sideways while in full screen.
+            // Only on a touch screen, and any refusal is fine: iPhone cannot,
+            // and there turning the phone simply works.
+            if (isTouch() && window.screen && screen.orientation && screen.orientation.lock) {
+              screen.orientation.lock('landscape').catch(function () { /* not allowed here: fine */ });
+            }
+          };
+          if (p && p.then) p.then(turn, function () { /* refused: the class still fills the window */ });
+          else turn();
+        } catch (err) { /* older browser: the class still fills the window */ }
+      }
+    } else {
+      try { if (window.screen && screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); }
+      catch (err) { /* nothing was locked */ }
+      if (fsElement()) {
+        var out = document.exitFullscreen || document.webkitExitFullscreen;
+        if (out) { try { var q = out.call(document); if (q && q.catch) q.catch(function () {}); } catch (err) { /* fine */ } }
+      }
+    }
+    S.fitted = true;
+    layout();
+  }
+
+  /** The browser's own way out (its Esc, its button, a swipe): leave full screen with it. */
+  function onFsChange() {
+    if (S && S.full && !fsElement()) setFull(false);
+    else if (S && S.fitted) layout();
+  }
+
+  // Turning the phone: fit the picture to the new shape. Twice, because a phone
+  // reports the new size a moment after it says it turned.
+  function onTurn() {
+    if (!S) return;
+    S.fitted = true;
+    layout();
+    window.setTimeout(function () { if (S && S.fitted) layout(); }, 300);
+  }
 
   /** The verdicts: in the top bar on a computer, along the bottom on a phone. */
   function placeVerdict() {
@@ -1738,6 +1838,8 @@
       // A reply being written closes itself, not the viewer (see replies below).
       if (e.target && e.target.closest && e.target.closest('.version-reply-form, .review-note-editbox')) return;
       e.preventDefault();
+      // In full screen, Esc steps back to the viewer, not out of it.
+      if (S.full) { setFull(false); return; }
       close(false);
       return;
     }
@@ -1764,6 +1866,7 @@
     else if (k === '1') { setScale(1); }
     else if (k === 'p' || k === 'P') { setTool(S.tool === 'pen' ? null : 'pen'); }
     else if (k === 'n' || k === 'N') { setTool(S.tool === 'pin' ? null : 'pin'); }
+    else if (k === 'f' || k === 'F') { setFull(!S.full); }
   }
 
   // --- replies to a note ---------------------------------------------------------------
