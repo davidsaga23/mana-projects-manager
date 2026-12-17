@@ -215,7 +215,9 @@ require __DIR__ . '/includes/header.php';
         <option value="ticket">Tickets only</option>
       </select>
     </label>
-    <label class="inline muted small">Owner
+    <?php // "Assignee", not "Owner" (David, 2026-12-17: "change owner in this context and
+          // change it for assignee"), here and in the New / Edit card dialogs below. ?>
+    <label class="inline muted small">Assignee
       <select id="filterAssignee" data-multi data-multi-label="">
         <option value="">Anyone</option>
         <option value="none">Nobody</option>
@@ -500,7 +502,7 @@ foreach ($cards as $sid => $list) {
       </div>
 
       <div class="modal-row">
-        <label>Owner <span class="req-mark ticket-only" style="display:none;">*</span>
+        <label>Assignee <span class="req-mark ticket-only" style="display:none;">*</span>
           <select name="assigned_crew_id" id="createCrew">
             <option value="">nobody</option>
             <?php foreach (new_ticket_owners($pdo, $assignees) as $c): ?>
@@ -561,7 +563,7 @@ foreach ($cards as $sid => $list) {
         </label>
       </div>
       <div class="modal-row">
-        <label>Owner
+        <label>Assignee
           <select id="editCrew">
             <option value="">nobody</option>
             <?php foreach ($assignees as $c): ?>
