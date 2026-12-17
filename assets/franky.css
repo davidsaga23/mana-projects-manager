@@ -6,6 +6,21 @@
 .fk-pick select { width: auto; margin: 0; max-width: 60vw; }
 .fk-pick-say { flex-basis: 100%; }
 
+/* Saved Frankies (2026-12-17): the picker and the Save form, then a banner while
+   an earlier save is on screen, so nobody mistakes it for today's timeline. */
+.fk-saves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: -4px 0 12px; }
+.fk-saves form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.fk-saves label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
+.fk-saves select { width: auto; max-width: min(520px, 80vw); margin: 0; }
+.fk-saves input[type=text] { width: 220px; margin: 0; }
+.fk-saves button { margin: 0; }
+.fk-saved-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 12px;
+                   padding: 10px 14px; border-radius: var(--radius-sm, 8px); font-size: 13px;
+                   background: var(--primary-tint); border: 1px solid var(--primary-border); color: var(--text); }
+.fk-saved-banner > span { flex: 1; min-width: 220px; }
+.fk-saved-del { margin: 0; }
+.fk-saved-del button { margin: 0; padding: 4px 10px; font-size: 12.5px; }
+
 .fk { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--border); border-radius: var(--radius, 10px);
       overflow: hidden; background: var(--surface); outline: none; }
 
@@ -102,6 +117,8 @@ body.fk-full-open { overflow: hidden; }
 @media (max-width: 640px) {
   .fk-pick label { flex: 1 1 100%; justify-content: space-between; }
   .fk-pick select { flex: 1; max-width: none; }
+  .fk-saves form, .fk-saves label { flex: 1 1 100%; }
+  .fk-saves select, .fk-saves input[type=text] { flex: 1; width: auto; max-width: none; }
   .fk-btn { min-width: 44px; min-height: 44px; }
   .fk-time { order: 10; flex-basis: 100%; margin: 2px 0 0; }
   /* On a phone the shot's readout goes under the sequence's, its line on top. */

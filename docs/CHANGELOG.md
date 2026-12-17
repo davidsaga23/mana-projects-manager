@@ -14,6 +14,16 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Franky: save a copy of the timeline, and look back at saved ones *(migration 117)*
+
+David: "let's build a save button, that will save a copy of the timeline with those versions, status and so on through time ... we could be able to take a look at previous frankies".
+- **Save this Franky** (with an optional name, e.g. "Before the client call") keeps the show's timeline as it is now, for the Department and episode on screen. For each shot it keeps the version that plays, its Department, its length, and its status with the date that status last changed. The copy is rebuilt on the server, never taken from the browser.
+- **Saved Frankies** lists a show's saves, newest first: date, name, who saved it and which Department.
+- **Opening a save** plays exactly those versions with those statuses, under a banner saying it is a saved copy, with **Back to now**. A version deleted since shows as "could not be played" and the rest plays.
+- **Deleting a save:** whoever saved it, or an admin.
+
+The files are not copied: a save points at the versions, which stay on the server, and `attachment.php` still checks the show. Until migration 117 runs, Franky works as before and the Save button's place says it needs the update. `migrations/117_franky_saves.sql`, `includes/franky.php`, `includes/franky_view.php`, `review.php`, `includes/auth.php` (Save and Delete on the supervisors' allow-list).
+
 ## 2026-12-17 — Franky: status colours on the timeline *(no migration)*
 
 Each clip on Franky's timeline now has a bar in its status's colour, between the picture and the label (David: "I still don't see the colored bars per status in the timeline"). The colours are the show's own, from the Statuses screen, and a status without a colour is grey. The status is the one the overlay shows: the task whose version plays, or the picked Department's task for a gap. A gap in "Furthest along (auto)" has no task, so it has no bar. Hovering a clip names its status. `assets/franky.js`, `assets/franky.css`.

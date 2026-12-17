@@ -7018,3 +7018,16 @@ instead. **Length:** frames ÷ fps as on the Shots tab, then the setup seconds, 
 length, then 3 s. A film plays to its own end (it is not cut at the planned length), while the strip
 is drawn at the planned length. **Load:** the playlist is in the page, at most two films stream at a
 time, and `attachment.php` now releases the session lock before it sends a file.
+
+## 2026-12-17 — Saved Frankies keep a picture of the moment, not copies of the files
+
+**Asked by David:** "let's build a save button, that will save a copy of the timeline with those
+versions, status and so on through time ... we could be able to take a look at previous frankies".
+
+**Decided:** a save is the playlist as `franky_playlist()` builds it at that moment, rebuilt on the
+server from the show, Department and episode (never the browser's copy), stored as JSON in
+`franky_saves` (migration 117). It keeps version ids and copies of the names (shot code, Department,
+status, status date), so it still reads right after renames. The files are not duplicated: versions
+are never overwritten, so the ids keep pointing at the same pictures, and `attachment.php` checks the
+show each time. Anyone who sees Franky can save and open a show's saves. Only whoever saved one, or
+an admin, can delete it.

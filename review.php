@@ -57,6 +57,34 @@ $onFranky = $tab === 'franky';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
+    // SAVE OR DELETE A FRANKY (David, 2026-12-17: "a save button, that will save a
+    // copy of the timeline"). The show must be one this account sees on Reviews;
+    // the timeline is rebuilt here from the show, Department and episode, never
+    // taken from the browser. Back to Franky on that show, on the save.
+    if ($action === 'franky_save' || $action === 'franky_delete') {
+        require_once __DIR__ . '/includes/franky.php';
+        $fs = (int)($_POST['show'] ?? 0);
+        $back = ['tab' => 'franky', 'show' => $fs];
+        try {
+            if (preview_blocks_saving()) throw new RuntimeException('Nothing saves while you are previewing a role.');
+            if (!in_array($fs, array_map(fn($r) => (int)$r['id'], franky_shows($pdo)), true)) {
+                throw new RuntimeException('That show is not one of yours.');
+            }
+            if ($action === 'franky_save') {
+                $fd = (string)($_POST['fdept'] ?? 'auto');
+                if ($fd !== 'auto' && !ctype_digit($fd)) $fd = 'auto';
+                $back['save'] = franky_save($pdo, $fs, $fd, trim((string)($_POST['ep'] ?? '')), (string)($_POST['title'] ?? ''));
+                flash('ok', 'Saved. This copy keeps the versions and statuses as they are now; pick it under Saved Frankies any time.');
+            } else {
+                franky_save_delete($pdo, $fs, (int)($_POST['save'] ?? 0));
+                flash('ok', 'That saved Franky is deleted.');
+            }
+        } catch (Throwable $e) {
+            flash('err', $e->getMessage());
+        }
+        header('Location: review.php?' . http_build_query($back));
+        exit;
+    }
     try {
         if (preview_blocks_saving()) throw new RuntimeException('Nothing saves while you are previewing a role.');
         flash('ok', review_apply($pdo, (int)($_POST['progress_id'] ?? 0),
@@ -105,6 +133,17 @@ if ($onFranky) {
         $franky = franky_playlist($pdo, $fShow, $fDept, $fEp);
     }
     if ($fShow) $_SESSION['franky'] = ['show' => $fShow, 'dept' => $fDept];
+    // A SAVED FRANKY (?save=), in place of the live one: the timeline as it was
+    // saved, with its own versions and statuses. Only a save of the show picked.
+    $fSaves = $fShow ? franky_saves_list($pdo, $fShow) : [];
+    $fSaved = null;
+    $fSaveId = (int)($_GET['save'] ?? 0);
+    if ($fShow && $fSaveId) {
+        $fSaved = franky_save_load($pdo, $fShow, $fSaveId);
+        if ($fSaved) $franky = ['fps' => $fSaved['fps'], 'clips' => $fSaved['clips'],
+                                'depts' => $franky['depts'] ?? [], 'episodes' => $franky['episodes'] ?? [], 'error' => ''];
+        else flash('err', 'That saved Franky could not be found. Showing the timeline as it is now.');
+    }
 }
 
 // One chip per show that has something on this tab, so a long list can be cut
