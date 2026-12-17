@@ -14,6 +14,9 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Studio Tasks: thumbnail previews *(no migration)*
+
+Studio Tasks rows show a small preview (64×36) after the Ref (David: "can we also include a thumbnail preview in the studio task tab for all the ones that applies?"). A production task shows its own newest picture or film. Without one, it shows its shot's or asset's picture by the same rule the breakdown uses: the furthest Department's newest version, else a shot's hand-added picture. That rule is now one shared function. A card shows its first image attachment. Rows with nothing keep an empty box, so the rows stay lined up. A picture opens in the zoom, and a film opens in a new tab. The previews are read in three batched queries per page. Pictures load lazily, and films load only when their row scrolls into view, which spares the server's ten-process limit. `alltasks.php`, `item_thumbs()` / `task_thumbs()` in `includes/breakdown.php`, `ticket_first_images()` in `includes/tickets.php`.
 ## 2026-12-17 — Files open only for people who can see their show *(no migration)*
 
 `attachment.php`, the one route to every uploaded file, used to hand any file to anyone signed in, so a freelancer on one show could fetch another show's versions by changing the number in the address. Each file is now checked against the same rule as the page that shows it: a **version, shot picture or brief file** needs the show (staffed on it, the person's own task, or the Studio); a **card or task-comment file** needs the card to be openable (as `ticket.php`: their show, an unfiled card, a card assigned to them, or the Studio); a **bug screenshot** stays with admins and whoever filed it. Admins and Production see everything; whoever put a file up can always fetch it back. A refusal is a 403 with one plain sentence. `attachment.php`.

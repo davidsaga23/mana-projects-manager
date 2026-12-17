@@ -40,7 +40,8 @@ require_once __DIR__ . '/includes/ai.php';   // ai_configured(), for the transcr
 require_once __DIR__ . '/includes/studio.php';
 require_once __DIR__ . '/includes/episodes.php';
 require_once __DIR__ . '/includes/timelog.php';
-require_once __DIR__ . '/includes/project_color.php';   // the line in each show's colour    // the Logged column: fmt_hours(), logged_by_progress()   // episode_task_label(), naming an episode's production task
+require_once __DIR__ . '/includes/project_color.php';
+require_once __DIR__ . '/includes/breakdown.php';   // task_thumbs(), item_thumbs(): the row thumbnails   // the line in each show's colour    // the Logged column: fmt_hours(), logged_by_progress()   // episode_task_label(), naming an episode's production task
 require_login();
 
 $userId = (int)($_SESSION['user_id'] ?? 0);
@@ -688,6 +689,55 @@ if (can_edit()) {
 // (branch logged-totals). Until it is on master the same SUM is asked here, so
 // this page works whichever of the two merges first, and neither redeclares it.
 $hasLogs = $ready && time_logs_available($pdo);
+
+// THUMBNAILS (David, 2026-12-17: "can we also include a thumbnail preview in the
+// studio task tab for all the ones that applies?"). For the rows on THIS page
+// only, in three batched reads whatever the page holds, never one per row:
+//   - a production task: its OWN newest picture or film (task_thumbs());
+//   - failing that, its shot's or asset's picture, by the breakdown's rule
+//     (item_thumbs(), shared with breakdown_thumbs(): furthest Department's
+//     newest version, else a shot's hand-added picture);
+//   - a card: its first image attachment (ticket_first_images()).
+// A row with none gets an empty cell, so the rows stay lined up.
+$thumbProd = []; $thumbCard = [];
+if ($ready && $pageRows) {
+    $progIds = []; $cardIds = [];
+    foreach ($pageRows as $it) {
+        if ($it['kind'] === 'card') $cardIds[] = (int)$it['row']['id'];
+        else $progIds[(int)$it['row']['progress_id']] = (string)$it['row']['item_key'];
+    }
+    $own = task_thumbs($pdo, array_keys($progIds));
+    $need = [];
+    foreach ($progIds as $pid => $key) if (!isset($own[$pid])) $need[$key] = true;
+    $byItem = $need ? item_thumbs($pdo, array_keys($need)) : [];
+    foreach ($progIds as $pid => $key) {
+        $t = $own[$pid] ?? ($byItem[$key] ?? null);
+        if ($t) $thumbProd[$pid] = $t;
+    }
+    $thumbCard = ticket_first_images($pdo, $cardIds);
+}
+
+/**
+ * One thumbnail cell's contents. A picture opens in the lightbox (`att-zoom`,
+ * assets/tickets.js); a film opens in a new tab, as the board's Version links
+ * do. Its own link, in its own cell, so a click never lands on the row's.
+ *
+ * ⚠ GENTLE ON THE SERVER, which allows only ten PHP processes at a time and
+ * serves every one of these through attachment.php: pictures load lazily, and a
+ * film's source is set only when its row scrolls into view (the script at the
+ * bottom of the page), so a long All tab does not fire a hundred requests at once.
+ */
+function st_thumb(?array $t, string $what): string {
+    if (!$t) return '';
+    $url = e((string)$t['url']);
+    $title = e($what . ' · ' . (string)($t['label'] ?? ''));
+    if (!empty($t['video'])) {
+        return '<a href="' . $url . '" class="st-thumb" target="_blank" rel="noopener" title="' . $title . '">'
+             . '<video data-src="' . $url . '#t=0.1" preload="none" muted playsinline aria-hidden="true"></video></a>';
+    }
+    return '<a href="' . $url . '" class="st-thumb att-zoom" data-name="' . $title . '" target="_blank" rel="noopener" title="' . $title . '">'
+         . '<img src="' . $url . '" loading="lazy" decoding="async" alt="' . e($what) . '"></a>';
+}
 $loggedCard = []; $loggedProd = [];
 if ($hasLogs && $pageRows) {
     $cardIds = []; $progIds = [];
@@ -762,6 +812,11 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
   .st-groupby a.is-on { background: var(--accent, #4a90d9); border-color: var(--accent, #4a90d9); color: #fff; }
   .st-shared { font-size: 11px; padding: 0 5px; border-radius: 3px; margin-left: 4px;
                background: var(--chip-indigo-bg, #2a2f4a); color: var(--chip-indigo-ink, #9aa5ff); }
+  /* Thumbnails: 64×36, 16:9, the same box whether there is a picture or not. */
+  .alltasks-table .st-thumb-col { width: 72px; padding-top: 4px; padding-bottom: 4px; }
+  .st-thumb { display: block; width: 64px; height: 36px; border-radius: 4px; overflow: hidden;
+              background: rgba(255,255,255,.06); }
+  .st-thumb img, .st-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .st-pager { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
 </style>
 
@@ -914,7 +969,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
     <table class="grid-table alltasks-table">
       <thead>
         <tr>
-          <th>Ref</th><th>What</th><th>Project</th><th>Kind</th>
+          <th>Ref</th><th class="st-thumb-col" aria-label="Preview"></th><th>What</th><th>Project</th><th>Kind</th>
           <th>Status</th><th>Owner</th><th>Priority</th>
           <?php if ($hasLogs): ?><th title="Total time logged by everybody">Logged</th><?php endif; ?>
           <th>Start</th>
@@ -934,7 +989,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
             // A colour per person for their band, from the palette the boards use for owners.
             $personColors = $groupBy === 'person'
                 ? crew_color_map(array_map(fn($id) => ['id' => $id], $personIdsSorted)) : [];
-            $colCount = $hasLogs ? 10 : 9;
+            $colCount = $hasLogs ? 11 : 10;
       foreach ($pageRows as $it):
         $r = $it['row'];
         $g = $it['gkey'];
@@ -978,6 +1033,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
         <tr class="st-row <?= $late ? 'row-overdue' : '' ?>" style="--pc:<?= e($pc) ?>;">
           <td><a href="ticket.php?id=<?= (int)$r['id'] ?>"
                  class="<?= $r['type'] === 'ticket' ? 'ref-ticket' : 'ref-task' ?>"><?= e(ticket_ref($r)) ?></a></td>
+          <td class="st-thumb-col"><?= st_thumb($thumbCard[(int)$r['id']] ?? null, ticket_ref($r)) ?></td>
           <td><a href="ticket.php?id=<?= (int)$r['id'] ?>"><?= e($r['title']) ?></a>
             <?php if ($it['dept'] !== ''): ?><span class="ctx-chip ctx-step"><?= e($it['dept']) ?></span><?php endif; ?>
             <?php if (($r['about'] ?? '') === TICKET_ABOUT_PLATFORM): ?>
@@ -1036,6 +1092,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
               // work on it is. ?>
         <tr class="st-row <?= $late ? 'row-overdue' : '' ?>" style="--pc:<?= e($pc) ?>;">
           <td><a href="<?= e($itemUrl) ?>"><?= e($it['item']) ?></a></td>
+          <td class="st-thumb-col"><?= st_thumb($thumbProd[(int)$r['progress_id']] ?? null, $it['dept'] . ' on ' . $it['item']) ?></td>
           <td><span class="dot" style="background:<?= e(($r['step_color'] ?? '') ?: '#ccc') ?>"></span>
               <?= e($it['dept']) ?> <span class="muted small">on <?= e($it['item']) ?></span></td>
           <td><a href="spell.php?project=<?= (int)$r['project_id'] ?>" title="Open this show on Spell"><?= e($it['project']) ?></a></td>
@@ -1258,4 +1315,29 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
 </div>
 <script src="assets/dropzone.js<?= asset_ver('dropzone.js') ?>"></script>
 <script>if (window.animaDropzone) window.animaDropzone.attachAll(document);</script>
+<?php // tickets.js for its lightbox (the thumbnails' att-zoom); its uploader only
+      // wakes for form[data-ticket-form], which this page does not have. ?>
+<script src="assets/tickets.js<?= asset_ver('tickets.js') ?>"></script>
+<script>
+  // Films in the thumbnail column get their source only when their row comes
+  // into view (see st_thumb()): each is a request to attachment.php, and the
+  // server runs ten at a time. Without IntersectionObserver, all load at once.
+  (function () {
+    var vids = Array.prototype.slice.call(document.querySelectorAll('.st-thumb video[data-src]'));
+    if (!vids.length) return;
+    function load(v) {
+      if (!v.getAttribute('data-src')) return;
+      v.preload = 'metadata';
+      v.src = v.getAttribute('data-src');
+      v.removeAttribute('data-src');
+    }
+    if (!('IntersectionObserver' in window)) { vids.forEach(load); return; }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { load(en.target); io.unobserve(en.target); }
+      });
+    }, { rootMargin: '200px 0px' });
+    vids.forEach(function (v) { io.observe(v); });
+  }());
+</script>
 </body></html>
