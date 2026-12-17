@@ -207,6 +207,7 @@ const FEATURE_SCRIPTS = [
     'board_version.php'   => 'spell',
     'mytasks.php'         => 'mytasks',
     'review.php'          => 'reviews',
+    'review_zip.php'      => 'reviews',   // the ticked cards as one zip (2026-12-17)
     'alltasks.php'        => 'studio_tasks',
     'transcript.php'      => 'transcript',
     'artists.php'         => 'artists',

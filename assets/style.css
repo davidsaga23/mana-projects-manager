@@ -5187,6 +5187,17 @@ button.rq-media.is-empty:hover { color: var(--text); background: var(--surface-3
   .rq-approved-tools { flex-direction: column; align-items: stretch; }
   .rq-approved-tools .rq-depts { flex: none; }
 }
+/* Tick cards and download them as one zip (David, 2026-12-17). The box sits over the
+   picture's top-left corner, so the version tag moves over to make room. */
+.rq-card { position: relative; }
+.rq-pick { position: absolute; top: 6px; left: 6px; z-index: 2; margin: 0; padding: 4px;
+  display: flex; border-radius: var(--radius-sm); background: rgba(0, 0, 0, .55); cursor: pointer; }
+.rq-pick input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--primary); }
+.rq-card.has-pick .rq-media .version-tag { left: 42px; }
+.rq-card.is-picked { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.rq-pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 4px; }
+.rq-pickbar button { margin: 0; }
+.rq-pickbar #rqPickGo { margin-left: auto; }
 .rq-verdict { margin: auto 0 0; padding: 10px 12px 12px; }
 .rq-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rq-buttons button { margin: 0; width: 100%; }
