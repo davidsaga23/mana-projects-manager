@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-16 — Spell: a new task status, "Change of scope" *(migration 115)*
+
+David: "add a new task status in spell called 'Change of scope'". Migration 115 adds it to every show and to the template for new shows. It counts as not finished (the task stays on the plan), is not blocked, shows as a Board column, and is pink. Each show can rename, recolour or change it on the Statuses screen. `migrations/115_status_change_of_scope.sql`.
+
 ## 2026-12-16 — Review viewer: full screen, and a proper landscape view on a phone *(no migration)*
 
 **Asked by David (on his iPhone):** "can we make the preview to have a full screen option and able to rotate in landscape mode?"
