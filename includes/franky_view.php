@@ -15,7 +15,7 @@ $fEp = $fEp ?? '';
 <p class="lead rq-lead">
   A show's shots <strong>back to back, in shot order</strong> (SH010, SH020, SH030…), to judge them in
   context. Each shot is as long as its frame count on the Shots tab; a shot with nothing up yet is a grey gap.
-  Click a shot on the timeline to jump to it.
+  Click or drag on the timeline to move through it; the arrow keys step one frame.
 </p>
 
 <?php if (!$fShows): ?>
@@ -72,9 +72,14 @@ $fEp = $fEp ?? '';
         <div class="fk-wait" hidden>Loading…</div>
       </div>
       <div class="fk-bar">
-        <button type="button" class="fk-btn" data-fk="prev" title="Previous shot (←)" aria-label="Previous shot">⏮</button>
+        <?php // A frame at a time either side of Play (David, 2026-12-17: "frame by frame
+              // controls and be able to pass frames with the arrows"): ← → step a frame,
+              // Shift + ← → a whole shot. ?>
+        <button type="button" class="fk-btn" data-fk="prev" title="Previous shot (Shift + ←)" aria-label="Previous shot">⏮</button>
+        <button type="button" class="fk-btn fk-frame" data-fk="fback" title="Back one frame (←)" aria-label="Back one frame">◂ 1f</button>
         <button type="button" class="fk-btn fk-play" data-fk="play" title="Play (space)" aria-label="Play">▶</button>
-        <button type="button" class="fk-btn" data-fk="next" title="Next shot (→)" aria-label="Next shot">⏭</button>
+        <button type="button" class="fk-btn fk-frame" data-fk="ffwd" title="Forward one frame (→)" aria-label="Forward one frame">1f ▸</button>
+        <button type="button" class="fk-btn" data-fk="next" title="Next shot (Shift + →)" aria-label="Next shot">⏭</button>
         <span class="fk-time" aria-live="off"></span>
         <span class="fk-spacer"></span>
         <button type="button" class="fk-btn fk-toggle" data-fk="loop" title="Loop the whole sequence (L)" aria-pressed="false">⟲ Loop</button>

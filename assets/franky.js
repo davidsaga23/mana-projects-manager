@@ -52,6 +52,9 @@
   root.querySelectorAll('[data-fk]').forEach(function (b) { btn[b.getAttribute('data-fk')] = b; });
 
   var DEFAULT_LEN = 3;            // seconds, for a still or a gap with no frame count
+  var FPS = Math.max(1, +data.fps || 24);   // the show's frame rate, for stepping a frame at a time
+  var seekTarget = null;          // where the film was last sent, while it is still getting there
+  var scrub = null;               // a drag on the strip in progress
   var cur = 0;                    // which of the two <video>s is showing
   var i = 0;                      // which shot
   var playing = false;
@@ -117,7 +120,13 @@
     b.appendChild(t);
     b.title = c.code + (c.kind === 'gap' ? ', no version yet' : ' · ' + c.label)
             + (c.sec ? ' · ' + c.sec.toFixed(1) + ' s' : '');
-    b.addEventListener('click', function () { follow = true; go(k, 0); });
+    // A click (or a tap, on a phone) jumps to that spot in the shot; dragging
+    // is handled on the whole strip below.
+    // Enter or space on a focused clip (no pointer, detail 0) goes to its start.
+    b.addEventListener('click', function (e) {
+      if (scrub) return;
+      if (!e.detail) { follow = true; go(k, 0); } else jumpTo(e.clientX);
+    });
     track.insertBefore(b, head);
     clipEls.push(b);
   });
@@ -235,6 +244,7 @@
     i = Math.max(0, Math.min(C.length - 1, k));
     var c = C[i];
     holdT = at || 0;
+    seekTarget = c.kind === 'video' ? holdT : null;
     wait.hidden = true;
     img.hidden = true;
     gap.hidden = true;
@@ -319,7 +329,7 @@
     if (c.kind === 'video' && !c.broken) {
       var v = vids[cur];
       var d = isFinite(v.duration) && v.duration > 0 ? v.duration : len(c);
-      return Math.min(1, (v.currentTime || 0) / d);
+      return Math.min(1, pos() / d);
     }
     return Math.min(1, holdT / len(c));
   }
@@ -330,10 +340,127 @@
     var f = frac();
     var x = c.x + f * c.w;
     head.style.transform = 'translateX(' + x + 'px)';
-    timeEl.textContent = (i + 1) + ' / ' + C.length + ' · ' + fmt(c.start + f * len(c)) + ' / ' + fmt(total);
+    var frames = Math.max(1, Math.round(curLen() * FPS));
+    var fr = Math.min(frames, Math.floor(pos() * FPS + 1e-3) + 1);
+    timeEl.textContent = (i + 1) + ' / ' + C.length + ' · frame ' + fr + ' / ' + frames
+                       + ' · ' + fmt(c.start + f * len(c)) + ' / ' + fmt(total);
     if (follow && (x < strip.scrollLeft + 10 || x > strip.scrollLeft + strip.clientWidth - 40)) {
       strip.scrollLeft = Math.max(0, x - strip.clientWidth * 0.3);
     }
+  }
+
+  // --- a frame at a time (David, 2026-12-17: "could you add a frame by frame
+  // controls and be able to pass frames with the arrows?") ---------------------
+  //
+  // A frame is 1 ÷ the show's fps. Each step lands in the MIDDLE of a frame, so
+  // the browser shows that frame and not its neighbour at the boundary. Stepping
+  // past the shot's last frame goes on to the next shot's first, and back past
+  // the first to the previous shot's last, as in an editing timeline. Held down,
+  // the arrow keeps stepping: each step starts from where the film was sent, not
+  // from where it has got to yet.
+
+  /** Seconds into the current shot. */
+  function pos() {
+    var c = C[i];
+    if (c.kind === 'video' && !c.broken) {
+      var v = vids[cur];
+      return (seekTarget !== null && v.seeking) ? seekTarget : (v.currentTime || 0);
+    }
+    return holdT;
+  }
+
+  /** How long the current shot really is: the film's own length once known. */
+  function curLen() {
+    var c = C[i], v = vids[cur];
+    if (c.kind === 'video' && !c.broken && isFinite(v.duration) && v.duration > 0) return v.duration;
+    return len(c);
+  }
+
+  /** Put the current shot at `t` seconds, playing or not as it is. */
+  function setPos(t) {
+    var c = C[i];
+    t = Math.max(0, t);
+    if (c.kind === 'video' && !c.broken) {
+      seekTarget = t;
+      seekTo(vids[cur], t);
+    } else {
+      holdT = Math.min(t, len(c));
+    }
+    draw();
+  }
+
+  function stepFrame(dir) {
+    setPlaying(false);
+    follow = true;
+    var n = Math.floor(pos() * FPS + 1e-3) + dir;
+    var last = Math.max(0, Math.ceil(curLen() * FPS - 1e-3) - 1);
+    if (n < 0) {
+      if (i > 0) go(i - 1, (Math.max(0, Math.ceil(len(C[i - 1]) * FPS - 1e-3) - 1) + 0.5) / FPS);
+      return;
+    }
+    if (n > last) {
+      if (i + 1 < C.length) go(i + 1, 0.5 / FPS);
+      return;
+    }
+    setPos((n + 0.5) / FPS);
+  }
+
+  // --- dragging the playhead (David, 2026-12-17: "is it possible to move the
+  // slider? I can't manually move it atm") --------------------------------------
+  //
+  // With a mouse, press anywhere on the strip and drag: the picture follows,
+  // frame by frame. On a phone a finger on the strip scrolls it, so there the
+  // playhead itself is the handle (its knob at the top), and a tap on a clip
+  // jumps to that spot. Playing stops while dragging and carries on after.
+
+  /** The shot and the seconds into it under a point on the screen. */
+  function spotAt(clientX) {
+    var x = clientX - track.getBoundingClientRect().left;
+    var k = 0;
+    while (k < C.length - 1 && x >= C[k].x + C[k].w) k++;
+    var c = C[k];
+    var f = Math.max(0, Math.min(0.9999, (x - c.x) / c.w));
+    return { k: k, f: f };
+  }
+
+  function jumpTo(clientX) {
+    var s = spotAt(clientX);
+    follow = false;
+    if (s.k !== i) go(s.k, 0);
+    var t = s.f * curLen();
+    setPos((Math.floor(t * FPS) + 0.5) / FPS);
+  }
+
+  function scrubStart(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    var onHead = e.target === head || head.contains(e.target);
+    if (e.pointerType !== 'mouse' && !onHead) return;   // a finger scrolls the strip
+    e.preventDefault();
+    scrub = { id: e.pointerId, was: playing, x: e.clientX, raf: 0 };
+    root.classList.add('is-scrubbing');
+    setPlaying(false);
+    try { track.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
+    jumpTo(e.clientX);
+  }
+  function scrubMove(e) {
+    if (!scrub || e.pointerId !== scrub.id) return;
+    scrub.x = e.clientX;
+    if (!scrub.raf) scrub.raf = requestAnimationFrame(function () { if (scrub) { scrub.raf = 0; jumpTo(scrub.x); } });
+  }
+  function scrubEnd(e) {
+    if (!scrub || e.pointerId !== scrub.id) return;
+    var was = scrub.was;
+    if (scrub.raf) cancelAnimationFrame(scrub.raf);
+    // The click that follows a mouse drag must not jump again.
+    setTimeout(function () { scrub = null; }, 0);
+    root.classList.remove('is-scrubbing');
+    if (was) setPlaying(true);
+  }
+  if (window.PointerEvent) {
+    track.addEventListener('pointerdown', scrubStart);
+    track.addEventListener('pointermove', scrubMove);
+    track.addEventListener('pointerup', scrubEnd);
+    track.addEventListener('pointercancel', scrubEnd);
   }
 
   function tick(ts) {
@@ -490,6 +617,8 @@
 
   btn.play.addEventListener('click', toggle);
   btn.prev.addEventListener('click', prev);
+  btn.fback.addEventListener('click', function () { stepFrame(-1); });
+  btn.ffwd.addEventListener('click', function () { stepFrame(1); });
   btn.next.addEventListener('click', next);
   btn.loop.addEventListener('click', function () { setLoop(!loop); });
   btn.mute.addEventListener('click', function () { setMuted(!muted); });
@@ -508,6 +637,7 @@
 
   document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // ← → one frame; Shift + ← → a whole shot.
     // Not while typing, nor while the review viewer or the task panel is over the page.
     var t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
@@ -516,8 +646,8 @@
     if (panel && !panel.hidden) return;
     var k = e.key;
     if (k === ' ' || k === 'k' || k === 'K') { if (t && t.tagName === 'BUTTON' && k === ' ') return; toggle(); }
-    else if (k === 'ArrowLeft') prev();
-    else if (k === 'ArrowRight') next();
+    else if (k === 'ArrowLeft') { if (e.shiftKey) prev(); else stepFrame(-1); }
+    else if (k === 'ArrowRight') { if (e.shiftKey) next(); else stepFrame(1); }
     else if (k === 'l' || k === 'L') setLoop(!loop);
     else if (k === 'm' || k === 'M') setMuted(!muted);
     else if (k === 'f' || k === 'F') setFull(!full);
