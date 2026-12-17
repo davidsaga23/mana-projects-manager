@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Studio Tasks: the due date is editable, and Snooze is labelled *(no migration)*
+
+David couldn't pick today as a card's due date on Studio Tasks: the only date box on the row was Snooze, which only takes a future day. The due date is now its own date box (saves on pick, empty it to clear it), as on My tasks, and the Snooze box below it says "Snooze until". Editors and admins only. `alltasks.php`.
+
 ## 2026-12-17 — Studio Tasks: thumbnail previews *(no migration)*
 
 Studio Tasks rows show a small preview (64×36) after the Ref (David: "can we also include a thumbnail preview in the studio task tab for all the ones that applies?"). A production task shows its own newest picture or film. Without one, it shows its shot's or asset's picture by the same rule the breakdown uses: the furthest Department's newest version, else a shot's hand-added picture. That rule is now one shared function. A card shows its first image attachment. Rows with nothing keep an empty box, so the rows stay lined up. A picture opens in the zoom, and a film opens in a new tab. The previews are read in three batched queries per page. Pictures load lazily, and films load only when their row scrolls into view, which spares the server's ten-process limit. `alltasks.php`, `item_thumbs()` / `task_thumbs()` in `includes/breakdown.php`, `ticket_first_images()` in `includes/tickets.php`.
