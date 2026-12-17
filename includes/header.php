@@ -272,6 +272,12 @@ if ($fa('time_log') && isset($pdo) && $pdo instanceof PDO) {
       <?php if (function_exists('feature_on') && feature_on('realm')): ?>
       <a href="realm.php" class="nav-board" id="navRealm">Realm</a>
       <?php endif; ?>
+      <?php // STUDIO TASKS, a button between Realm and My tasks (David, 2026-12-17,
+            // arrowing it out of the Admin menu: "let's move this from the menu to
+            // the main screen"). Same switch as when it lived in the menu. ?>
+      <?php if ($fa('studio_tasks')): ?>
+      <a href="alltasks.php" class="nav-board<?= basename($_SERVER['SCRIPT_NAME'] ?? '') === 'alltasks.php' ? ' is-on' : '' ?>">Studio Tasks</a>
+      <?php endif; ?>
       <?php // A button too, beside Spell (David, 2026-10-22): the two screens
             // people open first thing, so they are the two that stand out. ?>
       <?php if ($fa('mytasks')): ?>
@@ -319,7 +325,7 @@ if ($fa('time_log') && isset($pdo) && $pdo instanceof PDO) {
       // (David, 2026-10-07). ⚠ "PROJECTS" WAS ONCE BESIDE IT AND IS GONE (same
       // day): the brand at the top left IS the link to the project list, on
       // every screen. Check it still is before adding a Projects link back.
-      if ($fa('studio_tasks')) $navGroups[0][] = ['href' => 'alltasks.php', 'label' => 'Studio Tasks'];
+      // Studio Tasks moved out of here to a button in the bar (David, 2026-12-17).
       // ARTISTS, not inside a project, because a freelancer is not the property
       // of the show that first spoke to them: the value of writing them down is
       // that the NEXT show can find them.
