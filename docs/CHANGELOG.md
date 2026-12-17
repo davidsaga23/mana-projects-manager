@@ -14,6 +14,19 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-16 — An 8 am email to artists who did not log the day before *(migration 116, a cron job)*
+
+- Every working morning at **8 am Pacific**, each active artist with **no time logged on the previous
+  working day** gets a short email naming that day, with a button to **My tasks**. Monday checks Friday;
+  the day after a studio holiday checks the day before it.
+- Nobody is emailed for a day they were off (a day off, PTO or sick day on Bookings), a day they had no
+  show, or a day they already logged. One email per person per morning, however often it runs.
+- **Pause it** on Users → Access by role: switch **Log reminder email** off for Artist. It starts on for
+  Artists only; admins are never emailed.
+- Needs **migration 116** and a cPanel cron job, set up once:
+  `0 * * * * /usr/local/bin/php /home/ACCOUNT/public_html/cron_log_reminders.php >/dev/null 2>&1`
+  (hourly; it works out Pacific time itself and only sends between 8 am and noon).
+
 ## 2026-12-16 — Spell: a new task status, "Change of scope" *(migration 115)*
 
 David: "add a new task status in spell called 'Change of scope'". Migration 115 adds it to every show and to the template for new shows. It counts as not finished (the task stays on the plan), is not blocked, shows as a Board column, and is pink. Each show can rename, recolour or change it on the Statuses screen. `migrations/115_status_change_of_scope.sql`.

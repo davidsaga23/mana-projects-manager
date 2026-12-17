@@ -6968,3 +6968,25 @@ on, "especially for Spell", updated hourly.
   no Composer. This is the second outbound connection after the Anthropic call.
 - **Noticing an outage is not Anima's job:** a free external uptime monitor (e.g. UptimeRobot) is
   recommended in the set-up guide, not built.
+
+## 2026-12-16 — The 8 am "you did not log yesterday" email (migration 116)
+
+**Asked by David:** "for any active artist let's send an email around 8 am PST to remind them to log any
+pending time logs from the previous day".
+
+**Decided:**
+- **Hourly cron, Pacific worked out in code.** `cron_log_reminders.php` runs at the top of every hour and
+  does nothing outside 8 am to noon `America/Los_Angeles`, so it follows daylight saving whatever the
+  server's clock is set to. The 8 am run sends; 9 to 11 only retry a failed send. Chosen over a fixed
+  cPanel time, which would drift an hour twice a year on a server not on Pacific time.
+- **The same rules as the 5 pm pop-up and the Realm streak:** the previous working day (weekends and
+  `non_working_days` skipped, so Monday checks Friday); skipped when that person was off
+  (`crew_days_off_between()`: days off, PTO, sick days), had no show (`log_reminder_on_show()`), or
+  logged any time. Not sent on a weekend or holiday morning.
+- **Once per person per morning**, enforced by `log_reminder_emails` (person + Pacific date as the key),
+  claimed *before* the email is sent; a failed send gives the claim back for the next hour's retry.
+- **Who:** an access switch, `log_reminder_email`, on for Artists only, so turning it off for the Artist
+  role pauses the emails with no change to cron. Admins are excluded in code (a switch is always on for
+  an admin). Supervisors and Production can be switched on later.
+- Separate from the 9 am / 5 pm summary (`cron_digest.php`): it is about one missing day, and goes even
+  to people who chose no summaries.
