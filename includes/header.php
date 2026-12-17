@@ -384,6 +384,12 @@ if ($fa('time_log') && isset($pdo) && $pdo instanceof PDO) {
 
       // Tour carries this page's own address (?tour=0), so it is never marked
       // as the current page even though its file name matches.
+      // REPORT A BUG lives here now, not as a button floating over every page
+      // (David, 2026-12-17, arrowing it up to this menu: "let's move this bug
+      // report to the menu above"). It opens the same form, which
+      // render_bug_button() still draws (hidden) at the foot of the page.
+      if ($fa('bug_report')) $navGroups[2][] = ['href' => '#', 'label' => '🐞 Report a bug',
+          'title' => 'Tell us what went wrong, with a screenshot', 'noHere' => true, 'bug' => true];
       if ($fa('tour')) $navGroups[2][] = ['href' => tour_link(), 'label' => 'Tour',
           'title' => 'Show the guided tour again', 'noHere' => true];
       $navGroups[2][] = ['href' => 'logout.php', 'label' => 'Log out'];
@@ -415,7 +421,7 @@ if ($fa('time_log') && isset($pdo) && $pdo instanceof PDO) {
             <?php foreach ($g as $it):
                 $itOn = empty($it['noHere']) && basename((string)parse_url($it['href'], PHP_URL_PATH)) === $navHere; ?>
               <a href="<?= e($it['href']) ?>" class="nav-menu-item<?= $itOn ? ' is-on' : '' ?><?= !empty($it['warn']) ? ' needs-action' : '' ?>"<?=
-                 $itOn ? ' aria-current="page"' : '' ?><?= !empty($it['title']) ? ' title="' . e($it['title']) . '"' : '' ?>><?= e($it['label']) ?><?php
+                 $itOn ? ' aria-current="page"' : '' ?><?= !empty($it['bug']) ? ' data-bug-open="1" onclick="var d=document.getElementById(\'bug-dialog\');if(d)d.showModal();return false;"' : '' ?><?= !empty($it['title']) ? ' title="' . e($it['title']) . '"' : '' ?>><?= e($it['label']) ?><?php
                  if (!empty($it['badge'])): ?><span class="pending-badge" title="<?= e($it['badgeTitle']) ?>"><?= (int)$it['badge'] ?></span><?php endif; ?></a>
             <?php endforeach; ?>
           <?php endforeach; ?>

@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Report a bug moved into the top-right menu *(no migration)*
+
+The floating 🐞 Report a bug button in the bottom-right corner is gone; **🐞 Report a bug** is now in the Admin / More menu, above Tour, and opens the same form (David: "let's move this bug report to the menu above"). Same access switch. The tour's bug step points at the menu. `includes/header.php`, `includes/bugs.php`, `assets/tour.js`.
+
 ## 2026-12-17 — My tasks: Snooze has its own column, with lines between the date columns *(no migration)*
 
 In Tasks/Tickets the snooze date box sat unlabelled inside Due, so two date boxes read as one column. It is now its own "Snooze until" column, and a thin vertical line separates Snooze, Finished and Logged from what comes before (David: "let's better differienciate with vertical lines these sections"). `mytasks.php`, `assets/style.css`.

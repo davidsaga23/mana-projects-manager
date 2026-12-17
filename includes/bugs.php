@@ -159,8 +159,8 @@ function render_bug_button(PDO $pdo): void {
     $url = (string)($_SERVER['REQUEST_URI'] ?? '');
     $lim = bug_upload_limits();
     ?>
-<button type="button" class="bug-fab" title="Report a bug"
-        onclick="document.getElementById('bug-dialog').showModal()">🐞 <span>Report a bug</span></button>
+<?php // No floating button any more: "Report a bug" in the top-right menu opens
+      // this dialog (David, 2026-12-17). See the menu in includes/header.php. ?>
 <dialog id="bug-dialog" class="bug-dialog">
   <form method="post" action="bugs.php" enctype="multipart/form-data"
         data-max-file="<?= (int)$lim['file'] ?>" data-max-total="<?= (int)$lim['total'] ?>">

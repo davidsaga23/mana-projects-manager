@@ -92,10 +92,10 @@
           'sends it back. The number on the Reviews button is how many are waiting.'
   };
   var bugStep = {
-    page: '*', find: ['.bug-fab'],
+    page: '*', find: ['#navMenuBtn'],
     title: 'Report a bug',
-    body: 'If something is broken or confusing, press Report a bug, say what went wrong and add a ' +
-          'screenshot if you can. Tour, in the menu at the right of the top bar, brings this guide back any time.'
+    body: 'If something is broken or confusing, open this menu and pick Report a bug, say what went wrong and add a ' +
+          'screenshot if you can. Tour, in the same menu, brings this guide back any time.'
   };
 
   var STEPS = {
