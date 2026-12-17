@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Files open only for people who can see their show *(no migration)*
+
+`attachment.php`, the one route to every uploaded file, used to hand any file to anyone signed in, so a freelancer on one show could fetch another show's versions by changing the number in the address. Each file is now checked against the same rule as the page that shows it: a **version, shot picture or brief file** needs the show (staffed on it, the person's own task, or the Studio); a **card or task-comment file** needs the card to be openable (as `ticket.php`: their show, an unfiled card, a card assigned to them, or the Studio); a **bug screenshot** stays with admins and whoever filed it. Admins and Production see everything; whoever put a file up can always fetch it back. A refusal is a 403 with one plain sentence. `attachment.php`.
+
 ## 2026-12-17 — Reviews: tick cards and download them as one zip *(no migration)*
 
 Every card on Reviews (all three tabs) has a tick box over its picture. **Select all** ticks the cards on screen, so the show, department and sort already picked decide what it takes; **Download N selected** sends the latest version of each ticked card as **one zip**, named like `FCM_CH-Layout_2026-12-17.zip`, with files named like `FCM_SH100_CH-Layout_v05.png` (videos included). David: "a selection box and a download all button so it downloads automatically all images selected in their last versions". Only files from shows the person reviews; at most 200 files or 500 MB at once; a file missing from the server is listed in `_missing.txt` inside the zip. Needs PHP's zip extension on the host, and says so if it is off. `review.php`, new `review_zip.php`, `includes/auth.php` (supervisors may use it), `includes/features.php`, `assets/style.css`.
