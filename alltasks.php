@@ -217,6 +217,27 @@ if (can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_tic
     exit;
 }
 
+// --- the due date, edited where it is shown -----------------------------------
+//
+// David, 2026-12-17: "for some reason I can't select today's due date on a task".
+// The only date box on a card's row was Snooze, which rightly refuses today (a
+// snooze hides the card until a FUTURE day), and the due date itself was plain
+// text. Now the due date is its own box, as on My tasks (2026-12-15), and Snooze
+// is labelled. Editors + admins only, the same gate as Snooze and the card page's
+// Due field; any card, since this is the cross-show list. set_ticket_due_date()
+// writes the change into the card's thread.
+if (can_edit() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_due_date'])) {
+    try {
+        $t = load_ticket($pdo, (int)($_POST['ticket_id'] ?? 0));
+        if (!$t) throw new RuntimeException('That card no longer exists.');
+        flash('ok', set_ticket_due_date($pdo, $t, $_POST['due_date'] ?? '', $userId));
+    } catch (Throwable $e) {
+        flash('err', $e->getMessage());
+    }
+    header('Location: ' . $back);
+    exit;
+}
+
 // --- snooze / un-snooze (migration 054) -------------------------------------
 // A wake-up date from the cross-project list. Editors + admins only, the same
 // gate the status change above carries. Snooze hides the card from every active
@@ -1069,10 +1090,21 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
             <?php elseif ($it['done']): ?>
               <?= e($it['finished'] ?: '—') ?>
             <?php else: ?>
-              <?= e($it['due'] ?: '—') ?>
+              <?php if (can_edit()): ?>
+                <form method="post" class="due-form" title="Due date: pick a day to change it, empty it to clear it">
+                  <input type="hidden" name="set_due_date" value="1">
+                  <input type="hidden" name="ticket_id" value="<?= (int)$r['id'] ?>">
+                  <input type="date" name="due_date" value="<?= e($it['due']) ?>"
+                         class="day-input due-input <?= $late ? 'is-late' : '' ?>"
+                         aria-label="Due date for <?= e(ticket_ref($r)) ?>" onchange="this.form.submit()">
+                </form>
+              <?php else: ?>
+                <?= e($it['due'] ?: '—') ?>
+              <?php endif; ?>
               <?php if (can_edit() && $hasSnooze): ?>
                 <form method="post" class="snooze-form" style="margin:5px 0 0;"
                       title="Hide until a date; comes back on its own. Due date unchanged.">
+                  <span class="muted small">Snooze until</span>
                   <input type="hidden" name="snooze" value="set">
                   <input type="hidden" name="ticket_id" value="<?= (int)$r['id'] ?>">
                   <input type="date" name="snoozed_until" min="<?= date('Y-m-d', strtotime('+1 day')) ?>"
