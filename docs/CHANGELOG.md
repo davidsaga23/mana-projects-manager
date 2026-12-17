@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Studio Tasks: sort by name *(no migration)*
+
+A **Sort** box sits beside Group by on Studio Tasks: Due date (the default), Name A–Z or Name Z–A (David: "let's also add a sort option for the tasks names"). A card sorts by its title. A production task sorts by what the What column says, its Department and then its shot or asset. The order is natural, so SH20 comes before SH100, and capitals don't matter. Rows stay in their show's (or person's) band and are sorted inside it. The choice is kept in the page address and remembered with the filters. `alltasks.php`.
+
 ## 2026-12-17 — Studio Tasks: the tabs and From / To go by the due date only *(no migration)*
 
 Today, Upcoming, Overdue and the From / To boxes now look only at the **Due** column (David: "the criteria for filtering in the studio tasks should be the due date and only show all those tasks which comply with the filter in the due date column"). Today is due today, Upcoming is due later, and Overdue is due before today and not finished. From / To keep rows whose due date falls between them. Before, a production task whose schedule ran across today, or any task being worked, also counted as Today's. In the Finished view the column shows the finished date, so that date is what is filtered. Rows with no due date appear only under All, and the line above the table counts them. `alltasks.php`.
