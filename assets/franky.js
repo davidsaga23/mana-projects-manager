@@ -357,6 +357,7 @@
     var n = nextIndex();
     if (n < 0) {   // the end, not looping: stop on the last frame
       setPlaying(false);
+      if (exp) { exportFinish(); return; }
       holdT = len(C[i]);
       draw();
       return;
@@ -484,6 +485,7 @@
   }
 
   function scrubStart(e) {
+    if (exp) return;
     if (e.button !== undefined && e.button !== 0) return;
     var onHead = e.target === head || head.contains(e.target);
     if (e.pointerType !== 'mouse' && !onHead) return;   // a finger scrolls the strip
@@ -665,6 +667,252 @@
   document.addEventListener('fullscreenchange', onFs);
   document.addEventListener('webkitfullscreenchange', onFs);
 
+
+  // --- export a video (David, 2026-12-17: "is it possible you think to export a
+  // video of that timeline?", and his pick, "Record in the browser") -------------
+  //
+  // The browser records it: the sequence plays once from the top, each frame is
+  // painted onto a canvas (the film, the still or the grey card, and if asked the
+  // shot, frame and status burned in), and MediaRecorder turns that canvas and the
+  // films' sound into one file, downloaded at the end. Nothing new is asked of the
+  // server: the films stream as they do when you press play, two at a time.
+  //
+  // What it costs: it takes as long as the sequence runs, and the tab must stay in
+  // front, because a hidden tab stops painting (so a hidden tab PAUSES the export
+  // and it carries on when you come back). The file is re-compressed, good for
+  // watching and sending, not for mastering: .mp4 where the browser can write it
+  // (Chrome, Edge, Safari), else .webm.
+
+  var exp = null;            // the export in progress
+  var actx = null;           // one AudioContext for the page: the films' sound, once routed, stays routed
+  var EXP_W = 1920, EXP_H = 1080;
+
+  function exportMime() {
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+    var list = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4',
+                'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    for (var k = 0; k < list.length; k++) if (MediaRecorder.isTypeSupported(list[k])) return list[k];
+    return '';
+  }
+  var canExport = !!(exportMime() && document.createElement('canvas').captureStream);
+
+  /** Draw a picture into the frame, whole, centred on black (object-fit: contain). */
+  function drawContain(g, src, w, h) {
+    if (!w || !h) return;
+    var k = Math.min(EXP_W / w, EXP_H / h);
+    var dw = w * k, dh = h * k;
+    g.drawImage(src, (EXP_W - dw) / 2, (EXP_H - dh) / 2, dw, dh);
+  }
+
+  function paintFrame() {
+    var g = exp.g, c = C[i];
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, EXP_W, EXP_H);
+    var v = vids[cur];
+    if (c.kind === 'video' && !c.broken && v.readyState >= 2) {
+      drawContain(g, v, v.videoWidth, v.videoHeight);
+    } else if (c.kind === 'image' && !c.broken && img.complete && img.naturalWidth) {
+      drawContain(g, img, img.naturalWidth, img.naturalHeight);
+    } else if (c.kind === 'gap' || c.broken) {
+      g.fillStyle = '#262626';
+      g.fillRect(0, 0, EXP_W, EXP_H);
+      g.fillStyle = 'rgba(255,255,255,.78)';
+      g.font = '600 44px -apple-system, "Segoe UI", Roboto, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(gap.querySelector('span').textContent || (c.code + ', no version yet'), EXP_W / 2, EXP_H / 2);
+    }
+    if (exp.burn) {
+      // The overlay's own three lines, as on screen, plus the sequence timecode.
+      var lines = [ovShot.textContent, ovFrame.textContent + '  ·  ' + (seqEl.textContent.split(' · ')[1] || '')];
+      if (!ovStatus.hidden && ovStatus.textContent) lines.push(ovStatus.textContent);
+      g.font = '600 30px -apple-system, "Segoe UI", Roboto, sans-serif';
+      g.textAlign = 'left';
+      g.textBaseline = 'top';
+      var pad = 16, lh = 40, w = 0;
+      lines.forEach(function (l) { w = Math.max(w, g.measureText(l).width); });
+      var dotted = lines.length > 2;
+      g.fillStyle = 'rgba(0,0,0,.62)';
+      g.fillRect(24, 24, w + pad * 2 + (dotted ? 26 : 0), lines.length * lh + pad * 2 - 8);
+      lines.forEach(function (l, n) {
+        var x = 24 + pad;
+        if (n === 2) {
+          g.fillStyle = (c.status && /^#[0-9a-f]{3,8}$/i.test(c.status.color || '')) ? c.status.color : '#999';
+          g.beginPath();
+          g.arc(x + 8, 24 + pad + n * lh + 17, 8, 0, Math.PI * 2);
+          g.fill();
+          x += 26;
+        }
+        g.fillStyle = n === 0 ? '#fff' : 'rgba(255,255,255,.85)';
+        g.fillText(l, x, 24 + pad + n * lh);
+      });
+    }
+  }
+
+  function exportTick() {
+    if (!exp || exp.done) return;
+    exp.raf = requestAnimationFrame(exportTick);
+    if (exp.paused) return;
+    paintFrame();
+    var at = C[i].start + frac() * len(C[i]);
+    var pct = Math.min(100, Math.round(at / total * 100));
+    exp.bar.style.width = pct + '%';
+    exp.say.textContent = 'Recording… ' + C[i].code + ' · ' + Math.round(at) + ' of ' + Math.round(total) + ' s ('
+      + pct + '%). Keep this tab in front.';
+  }
+
+  function onExportHidden() {
+    if (!exp || exp.done) return;
+    if (document.hidden) {
+      exp.paused = true;
+      setPlaying(false);
+      try { exp.rec.pause(); } catch (e) { /* older browser: it keeps the still frame */ }
+      exp.say.textContent = 'Paused: the tab was hidden. It carries on when you come back.';
+    } else if (exp.paused) {
+      exp.paused = false;
+      try { exp.rec.resume(); } catch (e) { /* fine */ }
+      setPlaying(true);
+    }
+  }
+
+  function exportStart() {
+    var mime = exportMime();
+    var cv = document.createElement('canvas');
+    cv.width = EXP_W; cv.height = EXP_H;
+    var g = cv.getContext('2d');
+    var stream = cv.captureStream(FPS);
+    // The films' sound into the recording, and still to the speakers.
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (!actx) {
+          actx = new AC();
+          actx.fkDest = actx.createMediaStreamDestination();
+          vids.forEach(function (v) {
+            var src = actx.createMediaElementSource(v);
+            src.connect(actx.destination);
+            src.connect(actx.fkDest);
+          });
+        }
+        if (actx.resume) actx.resume();
+        actx.fkDest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+      }
+    } catch (e) { /* no sound in the file: the picture still records */ }
+
+    var rec;
+    try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 }); }
+    catch (e) { rec = new MediaRecorder(stream); }
+    exp = { g: g, rec: rec, mime: rec.mimeType || mime, parts: [], burn: panel.burn.checked,
+            loop: loop, raf: 0, paused: false, done: false, cancelled: false,
+            bar: panel.fill, say: panel.say };
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) exp.parts.push(e.data); };
+    rec.onstop = exportSave;
+    loop = false;
+    root.classList.add('is-exporting');
+    panel.start.hidden = true;
+    panel.burnRow.hidden = true;
+    panel.progress.hidden = false;
+    document.addEventListener('visibilitychange', onExportHidden);
+
+    setPlaying(false);
+    go(0, 0);
+    paintFrame();
+    // A moment for the first film to show its first frame, then roll.
+    setTimeout(function () {
+      if (!exp || exp.cancelled) return;
+      rec.start(1000);
+      setPlaying(true);
+      exportTick();
+    }, 600);
+  }
+
+  function exportFinish() {
+    if (!exp || exp.done) return;
+    paintFrame();
+    // Hold the last frame a beat, so a player does not cut it off.
+    setTimeout(function () { if (exp && !exp.done) { exp.done = true; try { exp.rec.stop(); } catch (e) { exportSave(); } } }, 300);
+  }
+
+  function exportCancel() {
+    if (!exp) { closePanel(); return; }
+    exp.cancelled = true;
+    exp.done = true;
+    setPlaying(false);
+    try { exp.rec.stop(); } catch (e) { exportSave(); }
+  }
+
+  function exportSave() {
+    var e = exp;
+    if (!e) return;
+    exp = null;
+    if (e.raf) cancelAnimationFrame(e.raf);
+    document.removeEventListener('visibilitychange', onExportHidden);
+    loop = e.loop;
+    root.classList.remove('is-exporting');
+    panel.progress.hidden = true;
+    panel.start.hidden = false;
+    panel.burnRow.hidden = false;
+    if (e.cancelled || !e.parts.length) {
+      panel.say.textContent = e.cancelled ? 'Export cancelled. Nothing was saved.' : 'The recording came out empty; try again.';
+      return;
+    }
+    var ext = /mp4/.test(e.mime) ? 'mp4' : 'webm';
+    var blob = new Blob(e.parts, { type: e.mime.split(';')[0] });
+    var d = new Date();
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    var name = (String(data.show || 'franky').replace(/[^A-Za-z0-9_-]+/g, '_')) + '_Franky_'
+      + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + (data.saved ? '_saved' : '') + '.' + ext;
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
+    panel.say.textContent = 'Done: ' + name + ' (' + (blob.size / 1048576).toFixed(1) + ' MB) is in your downloads.';
+  }
+
+  // The panel under the transport: what it does, the burn-in choice, the progress.
+  var panel = {};
+  function closePanel() { panel.box.hidden = true; btn.export.classList.remove('is-on'); }
+  if (btn.export) {
+    if (!canExport) {
+      btn.export.hidden = true;
+    } else {
+      var box = document.createElement('div');
+      box.className = 'fk-export';
+      box.hidden = true;
+      box.innerHTML =
+        '<p class="fk-export-say"></p>'
+        + '<label class="fk-export-burn"><input type="checkbox" checked> Burn in the shot, frame and status</label>'
+        + '<div class="fk-export-progress" hidden><span></span></div>'
+        + '<div class="fk-export-btns"><button type="button" class="fk-export-go">Start export</button>'
+        + '<button type="button" class="secondary fk-export-x">Close</button></div>';
+      root.querySelector('.fk-bar').insertAdjacentElement('afterend', box);
+      panel = { box: box, say: box.querySelector('.fk-export-say'), burnRow: box.querySelector('.fk-export-burn'),
+                burn: box.querySelector('.fk-export-burn input'), progress: box.querySelector('.fk-export-progress'),
+                fill: box.querySelector('.fk-export-progress span'), start: box.querySelector('.fk-export-go'),
+                close: box.querySelector('.fk-export-x') };
+      var intro = function () {
+        panel.say.textContent = 'Plays the whole sequence once from the start and records it as one video ('
+          + (/mp4/.test(exportMime()) ? '.mp4' : '.webm') + '). It takes about ' + Math.ceil(total) + ' seconds; '
+          + 'keep this tab in front until it finishes. Sound is recorded if it is on.';
+      };
+      btn.export.addEventListener('click', function () {
+        if (exp) return;
+        var open = box.hidden;
+        box.hidden = !open;
+        btn.export.classList.toggle('is-on', open);
+        if (open) intro();
+      });
+      panel.start.addEventListener('click', function () { if (!exp) exportStart(); });
+      panel.close.addEventListener('click', function () { if (exp) exportCancel(); else closePanel(); });
+      // While recording, Close means Cancel.
+      new MutationObserver(function () {
+        panel.close.textContent = root.classList.contains('is-exporting') ? 'Cancel' : 'Close';
+      }).observe(root, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
   // --- the buttons and the keys -------------------------------------------------------
 
   btn.play.addEventListener('click', toggle);
@@ -702,6 +950,7 @@
     var t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     if (document.body.classList.contains('rv-open')) return;
+    if (exp) return;   // nothing moves the player while it is being recorded
     var panel = document.getElementById('boardPanel');
     if (panel && !panel.hidden) return;
     var k = e.key;

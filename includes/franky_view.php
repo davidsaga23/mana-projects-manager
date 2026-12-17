@@ -153,6 +153,7 @@ $fSaved = $fSaved ?? null;
                 data-rq-open="" data-project="<?= (int)$fShow ?>" data-step="" data-item="" data-spell="">Review this shot</button>
         <button type="button" class="fk-btn fk-toggle" data-fk="info" title="Show or hide the shot, frame and status over the picture (I)"
                 aria-label="Overlay" aria-pressed="true">ⓘ</button>
+        <button type="button" class="fk-btn" data-fk="export" title="Record the whole sequence as one video file">Export video</button>
         <button type="button" class="fk-btn" data-fk="full" title="Full screen (F)" aria-label="Full screen">⛶</button>
       </div>
       <div class="fk-strip" id="fkStrip" aria-label="Timeline">
@@ -162,7 +163,10 @@ $fSaved = $fSaved ?? null;
     <?php // THE PLAYLIST, in the page: one load, nothing fetched after it but the films.
           // JSON_HEX_* keep a "</script>" in a shot code from ending this block. ?>
     <script type="application/json" id="fkData"><?= json_encode(
-        ['fps' => $franky['fps'], 'clips' => $franky['clips']],
+        // show and saved: only to name an exported video ("FCM_Franky_2026-12-17.mp4").
+        ['fps' => $franky['fps'], 'clips' => $franky['clips'],
+         'show' => (string)(array_values(array_filter($fShows, fn($x) => (int)$x['id'] === $fShow))[0]['code'] ?? ''),
+         'saved' => (bool)$fSaved],
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
     ) ?></script>
     <script src="assets/franky.js<?= asset_ver('franky.js') ?>"></script>

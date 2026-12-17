@@ -107,6 +107,20 @@
 .fk-strip { padding-top: 12px; }
 .fk-frame { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
+/* Export video (2026-12-17): the panel under the transport, and the player locked
+   while it records, since every click would end up in the file. */
+.fk-export { padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface-2);
+             display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.fk-export[hidden], .fk-export-progress[hidden], .fk-export-burn[hidden], .fk-export-go[hidden] { display: none; }
+.fk-export-say { margin: 0; color: var(--text-2); }
+.fk-export-burn { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); }
+.fk-export-progress { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.fk-export-progress span { display: block; height: 100%; width: 0; background: var(--primary); transition: width .2s linear; }
+.fk-export-btns { display: flex; gap: 8px; }
+.fk-export-btns button { margin: 0; }
+.fk.is-exporting .fk-bar, .fk.is-exporting .fk-strip, .fk.is-exporting .fk-stage { pointer-events: none; }
+.fk.is-exporting .fk-bar { opacity: .55; }
+
 /* Full screen: the player on black over everything, the strip along the bottom. */
 .fk.fk-full { position: fixed; inset: 0; z-index: 1000; border: 0; border-radius: 0; background: #000; }
 .fk.fk-full .fk-stage { flex: 1; aspect-ratio: auto; max-height: none; height: auto; min-height: 0; }
