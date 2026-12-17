@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Studio Tasks: the tabs and From / To go by the due date only *(no migration)*
+
+Today, Upcoming, Overdue and the From / To boxes now look only at the **Due** column (David: "the criteria for filtering in the studio tasks should be the due date and only show all those tasks which comply with the filter in the due date column"). Today is due today, Upcoming is due later, and Overdue is due before today and not finished. From / To keep rows whose due date falls between them. Before, a production task whose schedule ran across today, or any task being worked, also counted as Today's. In the Finished view the column shows the finished date, so that date is what is filtered. Rows with no due date appear only under All, and the line above the table counts them. `alltasks.php`.
+
 ## 2026-12-17 — Studio Tasks is a button in the top bar *(no migration)*
 
 Studio Tasks moved out of the Admin menu to its own button between Realm and My tasks (David: "let's move this from the menu to the main screen"). Same access switch as before. `includes/header.php`.

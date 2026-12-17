@@ -458,29 +458,36 @@ foreach ($items as $i => $it) {
 
 // ---------------------------------------------------------------------------
 // TIME VIEWS (David, 2026-12-15: "see, filter and check today, future and past
-// tasks being worked globally"). Decided per row, so a row can sit in more than
-// one: a task scheduled 10–20 December that is In progress is Today's work, and
-// one that is In progress but past its date is both Today's and Overdue — late
-// work being done right now is exactly what a manager wants to see twice.
+// tasks being worked globally").
 //
-//   Today    due today, or scheduled across today, or being worked (a status
-//            that has begun, is not on hold and is not waiting on review)
-//   Upcoming starts or is due after today, and is not already Today's
-//   Overdue  past its date and not finished
-//   Finished only with "include finished work" on
-//   All      everything that passed the filters
+// ⚠ BY THE DUE DATE ONLY, since 2026-12-17. David, circling the Today / Upcoming
+// / Overdue tabs, the From / To boxes and the Due heading: "the criteria for
+// filtering in the studio tasks should be the due date and only show all those
+// tasks which comply with the filter in the due date column". The first version
+// also counted a task as Today's when its schedule ran across today or its
+// status said it was being worked, which put rows due weeks away under Today
+// and made the tabs disagree with the column people read. Now every row in a
+// tab is one whose Due cell answers the tab, and nothing else:
+//
+//   Today    due today
+//   Upcoming due after today
+//   Overdue  due before today, not finished
+//   Finished only with "include finished work" on (by the day it finished,
+//            which is what that column shows in that view)
+//   All      everything that passed the filters, rows with no due date included
+//
+// A row with no due date is therefore only in All, and the line above the
+// table says how many there are.
 // ---------------------------------------------------------------------------
 $inView = function (array $it, string $v) use ($today): bool {
     if ($v === 'all') return true;
     if ($v === 'finished') return $it['done'];
     if ($it['done']) return false;
-    $s = $it['start']; $d = $it['due'];
-    $isToday = $d === $today
-            || ($s !== '' && $s <= $today && ($d === '' || $d >= $today))
-            || $it['active'];
-    if ($v === 'today')    return $isToday;
-    if ($v === 'overdue')  return $d !== '' && $d < $today;
-    if ($v === 'upcoming') return !$isToday && (($s !== '' && $s > $today) || ($d !== '' && $d > $today));
+    $d = $it['due'];
+    if ($d === '') return false;
+    if ($v === 'today')    return $d === $today;
+    if ($v === 'overdue')  return $d < $today;
+    if ($v === 'upcoming') return $d > $today;
     return true;
 };
 
@@ -509,17 +516,14 @@ foreach ($items as $it) {
     // narrows to cards (and Exclude keeps them), which is what the words say.
     if (!filter_hit($fPrio, $it['priority'])) continue;
     if ($fromDate !== '' || $toDate !== '') {
-        // Finished rows by the day they finished; open ones when their dates
-        // overlap the range. A row with no date at all cannot be in a range.
-        if ($it['done']) {
-            $a = $b = $it['finished'];
-        } else {
-            $a = $it['start'] !== '' ? $it['start'] : $it['due'];
-            $b = $it['due']   !== '' ? $it['due']   : $it['start'];
-        }
-        if ($a === '') continue;
-        if ($toDate   !== '' && $a > $toDate)   continue;
-        if ($fromDate !== '' && $b < $fromDate) continue;
+        // BY THE DATE IN THE DUE COLUMN (David, 2026-12-17, above): an open row
+        // is kept when its due date falls between From and To; a finished row by
+        // the day it finished, which is what that column shows for it. A row
+        // with no due date cannot be in a range. The Start date plays no part.
+        $d = $it['done'] ? $it['finished'] : $it['due'];
+        if ($d === '') continue;
+        if ($fromDate !== '' && $d < $fromDate) continue;
+        if ($toDate   !== '' && $d > $toDate)   continue;
     }
     $filtered[] = $it;
 }
@@ -537,14 +541,14 @@ foreach ($filtered as $it) {
     $rows[] = $it;
 }
 
-// Order: the soonest date first, with no date last, then priority. Upcoming
-// goes by when work STARTS, since that is when somebody has to be free for it.
-// Finished goes newest first: looking back starts from yesterday.
+// Order: the soonest due date first, with no date last, then priority (the due
+// date in every view since 2026-12-17, so the column reads in order). Finished
+// goes newest first: looking back starts from yesterday.
 $prioRank = ['urgent' => 0, 'high' => 1, 'medium' => 2, 'low' => 3, '' => 4];
 usort($rows, function ($a, $b) use ($view, $prioRank) {
     if ($view === 'finished') return strcmp($b['finished'], $a['finished']);
-    $ka = $view === 'upcoming' && $a['start'] !== '' ? $a['start'] : $a['due'];
-    $kb = $view === 'upcoming' && $b['start'] !== '' ? $b['start'] : $b['due'];
+    $ka = $a['due'];
+    $kb = $b['due'];
     if (($ka === '') !== ($kb === '')) return $ka === '' ? 1 : -1;
     if ($ka !== $kb) return strcmp($ka, $kb);
     $pa = $prioRank[$a['priority']] ?? 4; $pb = $prioRank[$b['priority']] ?? 4;
@@ -588,7 +592,7 @@ foreach ($rows as $it) {
     if (!$it['done'] && $it['due'] !== '' && $it['due'] < $today) $overdue++;
     if (!$it['done'] && !$it['people']) $unowned++;
 }
-foreach ($filtered as $it) if (!$it['done'] && $it['start'] === '' && $it['due'] === '' && !$it['active']) $undated++;
+foreach ($filtered as $it) if (!$it['done'] && $it['due'] === '') $undated++;
 ksort($byProject);
 // How many rows the view has, counted before grouping by person copies a shared
 // row under each of its people: the number in the line above the table is
@@ -844,7 +848,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
             echo implode(' · ', $bits); ?><?php endif; ?><?php
       if ($overdue && $view !== 'overdue'): ?> · <span class="err"><?= $overdue ?> past <?= $overdue === 1 ? 'its' : 'their' ?> date</span><?php endif; ?><?php
       if ($unowned): ?> · <span class="warn-text"><?= $unowned ?> with nobody on <?= $unowned === 1 ? 'it' : 'them' ?></span><?php endif; ?><?php
-      if ($undated && $view !== 'all'): ?> · <?= $undated ?> with no date (in All)<?php endif; ?>
+      if ($undated && $view !== 'all' && $view !== 'finished'): ?> · <?= $undated ?> with no due date (in All)<?php endif; ?>
     <?php if ($hasSnooze && $snoozedCount > 0): ?>
       · <a href="alltasks.php?snoozed=1">snoozed cards (<?= $snoozedCount ?>)</a>
     <?php endif; ?>

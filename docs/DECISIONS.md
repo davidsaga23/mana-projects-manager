@@ -6990,3 +6990,16 @@ pending time logs from the previous day".
   an admin). Supervisors and Production can be switched on later.
 - Separate from the 9 am / 5 pm summary (`cron_digest.php`): it is about one missing day, and goes even
   to people who chose no summaries.
+
+## 2026-12-17 — Studio Tasks' time views and date range use the due date only
+
+**Asked by David:** "the criteria for filtering in the studio tasks should be the due date and only show
+all those tasks which comply with the filter in the due date column" (circling the Today / Upcoming /
+Overdue tabs, From / To and the Due heading).
+
+**Decided:** replaces the 2026-12-15 rule that Today also took tasks scheduled across today and tasks
+being worked. A row is in Today / Upcoming / Overdue only by its due date (due today / later / earlier and
+not finished); From / To match the due date; the Finished view filters on the finished date, which is
+what its column shows. No due date: All only, counted on the line above the table. Start dates stay on
+screen but no longer decide anything.
+
