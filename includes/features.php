@@ -86,6 +86,12 @@ const FEATURES = [
     // it; this is how one role or one person is let off.
     'log_reminders' => ['label' => 'Reminders to log time', 'group' => 'Every day', 'note' => 'the 5 pm pop-up, and one sent from Log reminders',
                         'on' => ['editor' => 1, 'supervisor' => 1, 'artist' => 1, 'client' => 0], 'locked' => ['client']],
+    // David, 2026-12-16: "for any active artist let's send an email around 8 am
+    // PST to remind them to log any pending time logs from the previous day"
+    // (cron_log_reminders.php). Artists only to start; off for the Artist role
+    // pauses every one of them. Admins are never emailed, whatever this says.
+    'log_reminder_email' => ['label' => 'Log reminder email', 'group' => 'Every day', 'note' => '8 am Pacific, when the working day before has no time logged',
+                        'on' => ['editor' => 0, 'supervisor' => 0, 'artist' => 1, 'client' => 0], 'locked' => ['client']],
     'bug_report'    => ['label' => 'Report a bug (the bug button)', 'group' => 'Every day',
                         'on' => ['editor' => 1, 'supervisor' => 1, 'artist' => 1, 'client' => 1]],
     'bugs_list'     => ['label' => 'Bugs list', 'group' => 'Every day',
