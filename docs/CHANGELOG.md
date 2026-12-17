@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Franky: timecode and frames, for the sequence and for the shot *(no migration)*
+
+On Reviews → Franky, the readout beside the controls is now two groups split by a line (David: "let's also add total frame count and then a division for time code and frame count per shot"). **The whole sequence:** shot n / all shots, timecode now / total, and frame now / total frames, e.g. "1 / 41 · 00:00:00:18 / 00:00:48:22 · fr 19 / 1,174". The total counts every shot's frames, gaps included. **The shot on screen:** "SH010 · 00:00:00:18 / 00:00:02:05 · fr 19 / 54". Timecode is the editorial HH:MM:SS:FF at the show's fps. Frames count from 1, as in the review viewer, so frame 1 is 00:00:00:00. On a phone, the shot's group wraps under the sequence's. `assets/franky.js`, `assets/franky.css`, `includes/franky_view.php`.
+
 ## 2026-12-17 — Franky: shot, frame and status over the picture *(no migration)*
 
 On Reviews → Franky, an overlay in the corner of the picture (David: "can we add as an overlay the Shot, the frame counter, status and last status change date?") shows the shot and the version playing, the frame within the shot ("frame 12 / 48"), and the status of that task with the date it last changed ("Approved · changed 14 Dec 2026"). The date comes from the status-change log. A task with no logged change shows the date it was last updated instead, worded "updated" so it is not mistaken for a status change. A gap shows its status when one Department is picked. The ⓘ button or the **I** key hides the overlay, and the choice is remembered. Two more queries per page; if they fail, the timeline still plays without statuses. `includes/franky.php` (`franky_statuses()`), `assets/franky.js`, `assets/franky.css`, `includes/franky_view.php`.
