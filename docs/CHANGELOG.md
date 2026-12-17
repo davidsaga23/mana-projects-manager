@@ -22,6 +22,8 @@ David: "is it possible you think to export a video of that timeline?", and his c
 - It takes as long as the sequence runs. The tab must stay in front: a hidden tab pauses it, and it carries on when you come back. The player is locked while recording; **Cancel** saves nothing.
 - Nothing new for the server: the films stream just as when you press Play. The file is re-compressed, good for watching and sending, not for mastering.
 
+- **Tidier top:** the intro paragraph is gone, and Save sits up beside the Show and Department pickers (David, on a screenshot). The note on "Furthest along (auto)" is now the Department picker's tooltip.
+
 `assets/franky.js`, `assets/franky.css`, `includes/franky_view.php`.
 
 ## 2026-12-17 — Franky: save a copy of the timeline, and look back at saved ones *(migration 117)*
