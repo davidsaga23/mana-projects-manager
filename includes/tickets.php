@@ -340,6 +340,39 @@ function set_ticket_due_date(PDO $pdo, array $t, ?string $date, ?int $userId): s
     return ticket_ref($t) . ($new ? ' is now due ' . date('M j, Y', strtotime($new)) . '.' : ': due date cleared.');
 }
 
+/**
+ * Each card's first IMAGE attachment, keyed by ticket id, for a thumbnail
+ * (Studio Tasks, David, 2026-12-17: "can we also include a thumbnail preview in
+ * the studio task tab for all the ones that applies?"). One grouped query for
+ * the whole list; a card with no image is simply not in the answer. Served
+ * through attachment.php like every other attachment, so its access rules
+ * apply. Never throws.
+ */
+function ticket_first_images(PDO $pdo, array $ticketIds): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ticketIds))));
+    if (!$ids) return [];
+    $out = [];
+    try {
+        $q = $pdo->prepare(
+            "SELECT ticket_id, MIN(id) AS id FROM ticket_attachments
+              WHERE ticket_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")
+                AND mime_type LIKE 'image/%'
+              GROUP BY ticket_id"
+        );
+        $q->execute($ids);
+        foreach ($q as $r) {
+            $out[(int)$r['ticket_id']] = [
+                'url'   => 'attachment.php?id=' . (int)$r['id'],
+                'video' => false,
+                'label' => 'Attachment',
+            ];
+        }
+    } catch (Throwable $e) {
+        error_log('[Anima tickets] first images: ' . $e->getMessage());
+    }
+    return $out;
+}
+
 /** Is this card snoozed to a day still in the future? */
 function ticket_is_snoozed(array $t): bool {
     $d = $t['snoozed_until'] ?? null;

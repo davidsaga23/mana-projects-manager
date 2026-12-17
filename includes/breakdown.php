@@ -581,15 +581,69 @@ function shot_thumbs_available(PDO $pdo): bool {
  *                           'manual' (bool: a hand-added one exists, shown or not)]
  */
 function breakdown_thumbs(PDO $pdo, int $projectId): array {
+    // ⚠ THE RULE LIVES IN item_thumbs_where(), shared since 2026-12-17 with
+    // Studio Tasks' thumbnails (item_thumbs() below), so the breakdown and that
+    // list cannot pick different pictures for the same shot. Here: every shot of
+    // one show, keyed by shot id as the breakdown expects.
+    $out = [];
+    foreach (item_thumbs_where($pdo, "pr.project_id = ? AND pr.item_key LIKE 's%'", [$projectId],
+                               ['project_id = ?', [$projectId]]) as $key => $t) {
+        if (preg_match('/^s(\d+)$/', (string)$key, $m)) $out[(int)$m[1]] = $t;
+    }
+    return $out;
+}
+
+/**
+ * The picture for a set of shots and assets, keyed by item_key ('s12', 'a7'),
+ * across any number of shows. The breakdown's rule (breakdown_thumbs()): of
+ * every Department that put a picture or film up on the item, the one furthest
+ * along the pipeline gives it, its newest version; a shot with none falls back
+ * to the picture added by hand. An asset has no hand-added picture, only its
+ * versions.
+ *
+ * Added for Studio Tasks (David, 2026-12-17: "can we also include a thumbnail
+ * preview in the studio task tab for all the ones that applies?"), which asks
+ * for the items on one page of rows: two queries, however many shows.
+ */
+function item_thumbs(PDO $pdo, array $itemKeys): array {
+    $keys = []; $shotIds = [];
+    foreach ($itemKeys as $k) {
+        $k = (string)$k;
+        if (!preg_match('/^([sa])(\d+)$/', $k, $m)) continue;
+        $keys[$k] = true;
+        if ($m[1] === 's') $shotIds[(int)$m[2]] = true;
+    }
+    if (!$keys) return [];
+    $in = implode(',', array_fill(0, count($keys), '?'));
+    $manual = $shotIds
+        ? ['shot_id IN (' . implode(',', array_fill(0, count($shotIds), '?')) . ')', array_keys($shotIds)]
+        : null;
+    return item_thumbs_where($pdo, "pr.item_key IN ({$in})", array_keys($keys), $manual);
+}
+
+/**
+ * The shared half of breakdown_thumbs() and item_thumbs(): the rule itself,
+ * for whichever progress rows $prWhere picks (and, for $manual = [where, args],
+ * whichever hand-added shot pictures). Keyed by item_key.
+ *
+ * Read fresh on every page, never copied into shot_thumbnails, so a new
+ * version shows the moment it is up. Versions work without migration 110: only
+ * the hand-added half needs it. TWO QUERIES, matched up in PHP. Never throws:
+ * on any error, no pictures.
+ *
+ * @return array item_key => ['url', 'video' (bool), 'label', 'from_version' (bool),
+ *                            'manual' (bool: a hand-added one exists, shown or not)]
+ */
+function item_thumbs_where(PDO $pdo, string $prWhere, array $prArgs, ?array $manual): array {
     require_once __DIR__ . '/uploads.php';      // version_label()
     $out = [];
     try {
         // Hand-added first, so a version found below replaces it.
-        if (shot_thumbs_available($pdo)) {
-            $q = $pdo->prepare('SELECT id, shot_id, original_name FROM shot_thumbnails WHERE project_id = ?');
-            $q->execute([$projectId]);
+        if ($manual !== null && shot_thumbs_available($pdo)) {
+            $q = $pdo->prepare('SELECT id, shot_id, original_name FROM shot_thumbnails WHERE ' . $manual[0]);
+            $q->execute($manual[1]);
             foreach ($q as $r) {
-                $out[(int)$r['shot_id']] = [
+                $out['s' . (int)$r['shot_id']] = [
                     'url'          => 'attachment.php?kind=shot&id=' . (int)$r['id'],
                     'video'        => false,
                     'label'        => 'Added by hand',
@@ -601,41 +655,81 @@ function breakdown_thumbs(PDO $pdo, int $projectId): array {
 
         if (!column_exists($pdo, 'progress_versions', 'version_no')) return $out;
 
-        // Every picture or film put up on a shot of this show, with how far
-        // along the pipeline its Department sits. Shots only ('s' + id): an
-        // asset's versions are that asset's, not the shot's.
+        // Every picture or film put up on these items, with how far along the
+        // pipeline its Department sits.
         $q = $pdo->prepare(
             "SELECT pr.item_key, ps.step_order, ps.id AS step_id, ps.name AS step_name,
                     v.id, v.version_no, v.mime_type
                FROM progress pr
                JOIN pipeline_steps ps ON ps.id = pr.step_id
                JOIN progress_versions v ON v.progress_id = pr.id
-              WHERE pr.project_id = ? AND pr.item_key LIKE 's%'
+              WHERE {$prWhere}
                 AND (v.mime_type LIKE 'image/%' OR v.mime_type LIKE 'video/%')"
         );
-        $q->execute([$projectId]);
+        $q->execute($prArgs);
         $best = [];
         foreach ($q as $r) {
-            if (!preg_match('/^s(\d+)$/', (string)$r['item_key'], $m)) continue;
-            $shotId = (int)$m[1];
+            $key = (string)$r['item_key'];
             // Pipeline order first (id breaks a tie, as pipeline_steps() orders
             // them), then the newest version within that Department.
             $rank = [(int)$r['step_order'], (int)$r['step_id'], (int)$r['version_no']];
-            if (isset($best[$shotId]) && $best[$shotId]['rank'] >= $rank) continue;
-            $best[$shotId] = ['rank' => $rank, 'row' => $r];
+            if (isset($best[$key]) && $best[$key]['rank'] >= $rank) continue;
+            $best[$key] = ['rank' => $rank, 'row' => $r];
         }
-        foreach ($best as $shotId => $b) {
+        foreach ($best as $key => $b) {
             $r = $b['row'];
-            $out[$shotId] = [
+            $out[$key] = [
                 'url'          => 'attachment.php?kind=version&id=' . (int)$r['id'],
                 'video'        => strncmp((string)$r['mime_type'], 'video/', 6) === 0,
                 'label'        => $r['step_name'] . ' ' . version_label((int)$r['version_no']),
                 'from_version' => true,
-                'manual'       => isset($out[$shotId]) && $out[$shotId]['manual'],
+                'manual'       => isset($out[$key]) && $out[$key]['manual'],
             ];
         }
     } catch (Throwable $e) {
         error_log('[Anima breakdown] thumbs: ' . $e->getMessage());
+    }
+    return $out;
+}
+
+/**
+ * Each task's OWN newest picture or film, keyed by progress id: that one
+ * Department's work on that one item, before any fallback to the item's
+ * picture (item_thumbs()). One query for the whole list. Never throws.
+ */
+function task_thumbs(PDO $pdo, array $progressIds): array {
+    require_once __DIR__ . '/uploads.php';
+    $ids = array_values(array_unique(array_filter(array_map('intval', $progressIds))));
+    if (!$ids) return [];
+    $out = [];
+    try {
+        if (!column_exists($pdo, 'progress_versions', 'version_no')) return [];
+        $q = $pdo->prepare(
+            'SELECT v.progress_id, v.id, v.version_no, v.mime_type, ps.name AS step_name
+               FROM progress_versions v
+               JOIN progress pr ON pr.id = v.progress_id
+               JOIN pipeline_steps ps ON ps.id = pr.step_id
+              WHERE v.progress_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ")
+                AND (v.mime_type LIKE 'image/%' OR v.mime_type LIKE 'video/%')"
+        );
+        $q->execute($ids);
+        $best = [];
+        foreach ($q as $r) {
+            $pid = (int)$r['progress_id'];
+            if (isset($best[$pid]) && (int)$best[$pid]['version_no'] >= (int)$r['version_no']) continue;
+            $best[$pid] = $r;
+        }
+        foreach ($best as $pid => $r) {
+            $out[$pid] = [
+                'url'          => 'attachment.php?kind=version&id=' . (int)$r['id'],
+                'video'        => strncmp((string)$r['mime_type'], 'video/', 6) === 0,
+                'label'        => $r['step_name'] . ' ' . version_label((int)$r['version_no']),
+                'from_version' => true,
+                'manual'       => false,
+            ];
+        }
+    } catch (Throwable $e) {
+        error_log('[Anima breakdown] task thumbs: ' . $e->getMessage());
     }
     return $out;
 }
