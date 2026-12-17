@@ -9,6 +9,8 @@
  * sent, before any script runs.
  */
 $fEp = $fEp ?? '';
+$fSaves = $fSaves ?? [];
+$fSaved = $fSaved ?? null;
 ?>
 <link rel="stylesheet" href="assets/franky.css<?= asset_ver('franky.css') ?>">
 
@@ -55,6 +57,60 @@ $fEp = $fEp ?? '';
       <span class="muted small fk-pick-say">Each shot plays its newest film from the furthest Department that has one.</span>
     <?php endif; ?>
   </form>
+
+  <?php // SAVED FRANKIES (David, 2026-12-17: "a save button, that will save a copy of
+        // the timeline with those versions, status and so on through time ... we could
+        // be able to take a look at previous frankies"). Save keeps the timeline as it
+        // is now; the picker opens an earlier one; Now goes back to the live one.
+        $canSave = $fShow && franky_saves_available($pdo);
+        $me = current_user(); ?>
+  <div class="fk-saves">
+    <?php if ($fSaves): ?>
+      <form method="get" class="fk-saves-pick">
+        <input type="hidden" name="tab" value="franky">
+        <input type="hidden" name="show" value="<?= (int)$fShow ?>">
+        <label>Saved Frankies
+          <select name="save" onchange="this.form.submit()">
+            <option value="">Now (live)</option>
+            <?php foreach ($fSaves as $sv): ?>
+              <option value="<?= (int)$sv['id'] ?>"<?= $fSaved && (int)$fSaved['id'] === (int)$sv['id'] ? ' selected' : '' ?>><?= e(franky_save_label($sv)) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <noscript><button type="submit" class="secondary">Open</button></noscript>
+      </form>
+    <?php endif; ?>
+    <?php if (!$fSaved && $canSave): ?>
+      <form method="post" class="fk-saves-save">
+        <input type="hidden" name="action" value="franky_save">
+        <input type="hidden" name="tab" value="franky">
+        <input type="hidden" name="show" value="<?= (int)$fShow ?>">
+        <input type="hidden" name="fdept" value="<?= e($fDept) ?>">
+        <input type="hidden" name="ep" value="<?= e($fEp) ?>">
+        <input type="text" name="title" maxlength="150" placeholder="Name it (optional)" aria-label="Name for this save">
+        <button type="submit" title="Keep a copy of this timeline, its versions and statuses as they are now">Save this Franky</button>
+      </form>
+    <?php elseif (!$fSaved && $fShow): ?>
+      <span class="muted small">Saving a Franky needs a database update: migration 117 in migrate.php.</span>
+    <?php endif; ?>
+  </div>
+  <?php if ($fSaved):
+      $mine = $me && $fSaved['saved_by'] !== null && (int)$fSaved['saved_by'] === (int)$me['id']; ?>
+    <div class="fk-saved-banner">
+      <span><strong>Saved Franky</strong> · <?= e(franky_save_label($fSaved)) ?> · <?= (int)$fSaved['shot_count'] ?> shots.
+        The versions and statuses are as they were when it was saved.</span>
+      <a class="fk-saved-back" href="review.php?<?= e(http_build_query(['tab' => 'franky', 'show' => $fShow])) ?>">Back to now</a>
+      <?php if ($mine || is_admin()): ?>
+        <form method="post" class="fk-saved-del" onsubmit="return confirm('Delete this saved Franky? The versions themselves are not touched.');">
+          <input type="hidden" name="action" value="franky_delete">
+          <input type="hidden" name="tab" value="franky">
+          <input type="hidden" name="show" value="<?= (int)$fShow ?>">
+          <input type="hidden" name="save" value="<?= (int)$fSaved['id'] ?>">
+          <button type="submit" class="secondary danger">Delete this save</button>
+        </form>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
 
   <?php if (!empty($franky['error'])): ?>
     <p class="flash flash-err"><?= e($franky['error']) ?></p>

@@ -217,3 +217,116 @@ function franky_statuses(PDO $pdo, int $projectId): array {
     }
     return $out;
 }
+
+/*
+ * SAVED FRANKIES (David, 2026-12-17: "let's build a save button, that will save a
+ * copy of the timeline with those versions, status and so on through time ... we
+ * could be able to take a look at previous frankies"). Migration 117.
+ *
+ * A save is the playlist exactly as franky_playlist() built it at that moment,
+ * worked out again on the SERVER from the show, Department and episode posted,
+ * never taken from the browser, so nobody can save a timeline of versions they
+ * could not see. Opening one plays those same version ids through attachment.php,
+ * which checks the show again; a version deleted since shows as "could not be
+ * played" and the rest still plays.
+ */
+
+/** Has migration 117 run? */
+function franky_saves_available(PDO $pdo): bool {
+    static $ok = null;
+    if ($ok !== null) return $ok;
+    try {
+        $pdo->query('SELECT 1 FROM franky_saves LIMIT 1');
+        return $ok = true;
+    } catch (PDOException $e) {
+        return $ok = false;
+    }
+}
+
+/**
+ * Save the show's timeline as it is now. Returns the new save's id.
+ * The caller has checked the show is one this account sees on Reviews.
+ */
+function franky_save(PDO $pdo, int $projectId, string $dept, string $episode, string $title): int {
+    if (!franky_saves_available($pdo)) {
+        throw new RuntimeException('Saving needs a database update: open migrate.php and run migration 117.');
+    }
+    $pl = franky_playlist($pdo, $projectId, $dept, $episode);
+    if ($pl['error'] !== '') throw new RuntimeException($pl['error']);
+    if (!$pl['clips']) throw new RuntimeException('This show has no shots to save.');
+    $deptName = $dept === 'auto' ? 'Furthest along (auto)' : (string)($pl['depts'][(int)$dept]['name'] ?? '');
+    $title = mb_substr(trim(preg_replace('/\s+/', ' ', $title)), 0, 150);
+
+    $me = current_user();
+    $pdo->prepare(
+        'INSERT INTO franky_saves (project_id, title, dept_name, episode, shot_count, payload, saved_by, saved_by_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        $projectId, $title, $deptName, mb_substr($episode, 0, 20), count($pl['clips']),
+        json_encode(['fps' => $pl['fps'], 'clips' => $pl['clips']], JSON_UNESCAPED_UNICODE),
+        $me ? (int)$me['id'] : null,
+        $me ? (string)($me['display_name'] ?: $me['username']) : '',
+    ]);
+    return (int)$pdo->lastInsertId();
+}
+
+/** The show's saves, newest first, without their payloads. Never throws. */
+function franky_saves_list(PDO $pdo, int $projectId): array {
+    if (!franky_saves_available($pdo)) return [];
+    try {
+        $q = $pdo->prepare(
+            'SELECT id, title, dept_name, episode, shot_count, saved_by, saved_by_name, created_at
+               FROM franky_saves WHERE project_id = ? ORDER BY created_at DESC, id DESC LIMIT 200'
+        );
+        $q->execute([$projectId]);
+        return $q->fetchAll();
+    } catch (PDOException $e) {
+        return [];
+    }
+}
+
+/** One save of this show, its playlist decoded, or null. Never throws. */
+function franky_save_load(PDO $pdo, int $projectId, int $saveId): ?array {
+    if (!franky_saves_available($pdo)) return null;
+    try {
+        $q = $pdo->prepare('SELECT * FROM franky_saves WHERE id = ? AND project_id = ?');
+        $q->execute([$saveId, $projectId]);
+        $r = $q->fetch();
+    } catch (PDOException $e) {
+        return null;
+    }
+    if (!$r) return null;
+    $p = json_decode((string)$r['payload'], true);
+    if (!is_array($p) || empty($p['clips']) || !is_array($p['clips'])) return null;
+    $r['fps'] = max(1, (int)($p['fps'] ?? 24));
+    $r['clips'] = array_values($p['clips']);
+    unset($r['payload']);
+    return $r;
+}
+
+/** A one-line name for a save, for the picker and the banner. */
+function franky_save_label(array $s): string {
+    $when = strtotime((string)$s['created_at']);
+    $bits = [$when ? date('j M Y · H:i', $when) : ''];
+    if ((string)$s['title'] !== '') $bits[] = (string)$s['title'];
+    if ((string)$s['saved_by_name'] !== '') $bits[] = (string)$s['saved_by_name'];
+    if ((string)$s['dept_name'] !== '') $bits[] = (string)$s['dept_name'];
+    if ((string)$s['episode'] !== '') $bits[] = (string)$s['episode'];
+    return implode(' · ', array_filter($bits, fn($b) => $b !== ''));
+}
+
+/**
+ * Delete a save: whoever saved it, or an admin (the second lock; the first is
+ * the allow-list in supervisor_may_post()).
+ */
+function franky_save_delete(PDO $pdo, int $projectId, int $saveId): void {
+    if (!franky_saves_available($pdo)) throw new RuntimeException('There are no saved Frankies yet.');
+    $q = $pdo->prepare('SELECT saved_by FROM franky_saves WHERE id = ? AND project_id = ?');
+    $q->execute([$saveId, $projectId]);
+    $r = $q->fetch();
+    if (!$r) throw new RuntimeException('That saved Franky is already gone.');
+    $me = current_user();
+    $mine = $me && $r['saved_by'] !== null && (int)$r['saved_by'] === (int)$me['id'];
+    if (!$mine && !is_admin()) throw new RuntimeException('Only whoever saved it, or an admin, can delete a saved Franky.');
+    $pdo->prepare('DELETE FROM franky_saves WHERE id = ?')->execute([$saveId]);
+}

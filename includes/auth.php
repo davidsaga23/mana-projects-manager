@@ -460,7 +460,9 @@ const SUPERVISOR_ACTIONS = [
     // Approve or Retake from the review queue (2026-10-27, Retake 2026-10-29). review_apply()
     // is the second lock: a supervisor may only move a task that is in
     // Pending review on a show they can see, to Ready for review or Retake.
-    'review.php' => '/^(approve|retake)$/',
+    // Franky's Save and Delete (2026-12-17): saving writes only a copy of the
+    // timeline; deleting is checked again in franky_save_delete() (theirs or an admin).
+    'review.php' => '/^(approve|retake|franky_save|franky_delete)$/',
     // Download the ticked cards as one zip (David, 2026-12-17). Reads only:
     // review_zip.php sends files from shows the asker reviews and writes nothing.
     'review_zip.php' => '/^zip$/',
