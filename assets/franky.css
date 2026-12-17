@@ -48,7 +48,11 @@
 .fk-btn:disabled { opacity: .45; cursor: not-allowed; }
 .fk-play { min-width: 52px; font-size: 16px; }
 .fk-open { font-size: 13px; }
-.fk-time { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 6px; }
+.fk-time { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 6px;
+           display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
+.fk-time > span { white-space: nowrap; }
+/* The line between the sequence and the shot. */
+.fk-time-shot { border-left: 2px solid rgba(255, 255, 255, .38); margin-left: 12px; padding-left: 12px; color: var(--text-2); }
 .fk-spacer { flex: 1; }
 
 /* The timeline: one clip per shot, as wide as the shot is long. */
@@ -98,6 +102,9 @@ body.fk-full-open { overflow: hidden; }
   .fk-pick select { flex: 1; max-width: none; }
   .fk-btn { min-width: 44px; min-height: 44px; }
   .fk-time { order: 10; flex-basis: 100%; margin: 2px 0 0; }
+  /* On a phone the shot's readout goes under the sequence's, its line on top. */
+  .fk-time > span { flex-basis: 100%; }
+  .fk-time-shot { border-left: 0; margin: 4px 0 0; padding: 4px 0 0; border-top: 1px solid rgba(255, 255, 255, .38); }
   .fk-spacer { display: none; }
   .fk-stage { max-height: 50vh; }
   .fk-track { height: 64px; }

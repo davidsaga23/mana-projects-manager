@@ -85,7 +85,11 @@ $fEp = $fEp ?? '';
         <button type="button" class="fk-btn fk-play" data-fk="play" title="Play (space)" aria-label="Play">▶</button>
         <button type="button" class="fk-btn fk-frame" data-fk="ffwd" title="Forward one frame (→)" aria-label="Forward one frame">1f ▸</button>
         <button type="button" class="fk-btn" data-fk="next" title="Next shot (Shift + →)" aria-label="Next shot">⏭</button>
-        <span class="fk-time" aria-live="off"></span>
+        <?php // The whole sequence, a line, then the shot on screen (David, 2026-12-17). ?>
+        <span class="fk-time" aria-live="off">
+          <span class="fk-time-seq" title="The whole sequence: shot, timecode, frame"></span>
+          <span class="fk-time-shot" title="This shot: its own timecode and frame"></span>
+        </span>
         <span class="fk-spacer"></span>
         <button type="button" class="fk-btn fk-toggle" data-fk="loop" title="Loop the whole sequence (L)" aria-pressed="false">⟲ Loop</button>
         <button type="button" class="fk-btn fk-toggle" data-fk="mute" title="Sound on or off (M)" aria-pressed="false">🔊</button>
