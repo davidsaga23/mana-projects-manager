@@ -72,6 +72,12 @@
     if (isOpen() && !box.contains(ev.target)) shut(false);
   });
 
+  // Report a bug opens a dialog rather than a page (2026-12-17), so close the
+  // menu behind it; the item's own onclick opens the form.
+  panel.addEventListener('click', function (ev) {
+    if (ev.target.closest && ev.target.closest('[data-bug-open]')) shut(false);
+  });
+
   // Tabbing past the last link leaves the menu, and the menu should not stay
   // hanging open over the page behind it.
   box.addEventListener('focusout', function (ev) {
