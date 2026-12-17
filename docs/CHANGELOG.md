@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Franky: shot, frame and status over the picture *(no migration)*
+
+On Reviews → Franky, an overlay in the corner of the picture (David: "can we add as an overlay the Shot, the frame counter, status and last status change date?") shows the shot and the version playing, the frame within the shot ("frame 12 / 48"), and the status of that task with the date it last changed ("Approved · changed 14 Dec 2026"). The date comes from the status-change log. A task with no logged change shows the date it was last updated instead, worded "updated" so it is not mistaken for a status change. A gap shows its status when one Department is picked. The ⓘ button or the **I** key hides the overlay, and the choice is remembered. Two more queries per page; if they fail, the timeline still plays without statuses. `includes/franky.php` (`franky_statuses()`), `assets/franky.js`, `assets/franky.css`, `includes/franky_view.php`.
+
 ## 2026-12-17 — Franky: frame by frame, and a playhead you can drag *(no migration)*
 
 On Reviews → Franky (David: "could you add a frame by frame controls and be able to pass frames with the arrows?" and "is it possible to move the slider?"). **◂ 1f** and **1f ▸** either side of Play step one frame at the show's fps, and so do the **← →** keys (**Shift + ← →** now moves a whole shot). Stepping past a shot's last frame goes on to the next shot's first, and back from the first to the previous shot's last. The readout shows the frame within the shot ("frame 12 / 48"). **The playhead can be moved by hand.** With a mouse, press and drag anywhere on the timeline and the picture follows. On a phone, drag the playhead by its round knob (a finger elsewhere still scrolls the strip), or tap a clip to jump to that spot. If it was playing, it carries on after the drag. `assets/franky.js`, `assets/franky.css`, `includes/franky_view.php`.
