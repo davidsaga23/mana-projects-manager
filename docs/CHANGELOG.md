@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Studio Tasks: thumbnail previews *(no migration)*
+
+Studio Tasks rows show a small preview (64×36) after the Ref (David: "can we also include a thumbnail preview in the studio task tab for all the ones that applies?"). A production task shows its own newest picture or film. Without one, it shows its shot's or asset's picture by the same rule the breakdown uses: the furthest Department's newest version, else a shot's hand-added picture. That rule is now one shared function. A card shows its first image attachment. Rows with nothing keep an empty box, so the rows stay lined up. A picture opens in the zoom, and a film opens in a new tab. The previews are read in three batched queries per page. Pictures load lazily, and films load only when their row scrolls into view, which spares the server's ten-process limit. `alltasks.php`, `item_thumbs()` / `task_thumbs()` in `includes/breakdown.php`, `ticket_first_images()` in `includes/tickets.php`.
+
 ## 2026-12-17 — Reviews: tick cards and download them as one zip *(no migration)*
 
 Every card on Reviews (all three tabs) has a tick box over its picture. **Select all** ticks the cards on screen, so the show, department and sort already picked decide what it takes; **Download N selected** sends the latest version of each ticked card as **one zip**, named like `FCM_CH-Layout_2026-12-17.zip`, with files named like `FCM_SH100_CH-Layout_v05.png` (videos included). David: "a selection box and a download all button so it downloads automatically all images selected in their last versions". Only files from shows the person reviews; at most 200 files or 500 MB at once; a file missing from the server is listed in `_missing.txt` inside the zip. Needs PHP's zip extension on the host, and says so if it is off. `review.php`, new `review_zip.php`, `includes/auth.php` (supervisors may use it), `includes/features.php`, `assets/style.css`.
