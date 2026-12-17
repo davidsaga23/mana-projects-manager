@@ -42,7 +42,14 @@
   var vids = Array.prototype.slice.call(stage.querySelectorAll('.fk-vid'));
   var img = stage.querySelector('.fk-img');
   var gap = stage.querySelector('.fk-gap');
+  // THE OVERLAY over the picture (David, 2026-12-17: "can we add as an overlay the
+  // Shot, the frame counter, status and last status change date?"): the shot and
+  // its version, the frame within the shot, and the task's status with the date
+  // it last changed (franky_statuses()). The ⓘ button or the I key hides it.
   var label = stage.querySelector('.fk-label');
+  var ovShot = label.querySelector('.fk-ov-shot');
+  var ovFrame = label.querySelector('.fk-ov-frame');
+  var ovStatus = label.querySelector('.fk-ov-status');
   var wait = stage.querySelector('.fk-wait');
   var strip = document.getElementById('fkStrip');
   var track = document.getElementById('fkTrack');
@@ -70,6 +77,7 @@
     set: function (k, v) { try { window.localStorage.setItem('anima.franky.' + k, v ? '1' : '0'); } catch (e) { /* private window */ } }
   };
   var loop = store.get('loop', false);
+  var info = store.get('info', true);
   var muted = store.get('mute', false);
 
   // --- lengths and places --------------------------------------------------------
@@ -270,7 +278,19 @@
         gap.hidden = false;
       }
     }
-    label.textContent = c.code + (c.kind === 'gap' ? ' · no version yet' : ' · ' + c.label);
+    ovShot.textContent = c.code + (c.kind === 'gap' ? ' · no version yet' : ' · ' + c.label);
+    ovStatus.textContent = '';
+    if (c.status) {
+      var dot = document.createElement('span');
+      dot.className = 'fk-ov-dot';
+      if (/^#[0-9a-f]{3,8}$/i.test(c.status.color || '')) dot.style.background = c.status.color;
+      ovStatus.appendChild(dot);
+      ovStatus.appendChild(document.createTextNode(c.status.name
+        + (c.status.date ? ' · ' + (c.status.logged ? 'changed ' : 'updated ') + c.status.date : '')));
+      ovStatus.title = c.status.logged ? 'The date its status last changed'
+        : 'No status change is on record for this task, so this is the date it was last updated';
+    }
+    ovStatus.hidden = !c.status;
     clipEls.forEach(function (b, k2) { b.classList.toggle('is-on', k2 === i); });
     // "Review this shot" opens this shot's version in the review viewer (review.php's handler).
     var ob = btn.open;
@@ -342,6 +362,7 @@
     head.style.transform = 'translateX(' + x + 'px)';
     var frames = Math.max(1, Math.round(curLen() * FPS));
     var fr = Math.min(frames, Math.floor(pos() * FPS + 1e-3) + 1);
+    ovFrame.textContent = 'frame ' + fr + ' / ' + frames;
     timeEl.textContent = (i + 1) + ' / ' + C.length + ' · frame ' + fr + ' / ' + frames
                        + ' · ' + fmt(c.start + f * len(c)) + ' / ' + fmt(total);
     if (follow && (x < strip.scrollLeft + 10 || x > strip.scrollLeft + strip.clientWidth - 40)) {
@@ -622,6 +643,14 @@
   btn.next.addEventListener('click', next);
   btn.loop.addEventListener('click', function () { setLoop(!loop); });
   btn.mute.addEventListener('click', function () { setMuted(!muted); });
+  function setInfo(on) {
+    info = !!on;
+    label.hidden = !info;
+    btn.info.classList.toggle('is-on', info);
+    btn.info.setAttribute('aria-pressed', info ? 'true' : 'false');
+    store.set('info', info);
+  }
+  btn.info.addEventListener('click', function () { setInfo(!info); });
   btn.full.addEventListener('click', function () { setFull(!full); });
   // "Review this shot": stop here and leave full screen; review.php's own click
   // handler (it answers any [data-rq-open]) then opens the viewer over the page.
@@ -650,6 +679,7 @@
     else if (k === 'ArrowRight') { if (e.shiftKey) next(); else stepFrame(1); }
     else if (k === 'l' || k === 'L') setLoop(!loop);
     else if (k === 'm' || k === 'M') setMuted(!muted);
+    else if (k === 'i' || k === 'I') setInfo(!info);
     else if (k === 'f' || k === 'F') setFull(!full);
     else if (k === 'Escape' && full) setFull(false);
     else return;
@@ -662,6 +692,7 @@
 
   setMuted(muted);
   setLoop(loop);
+  setInfo(info);
   layout();
   go(0, 0);
 }());

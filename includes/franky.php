@@ -121,6 +121,8 @@ function franky_playlist(PDO $pdo, int $projectId, string $dept = 'auto', string
         uksort($deptInfo, fn($a, $b) => ($deptInfo[$a][1] <=> $deptInfo[$b][1]) ?: ($a <=> $b));
         foreach ($deptInfo as $stp => [$name]) $out['depts'][$stp] = ['name' => $name, 'n' => $deptCount[$stp] ?? 0];
 
+        $status = franky_statuses($pdo, $projectId);
+
         foreach ($shots as $s) {
             $sid = (int)$s['id'];
             $ep = trim((string)$s['episode']);
@@ -145,12 +147,73 @@ function franky_playlist(PDO $pdo, int $projectId, string $dept = 'auto', string
                     $clip['spell'] = board_task_path($projectId, (int)$r['step_id'], 's' . $sid, 'versions', 'v' . (int)$r['id']);
                 }
             }
+            // The status of the task whose version plays (or, for a gap with one
+            // Department picked, that Department's task on the shot).
+            $stStep = isset($clip['step']) ? $clip['step'] : ($dept !== 'auto' ? (int)$dept : 0);
+            if ($stStep && isset($status[$stStep . ':' . $sid])) $clip['status'] = $status[$stStep . ':' . $sid];
             $out['clips'][] = $clip;
         }
     } catch (Throwable $e) {
         error_log('[Anima franky] ' . $e->getMessage());
         $out['clips'] = [];
         $out['error'] = 'The timeline could not be read just now. Try again in a moment.';
+    }
+    return $out;
+}
+
+/**
+ * Each shot task's status and when it last changed, keyed "step id:shot id",
+ * for Franky's overlay (David, 2026-12-17: "can we add as an overlay the Shot,
+ * the frame counter, status and last status change date?").
+ *
+ * The date is the newest entry in progress_log (migration 021), which records
+ * every status change. A task with no entry there (changed before that log
+ * existed, or the log is missing) falls back to the task's last update and
+ * says so ('logged' false), because an update is not always a status change.
+ * Two queries for the whole show. Never throws: on any error, no statuses,
+ * and the timeline still plays.
+ *
+ * @return array "step:shot" => ['name', 'color', 'date' (j M Y or ''), 'logged' (bool)]
+ */
+function franky_statuses(PDO $pdo, int $projectId): array {
+    $out = [];
+    try {
+        $q = $pdo->prepare(
+            'SELECT pr.shot_id, pr.step_id, pr.updated_at, st.name, st.color
+               FROM progress pr LEFT JOIN statuses st ON st.id = pr.status_id
+              WHERE pr.project_id = ? AND pr.shot_id IS NOT NULL'
+        );
+        $q->execute([$projectId]);
+        foreach ($q as $r) {
+            if ($r['name'] === null) continue;
+            $when = $r['updated_at'] ? strtotime((string)$r['updated_at']) : false;
+            $out[(int)$r['step_id'] . ':' . (int)$r['shot_id']] = [
+                'name'   => (string)$r['name'],
+                'color'  => (string)($r['color'] ?? ''),
+                'date'   => $when ? date('j M Y', $when) : '',
+                'logged' => false,
+            ];
+        }
+    } catch (Throwable $e) {
+        error_log('[Anima franky] statuses: ' . $e->getMessage());
+        return [];
+    }
+    if (!$out) return [];
+    try {
+        $q = $pdo->prepare(
+            'SELECT step_id, shot_id, MAX(created_at) AS at FROM progress_log
+              WHERE project_id = ? AND shot_id IS NOT NULL AND step_id IS NOT NULL
+              GROUP BY step_id, shot_id'
+        );
+        $q->execute([$projectId]);
+        foreach ($q as $r) {
+            $k = (int)$r['step_id'] . ':' . (int)$r['shot_id'];
+            if (!isset($out[$k]) || !$r['at']) continue;
+            $out[$k]['date'] = date('j M Y', strtotime((string)$r['at']));
+            $out[$k]['logged'] = true;
+        }
+    } catch (Throwable $e) {
+        // No log table yet: the last-update dates above stand, marked as such.
     }
     return $out;
 }

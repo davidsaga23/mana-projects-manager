@@ -68,7 +68,12 @@ $fEp = $fEp ?? '';
         <video class="fk-vid" playsinline preload="metadata"></video>
         <img class="fk-img" alt="" hidden>
         <div class="fk-gap" hidden><span></span></div>
-        <div class="fk-label" aria-live="polite"></div>
+        <?php // The overlay: shot and version, frame, status and when it last changed. ?>
+        <div class="fk-label" aria-live="polite">
+          <div class="fk-ov-shot"></div>
+          <div class="fk-ov-frame"></div>
+          <div class="fk-ov-status" hidden></div>
+        </div>
         <div class="fk-wait" hidden>Loading…</div>
       </div>
       <div class="fk-bar">
@@ -86,6 +91,8 @@ $fEp = $fEp ?? '';
         <button type="button" class="fk-btn fk-toggle" data-fk="mute" title="Sound on or off (M)" aria-pressed="false">🔊</button>
         <button type="button" class="fk-btn fk-open" data-fk="open" title="Open this shot in the review viewer, to leave notes"
                 data-rq-open="" data-project="<?= (int)$fShow ?>" data-step="" data-item="" data-spell="">Review this shot</button>
+        <button type="button" class="fk-btn fk-toggle" data-fk="info" title="Show or hide the shot, frame and status over the picture (I)"
+                aria-label="Overlay" aria-pressed="true">ⓘ</button>
         <button type="button" class="fk-btn" data-fk="full" title="Full screen (F)" aria-label="Full screen">⛶</button>
       </div>
       <div class="fk-strip" id="fkStrip" aria-label="Timeline">
