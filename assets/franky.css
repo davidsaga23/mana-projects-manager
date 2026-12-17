@@ -69,6 +69,8 @@
 .fk-clip.is-gap { background: repeating-linear-gradient(135deg, #2a2a2a 0 8px, #242424 8px 16px); color: var(--muted); }
 .fk-clip.is-broken::after { border-color: var(--danger, #ff6b6b); }
 .fk-thumb { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
+/* The status bar between the picture and the label (David, 2026-12-17). */
+.fk-status { display: block; flex: none; height: 5px; background: #8a8a8a; }
 .fk-clip.is-gap .fk-thumb { background: transparent; }
 .fk-thumb img, .fk-thumb canvas { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .fk-clip-text { display: block; padding: 2px 5px 3px; font-size: 11px; line-height: 1.25; white-space: nowrap;
