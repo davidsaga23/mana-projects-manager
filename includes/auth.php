@@ -461,6 +461,9 @@ const SUPERVISOR_ACTIONS = [
     // is the second lock: a supervisor may only move a task that is in
     // Pending review on a show they can see, to Ready for review or Retake.
     'review.php' => '/^(approve|retake)$/',
+    // Download the ticked cards as one zip (David, 2026-12-17). Reads only:
+    // review_zip.php sends files from shows the asker reviews and writes nothing.
+    'review_zip.php' => '/^zip$/',
 ];
 
 /** May the current account change things in this area ('timeline', 'staffing', 'shots')? */

@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Reviews: tick cards and download them as one zip *(no migration)*
+
+Every card on Reviews (all three tabs) has a tick box over its picture. **Select all** ticks the cards on screen, so the show, department and sort already picked decide what it takes; **Download N selected** sends the latest version of each ticked card as **one zip**, named like `FCM_CH-Layout_2026-12-17.zip`, with files named like `FCM_SH100_CH-Layout_v05.png` (videos included). David: "a selection box and a download all button so it downloads automatically all images selected in their last versions". Only files from shows the person reviews; at most 200 files or 500 MB at once; a file missing from the server is listed in `_missing.txt` inside the zip. Needs PHP's zip extension on the host, and says so if it is off. `review.php`, new `review_zip.php`, `includes/auth.php` (supervisors may use it), `includes/features.php`, `assets/style.css`.
+
 ## 2026-12-17 — Report a bug moved into the top-right menu *(no migration)*
 
 The floating 🐞 Report a bug button in the bottom-right corner is gone; **🐞 Report a bug** is now in the Admin / More menu, above Tour, and opens the same form (David: "let's move this bug report to the menu above"). Same access switch. The tour's bug step points at the menu. `includes/header.php`, `includes/bugs.php`, `assets/tour.js`.

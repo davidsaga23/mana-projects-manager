@@ -419,6 +419,23 @@ foreach ($warnings as [$missing, $named, $button]):
     <?php else: ?>Nothing is Approved or Final yet on the shows you can see.<?php endif; ?>
   </p></div>
 <?php else: ?>
+  <?php // TICK CARDS, DOWNLOAD THEM AS ONE ZIP (David, 2026-12-17: "can we add a selection
+        // box and a download all button so it downloads automatically all images selected
+        // in their last versions?"). The tick boxes belong to this form through form="rqZip",
+        // so it posts the version each ticked card shows, its latest, to review_zip.php,
+        // which checks every one and sends a single zip. Select all ticks the cards on
+        // screen, which are already the shows, departments and sort picked above.
+        $withFile = count(array_filter($shown, fn($t) => !empty($t['version'])));
+        if ($withFile > 0): ?>
+    <form method="post" action="review_zip.php" class="rq-pickbar" id="rqZip">
+      <input type="hidden" name="action" value="zip">
+      <input type="hidden" name="back" value="<?= e($here()) ?>">
+      <button type="button" class="secondary" id="rqPickAll">Select all (<?= (int)$withFile ?>)</button>
+      <button type="button" class="secondary" id="rqPickNone" hidden>Clear</button>
+      <span class="muted small" id="rqPickSay">Tick cards to download their latest versions as one zip.</span>
+      <button type="submit" id="rqPickGo" hidden>Download selected</button>
+    </form>
+  <?php endif; ?>
   <ul class="rq-grid">
   <?php foreach ($shown as $t):
       $pid = (int)$t['project_id'];
@@ -460,7 +477,13 @@ foreach ($warnings as [$missing, $named, $button]):
                         . ' <span aria-hidden="true">💬</span> ' . (int)$cnt . '</button>';
       }
   ?>
-    <li class="rq-card">
+    <li class="rq-card<?= $v ? ' has-pick' : '' ?>">
+      <?php if ($v): ?>
+        <label class="rq-pick" title="Pick this card to download its latest version">
+          <input type="checkbox" class="rq-pick-box" name="version[]" value="<?= (int)$v['id'] ?>" form="rqZip"
+                 aria-label="Pick <?= e($t['item_name'] . ' · ' . $t['step_name'] . ' ' . version_label((int)$v['version_no'])) ?>">
+        </label>
+      <?php endif; ?>
       <?php if ($isImage || $isVideo): ?>
         <?php // The way into the viewer: which task, and which version to open on. ?>
         <button type="button" class="rq-media" title="Open in the review viewer"
@@ -615,6 +638,46 @@ document.addEventListener('click', function (e) {
       if (spell) window.location.href = spell.href;
     });
 });
+// The tick boxes and the Download bar above the grid. Nothing is sent until the
+// button is pressed: then the form posts once, and the zip arrives as a download
+// while this page stays where it is.
+(function () {
+  var bar = document.getElementById('rqZip');
+  if (!bar) return;
+  var MAX = 200;   // review_zip.php's REVIEW_ZIP_MAX_FILES
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.rq-pick-box'));
+  var all = document.getElementById('rqPickAll');
+  var none = document.getElementById('rqPickNone');
+  var go = document.getElementById('rqPickGo');
+  var say = document.getElementById('rqPickSay');
+  var SAY = say.textContent;
+  function sync() {
+    var n = 0;
+    boxes.forEach(function (b) {
+      if (b.checked) n++;
+      var card = b.closest('.rq-card');
+      if (card) card.classList.toggle('is-picked', b.checked);
+    });
+    go.hidden = n === 0;
+    none.hidden = n === 0;
+    all.hidden = n === boxes.length;
+    go.disabled = n > MAX;
+    go.textContent = 'Download ' + n + ' selected';
+    say.textContent = n === 0 ? SAY
+      : (n > MAX ? 'One download takes ' + MAX + ' at most: untick some, or pick a department.'
+                 : n + ' of ' + boxes.length + ' ticked');
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', sync); });
+  all.addEventListener('click', function () { boxes.forEach(function (b) { b.checked = true; }); sync(); });
+  none.addEventListener('click', function () { boxes.forEach(function (b) { b.checked = false; }); sync(); });
+  // The server takes a moment to build the zip; say so, and stop a second press.
+  bar.addEventListener('submit', function () {
+    go.disabled = true;
+    go.textContent = 'Preparing the zip…';
+    setTimeout(sync, 8000);
+  });
+  sync();   // a browser that kept ticks on Back shows them counted
+}());
 // A status changed or a version put up in the panel moves the task on this
 // list (or off it), so the list is reloaded when the panel closes after
 // anything was saved in it. The same as My tasks.
