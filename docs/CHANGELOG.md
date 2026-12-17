@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Studio Tasks is a button in the top bar *(no migration)*
+
+Studio Tasks moved out of the Admin menu to its own button between Realm and My tasks (David: "let's move this from the menu to the main screen"). Same access switch as before. `includes/header.php`.
+
 ## 2026-12-16 — An 8 am email to artists who did not log the day before *(migration 116, a cron job)*
 
 - Every working morning at **8 am Pacific**, each active artist with **no time logged on the previous
