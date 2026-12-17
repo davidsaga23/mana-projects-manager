@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-16 — Studio Tasks: group by Project or by Assignee *(no migration)*
+
+A **Group by: Project | Assignee** switch sits beside the Studio Tasks filters (David: "in the studio task view, let's make a new feature to toggle the grouping by project or by assignee"). Project is the default and is unchanged. **Assignee** shows one band per person, A–Z, with "Unassigned" last. Within a band, rows are soonest first, and each row keeps its show's colour stripe. Work with several people on it appears under **each** of them, marked *shared*. Each band's count says how many of its rows are shared, and a note above the table says the bands add up to more than the total. The choice stays in the page address with the filters, so it is remembered like them. Tabs, filters, Logged, status, project, due date and Snooze work in both modes. `alltasks.php`.
+
 ## 2026-12-16 — Spell: a new task status, "Change of scope" *(migration 115)*
 
 David: "add a new task status in spell called 'Change of scope'". Migration 115 adds it to every show and to the template for new shows. It counts as not finished (the task stays on the plan), is not blocked, shows as a Board column, and is pink. Each show can rename, recolour or change it on the Statuses screen. `migrations/115_status_change_of_scope.sql`.
