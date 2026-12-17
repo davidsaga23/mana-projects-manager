@@ -78,10 +78,13 @@ $page        = max(1, (int)($_GET['page'] ?? 1));
 // task view, let's make a new feature to toggle the grouping by project or by
 // assignee"). In the address with the filters, so it is remembered with them.
 $groupBy     = (($_GET['group'] ?? '') === 'person') ? 'person' : 'project';
+// Sort by the task's name as well as by due date (David, 2026-12-17: "let's also
+// add a sort option for the tasks names"). Due date stays the default.
+$sortBy      = in_array($_GET['sort'] ?? '', ['name', 'name_desc'], true) ? (string)$_GET['sort'] : 'due';
 
 /** The current address's parameters, with some changed (null removes one). */
 function st_params(array $over = []): array {
-    global $view, $fKind, $fProject, $fPerson, $fDept, $fStatus, $fPrio, $fromDate, $toDate, $showDone, $page, $groupBy;
+    global $view, $fKind, $fProject, $fPerson, $fDept, $fStatus, $fPrio, $fromDate, $toDate, $showDone, $page, $groupBy, $sortBy;
     $p = ['view' => $view];
     foreach (['kind' => $fKind, 'project' => $fProject, 'person' => $fPerson, 'dept' => $fDept,
               'status' => $fStatus, 'prio' => $fPrio] as $name => $f) {
@@ -94,6 +97,7 @@ function st_params(array $over = []): array {
     if ($showDone)        $p['done'] = '1';
     if ($page > 1)        $p['page'] = $page;
     if ($groupBy === 'person') $p['group'] = 'person';
+    if ($sortBy !== 'due')     $p['sort'] = $sortBy;
     foreach ($over as $k => $v) {
         if ($v === null) unset($p[$k]); else $p[$k] = $v;
     }
@@ -545,7 +549,21 @@ foreach ($filtered as $it) {
 // date in every view since 2026-12-17, so the column reads in order). Finished
 // goes newest first: looking back starts from yesterday.
 $prioRank = ['urgent' => 0, 'high' => 1, 'medium' => 2, 'low' => 3, '' => 4];
-usort($rows, function ($a, $b) use ($view, $prioRank) {
+// BY NAME, when picked (2026-12-17, above): a card by its title, a production
+// task by what the What column says (Department, then shot or asset). Natural
+// order, so SH20 comes before SH100 and "Rough Animation" before "rough cut"
+// regardless of capitals. Ties fall back to the due date. Still inside each
+// show's (or person's) band: the grouping below keeps this order.
+$nameOf = function (array $it): string {
+    return $it['kind'] === 'card'
+        ? (string)($it['row']['title'] ?? '')
+        : trim($it['dept'] . ' ' . ($it['item'] ?? ''));
+};
+usort($rows, function ($a, $b) use ($view, $prioRank, $sortBy, $nameOf) {
+    if ($sortBy !== 'due') {
+        $c = strnatcasecmp($nameOf($a), $nameOf($b));
+        if ($c !== 0) return $sortBy === 'name_desc' ? -$c : $c;
+    }
     if ($view === 'finished') return strcmp($b['finished'], $a['finished']);
     $ka = $a['due'];
     $kb = $b['due'];
@@ -818,6 +836,12 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
          href="<?= e(st_url(['group' => 'person', 'page' => null])) ?>" class="<?= $groupBy === 'person' ? 'is-on' : '' ?>"
          <?= $groupBy === 'person' ? 'aria-current="true"' : '' ?>>Assignee</a>
     </span>
+    <label class="inline muted small">Sort
+      <select name="sort" onchange="this.form.submit()" aria-label="Sort rows">
+        <option value="due" <?= $sortBy === 'due' ? 'selected' : '' ?>>Due date</option>
+        <option value="name" <?= $sortBy === 'name' ? 'selected' : '' ?>>Name A–Z</option>
+        <option value="name_desc" <?= $sortBy === 'name_desc' ? 'selected' : '' ?>>Name Z–A</option>
+      </select></label>
     <?= st_filter_select('kind', 'Kind', 'Cards and production', $fKind,
                          ['card' => 'Cards (tickets and tasks)', 'production' => 'Production tasks']) ?>
     <?= st_filter_select('project', 'Project', 'Any show', $fProject, $optProjects) ?>
