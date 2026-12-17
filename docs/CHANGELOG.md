@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Franky: status colours on the timeline *(no migration)*
+
+Each clip on Franky's timeline now has a bar in its status's colour, between the picture and the label (David: "I still don't see the colored bars per status in the timeline"). The colours are the show's own, from the Statuses screen, and a status without a colour is grey. The status is the one the overlay shows: the task whose version plays, or the picked Department's task for a gap. A gap in "Furthest along (auto)" has no task, so it has no bar. Hovering a clip names its status. `assets/franky.js`, `assets/franky.css`.
+
 ## 2026-12-17 — Franky: timecode and frames, for the sequence and for the shot *(no migration)*
 
 On Reviews → Franky, the readout beside the controls is now two groups split by a line (David: "let's also add total frame count and then a division for time code and frame count per shot"). **The whole sequence:** shot n / all shots, timecode now / total, and frame now / total frames, e.g. "1 / 41 · 00:00:00:18 / 00:00:48:22 · fr 19 / 1,174". The total counts every shot's frames, gaps included. **The shot on screen:** "SH010 · 00:00:00:18 / 00:00:02:05 · fr 19 / 54". Timecode is the editorial HH:MM:SS:FF at the show's fps. Frames count from 1, as in the review viewer, so frame 1 is 00:00:00:00. On a phone, the shot's group wraps under the sequence's. `assets/franky.js`, `assets/franky.css`, `includes/franky_view.php`.
