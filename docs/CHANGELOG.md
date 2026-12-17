@@ -14,6 +14,18 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Franky: export the timeline as one video *(no migration)*
+
+David: "is it possible you think to export a video of that timeline?", and his choice, "Record in the browser".
+- **Export video** beside Franky's controls plays the sequence once from the start and records it as one 1920×1080 file, with sound if it is on: films, stills, and a grey card for each shot with no version yet. The shot, frame and status can be burned in (on by default).
+- It downloads as `.mp4` where the browser can write one (Chrome, Edge, Safari), else `.webm`, named like `FCM_Franky_2026-12-17.mp4` (`_saved` when exporting a saved Franky).
+- It takes as long as the sequence runs. The tab must stay in front: a hidden tab pauses it, and it carries on when you come back. The player is locked while recording; **Cancel** saves nothing.
+- Nothing new for the server: the films stream just as when you press Play. The file is re-compressed, good for watching and sending, not for mastering.
+
+- **Tidier top:** the intro paragraph is gone, and Save sits up beside the Show and Department pickers (David, on a screenshot). The note on "Furthest along (auto)" is now the Department picker's tooltip.
+
+`assets/franky.js`, `assets/franky.css`, `includes/franky_view.php`.
+
 ## 2026-12-17 — Franky: save a copy of the timeline, and look back at saved ones *(migration 117)*
 
 David: "let's build a save button, that will save a copy of the timeline with those versions, status and so on through time ... we could be able to take a look at previous frankies".

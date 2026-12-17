@@ -1,18 +1,18 @@
 /* FRANKY — Reviews' timeline tab (David, 2026-12-17). Its own file, loaded only
    on that tab, so the busy style.css is untouched. assets/franky.js draws it. */
 
-.fk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 12px; }
+.fk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 4px 0 12px; }
+.fk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; }
 .fk-pick label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
 .fk-pick select { width: auto; margin: 0; max-width: 60vw; }
-.fk-pick-say { flex-basis: 100%; }
 
 /* Saved Frankies (2026-12-17): the picker and the Save form, then a banner while
    an earlier save is on screen, so nobody mistakes it for today's timeline. */
-.fk-saves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: -4px 0 12px; }
+.fk-saves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; }
 .fk-saves form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .fk-saves label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
-.fk-saves select { width: auto; max-width: min(520px, 80vw); margin: 0; }
-.fk-saves input[type=text] { width: 220px; margin: 0; }
+.fk-saves select { width: auto; max-width: min(300px, 80vw); margin: 0; }
+.fk-saves input[type=text] { width: 180px; margin: 0; }
 .fk-saves button { margin: 0; }
 .fk-saved-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 12px;
                    padding: 10px 14px; border-radius: var(--radius-sm, 8px); font-size: 13px;
@@ -106,6 +106,20 @@
 .fk.is-scrubbing .fk-clip:hover { filter: none; }
 .fk-strip { padding-top: 12px; }
 .fk-frame { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* Export video (2026-12-17): the panel under the transport, and the player locked
+   while it records, since every click would end up in the file. */
+.fk-export { padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface-2);
+             display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.fk-export[hidden], .fk-export-progress[hidden], .fk-export-burn[hidden], .fk-export-go[hidden] { display: none; }
+.fk-export-say { margin: 0; color: var(--text-2); }
+.fk-export-burn { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); }
+.fk-export-progress { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.fk-export-progress span { display: block; height: 100%; width: 0; background: var(--primary); transition: width .2s linear; }
+.fk-export-btns { display: flex; gap: 8px; }
+.fk-export-btns button { margin: 0; }
+.fk.is-exporting .fk-bar, .fk.is-exporting .fk-strip, .fk.is-exporting .fk-stage { pointer-events: none; }
+.fk.is-exporting .fk-bar { opacity: .55; }
 
 /* Full screen: the player on black over everything, the strip along the bottom. */
 .fk.fk-full { position: fixed; inset: 0; z-index: 1000; border: 0; border-radius: 0; background: #000; }

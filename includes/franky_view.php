@@ -14,15 +14,12 @@ $fSaved = $fSaved ?? null;
 ?>
 <link rel="stylesheet" href="assets/franky.css<?= asset_ver('franky.css') ?>">
 
-<p class="lead rq-lead">
-  A show's shots <strong>back to back, in shot order</strong> (SH010, SH020, SH030…), to judge them in
-  context. Each shot is as long as its frame count on the Shots tab; a shot with nothing up yet is a grey gap.
-  Click or drag on the timeline to move through it; the arrow keys step one frame.
-</p>
-
+<?php // No intro paragraph (David, 2026-12-17, crossed out on a screenshot): the
+      // pickers and Save sit at the top, so the player starts higher up. ?>
 <?php if (!$fShows): ?>
   <div class="empty-state"><p>There are no shows here for you yet.</p></div>
 <?php else: ?>
+  <div class="fk-top">
   <form method="get" class="fk-pick" id="fkPick">
     <input type="hidden" name="tab" value="franky">
     <label>Show
@@ -35,7 +32,7 @@ $fSaved = $fSaved ?? null;
     </label>
     <?php // A different show starts on its own Departments: the picked one only applies here. ?>
     <label>Department
-      <select name="fdept" onchange="this.form.submit()">
+      <select name="fdept" onchange="this.form.submit()" title="Furthest along (auto): each shot plays its newest film from the furthest Department that has one">
         <option value="auto"<?= $fDept === 'auto' ? ' selected' : '' ?>>Furthest along (auto)</option>
         <?php foreach (($franky['depts'] ?? []) as $sid => $d): ?>
           <option value="<?= (int)$sid ?>"<?= (string)$sid === $fDept ? ' selected' : '' ?>><?= e($d['name']) ?> (<?= (int)$d['n'] ?>)</option>
@@ -53,9 +50,6 @@ $fSaved = $fSaved ?? null;
       </label>
     <?php endif; ?>
     <noscript><button type="submit" class="secondary">Show</button></noscript>
-    <?php if ($fDept === 'auto'): ?>
-      <span class="muted small fk-pick-say">Each shot plays its newest film from the furthest Department that has one.</span>
-    <?php endif; ?>
   </form>
 
   <?php // SAVED FRANKIES (David, 2026-12-17: "a save button, that will save a copy of
@@ -94,6 +88,7 @@ $fSaved = $fSaved ?? null;
       <span class="muted small">Saving a Franky needs a database update: migration 117 in migrate.php.</span>
     <?php endif; ?>
   </div>
+  </div><?php // .fk-top ?>
   <?php if ($fSaved):
       $mine = $me && $fSaved['saved_by'] !== null && (int)$fSaved['saved_by'] === (int)$me['id']; ?>
     <div class="fk-saved-banner">
@@ -153,6 +148,7 @@ $fSaved = $fSaved ?? null;
                 data-rq-open="" data-project="<?= (int)$fShow ?>" data-step="" data-item="" data-spell="">Review this shot</button>
         <button type="button" class="fk-btn fk-toggle" data-fk="info" title="Show or hide the shot, frame and status over the picture (I)"
                 aria-label="Overlay" aria-pressed="true">ⓘ</button>
+        <button type="button" class="fk-btn" data-fk="export" title="Record the whole sequence as one video file">Export video</button>
         <button type="button" class="fk-btn" data-fk="full" title="Full screen (F)" aria-label="Full screen">⛶</button>
       </div>
       <div class="fk-strip" id="fkStrip" aria-label="Timeline">
@@ -162,7 +158,10 @@ $fSaved = $fSaved ?? null;
     <?php // THE PLAYLIST, in the page: one load, nothing fetched after it but the films.
           // JSON_HEX_* keep a "</script>" in a shot code from ending this block. ?>
     <script type="application/json" id="fkData"><?= json_encode(
-        ['fps' => $franky['fps'], 'clips' => $franky['clips']],
+        // show and saved: only to name an exported video ("FCM_Franky_2026-12-17.mp4").
+        ['fps' => $franky['fps'], 'clips' => $franky['clips'],
+         'show' => (string)(array_values(array_filter($fShows, fn($x) => (int)$x['id'] === $fShow))[0]['code'] ?? ''),
+         'saved' => (bool)$fSaved],
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
     ) ?></script>
     <script src="assets/franky.js<?= asset_ver('franky.js') ?>"></script>
