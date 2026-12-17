@@ -55,6 +55,8 @@
   var track = document.getElementById('fkTrack');
   var head = track.querySelector('.fk-head');
   var timeEl = root.querySelector('.fk-time');
+  var seqEl = timeEl.querySelector('.fk-time-seq');
+  var shotEl = timeEl.querySelector('.fk-time-shot');
   var btn = {};
   root.querySelectorAll('[data-fk]').forEach(function (b) { btn[b.getAttribute('data-fk')] = b; });
 
@@ -92,12 +94,20 @@
     C.forEach(function (c) { c.start = total; total += len(c); });
   }
 
-  function fmt(s) {
-    s = Math.max(0, s);
-    var m = Math.floor(s / 60);
-    var r = s - m * 60;
-    return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
+  /**
+   * Editorial timecode, HH:MM:SS:FF, for a count of whole frames at the show's
+   * fps (David, 2026-12-17: "a division for time code and frame count per shot").
+   */
+  function tc(frames) {
+    frames = Math.max(0, Math.floor(frames));
+    var ff = frames % FPS, secs = Math.floor(frames / FPS);
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p2(Math.floor(secs / 3600)) + ':' + p2(Math.floor(secs / 60) % 60) + ':' + p2(secs % 60) + ':'
+         + (FPS > 99 ? String(ff) : p2(ff));
   }
+  function num(n) { try { return n.toLocaleString('en-US'); } catch (e) { return String(n); } }
+  /** A shot's planned length in frames, as the strip draws it. */
+  function planFrames(c) { return Math.max(1, Math.round(len(c) * FPS)); }
 
   // --- the strip -----------------------------------------------------------------
 
@@ -363,8 +373,18 @@
     var frames = Math.max(1, Math.round(curLen() * FPS));
     var fr = Math.min(frames, Math.floor(pos() * FPS + 1e-3) + 1);
     ovFrame.textContent = 'frame ' + fr + ' / ' + frames;
-    timeEl.textContent = (i + 1) + ' / ' + C.length + ' · frame ' + fr + ' / ' + frames
-                       + ' · ' + fmt(c.start + f * len(c)) + ' / ' + fmt(total);
+    // TWO READOUTS, split by a line (David, 2026-12-17: "let's also add total frame
+    // count and then a division for time code and frame count per shot"). The
+    // whole sequence: shot n of all, its timecode, its frame of all frames (every
+    // shot's frames, gaps included). Then the shot on screen: its own timecode and
+    // frame. Frames count from 1, as the review viewer counts them; a timecode is
+    // the time elapsed, so frame 1 is 00:00:00:00.
+    var before = 0, all = 0;
+    C.forEach(function (c2, k2) { var n = planFrames(c2); if (k2 < i) before += n; all += n; });
+    var gfr = Math.min(all, before + fr);
+    seqEl.textContent = (i + 1) + ' / ' + C.length + ' · ' + tc(gfr - 1) + ' / ' + tc(all)
+                      + ' · fr ' + num(gfr) + ' / ' + num(all);
+    shotEl.textContent = c.code + ' · ' + tc(fr - 1) + ' / ' + tc(frames) + ' · fr ' + num(fr) + ' / ' + num(frames);
     if (follow && (x < strip.scrollLeft + 10 || x > strip.scrollLeft + strip.clientWidth - 40)) {
       strip.scrollLeft = Math.max(0, x - strip.clientWidth * 0.3);
     }
