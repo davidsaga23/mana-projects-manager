@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Files open only for people who can see their show *(no migration)*
+
+`attachment.php`, the one route to every uploaded file, used to hand any file to anyone signed in, so a freelancer on one show could fetch another show's versions by changing the number in the address. Each file is now checked against the same rule as the page that shows it: a **version, shot picture or brief file** needs the show (staffed on it, the person's own task, or the Studio); a **card or task-comment file** needs the card to be openable (as `ticket.php`: their show, an unfiled card, a card assigned to them, or the Studio); a **bug screenshot** stays with admins and whoever filed it. Admins and Production see everything; whoever put a file up can always fetch it back. A refusal is a 403 with one plain sentence. `attachment.php`.
+
 ## 2026-12-17 — Tasks board: "Owner" is now "Assignee" *(no migration)*
 
 On a show's Tasks board, the filter and the New / Edit card dialogs say **Assignee** instead of Owner (David: "change owner in this context and change it for assignee"). Wording only. `tasks.php`.
