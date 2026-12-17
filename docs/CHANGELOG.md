@@ -14,6 +14,12 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — Reviews: Franky, the show's shots back to back on a timeline *(no migration)*
+
+A fourth tab on Reviews, **Franky**, after Approved (David: "a 'timeline' like in an editorial software where we can see one shot after the other in chronological order"). For everyone who sees Reviews. Pick a show from the ones you can see; the last one picked comes back. Pick a Department, or **Furthest along (auto)**: each shot's newest film from the furthest Department that has one, and a still if there is no film. On a show with several episodes, an Episode picker appears. The shots play one after another in shot order (SH010, SH020 … SH100, a natural sort within each episode), with the next film already loading, so the cuts are near-seamless. Under the player, a timeline strip has one clip per shot, as wide as its frames ÷ fps from the Shots tab, labelled with the shot, the Department and the version. A shot with nothing up yet is a grey gap of its planned length, "no version yet". A still holds for the shot's length. A film that will not load becomes a card, and the sequence carries on. The controls are play/pause, previous/next shot, loop, sound, full screen (the review viewer's way, sideways on a phone) and **Review this shot**, which opens the current shot's version in the review viewer. Keys: space, ← →, L, M, F. The playlist is in the page, so there are no extra requests and no polling. At most two films stream at once, and the strip's small pictures are taken one or two at a time as they scroll into view; each film is let go once its picture is taken. `review.php`, `includes/franky.php`, `includes/franky_view.php`, `assets/franky.js`, `assets/franky.css`.
+
+`attachment.php` already answered Range requests (video seeking). It now also lets go of the session before sending a file, so a person's second film, a thumbnail or the bell no longer waits for the first film to finish, each wait holding one of the host's ten PHP processes. Two Range cases now follow the HTTP rules: "the last N bytes" (`bytes=-N`) and an end past the file.
+
 ## 2026-12-17 — Studio Tasks: the due date is editable, and Snooze is labelled *(no migration)*
 
 David couldn't pick today as a card's due date on Studio Tasks: the only date box on the row was Snooze, which only takes a future day. The due date is now its own date box (saves on pick, empty it to clear it), as on My tasks, and the Snooze box below it says "Snooze until". Editors and admins only. `alltasks.php`.

@@ -7003,3 +7003,18 @@ not finished); From / To match the due date; the Finished view filters on the fi
 what its column shows. No due date: All only, counted on the line above the table. Start dates stay on
 screen but no longer decide anything.
 
+## 2026-12-17 — Franky: what plays for a shot, in what order, for how long
+
+**Asked by David:** "a new tab that says 'Franky' ... a 'timeline' like in an editorial software where
+we can see one shot after the other in chronological order. That order is usually SH010, SH020,
+SH030, etc.. ... they should be separated per project."
+
+**Decided:** one show at a time, from the shows Reviews already offers; files still come only through
+`attachment.php` and its show check. **Order:** the shots table has no order column, so the shot codes'
+natural order within each episode. **What plays (auto):** the breakdown's picture rule
+(`item_thumbs_where()`), except that a film beats a still: the furthest Department with a film, its
+newest version. A shot with only stills gets the furthest still. A single Department can be picked
+instead. **Length:** frames ÷ fps as on the Shots tab, then the setup seconds, then the film's own
+length, then 3 s. A film plays to its own end (it is not cut at the planned length), while the strip
+is drawn at the planned length. **Load:** the playlist is in the page, at most two films stream at a
+time, and `attachment.php` now releases the session lock before it sends a file.
