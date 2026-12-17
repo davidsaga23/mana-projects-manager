@@ -24,6 +24,10 @@ David: "let's build a save button, that will save a copy of the timeline with th
 
 The files are not copied: a save points at the versions, which stay on the server, and `attachment.php` still checks the show. Until migration 117 runs, Franky works as before and the Save button's place says it needs the update. `migrations/117_franky_saves.sql`, `includes/franky.php`, `includes/franky_view.php`, `review.php`, `includes/auth.php` (Save and Delete on the supervisors' allow-list).
 
+## 2026-12-17 — Franky: status colours on the timeline *(no migration)*
+
+Each clip on Franky's timeline now has a bar in its status's colour, between the picture and the label (David: "I still don't see the colored bars per status in the timeline"). The colours are the show's own, from the Statuses screen, and a status without a colour is grey. The status is the one the overlay shows: the task whose version plays, or the picked Department's task for a gap. A gap in "Furthest along (auto)" has no task, so it has no bar. Hovering a clip names its status. `assets/franky.js`, `assets/franky.css`.
+
 ## 2026-12-17 — Franky: timecode and frames, for the sequence and for the shot *(no migration)*
 
 On Reviews → Franky, the readout beside the controls is now two groups split by a line (David: "let's also add total frame count and then a division for time code and frame count per shot"). **The whole sequence:** shot n / all shots, timecode now / total, and frame now / total frames, e.g. "1 / 41 · 00:00:00:18 / 00:00:48:22 · fr 19 / 1,174". The total counts every shot's frames, gaps included. **The shot on screen:** "SH010 · 00:00:00:18 / 00:00:02:05 · fr 19 / 54". Timecode is the editorial HH:MM:SS:FF at the show's fps. Frames count from 1, as in the review viewer, so frame 1 is 00:00:00:00. On a phone, the shot's group wraps under the sequence's. `assets/franky.js`, `assets/franky.css`, `includes/franky_view.php`.

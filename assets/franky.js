@@ -127,6 +127,16 @@
       th.appendChild(im);
     }
     b.appendChild(th);
+    // A BAR IN THE STATUS'S COLOUR on each clip (David, 2026-12-17: "I still don't
+    // see the colored bars per status in the timeline"), so the state of the whole
+    // sequence reads at a glance. The colour is the show's own, from the Statuses
+    // screen; a status with none gets grey, a shot with no status no bar.
+    if (c.status) {
+      var bar = document.createElement('span');
+      bar.className = 'fk-status';
+      if (/^#[0-9a-f]{3,8}$/i.test(c.status.color || '')) bar.style.background = c.status.color;
+      b.appendChild(bar);
+    }
     var t = document.createElement('span');
     t.className = 'fk-clip-text';
     var code = document.createElement('strong');
@@ -137,7 +147,8 @@
     t.appendChild(sub);
     b.appendChild(t);
     b.title = c.code + (c.kind === 'gap' ? ', no version yet' : ' · ' + c.label)
-            + (c.sec ? ' · ' + c.sec.toFixed(1) + ' s' : '');
+            + (c.sec ? ' · ' + c.sec.toFixed(1) + ' s' : '')
+            + (c.status ? ' · ' + c.status.name : '');
     // A click (or a tap, on a phone) jumps to that spot in the shot; dragging
     // is handled on the whole strip below.
     // Enter or space on a focused clip (no pointer, detail 0) goes to its start.
