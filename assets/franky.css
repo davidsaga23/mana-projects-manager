@@ -22,10 +22,19 @@
 .fk-gap { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center;
           background: repeating-linear-gradient(135deg, #2a2a2a 0 14px, #262626 14px 28px); color: var(--text-2);
           font-size: clamp(14px, 2.4vw, 22px); text-align: center; padding: 16px; }
+/* The overlay: shot and version, frame, status. Small, on a dark plate, so it
+   covers as little of the picture as it can. */
 .fk-label { position: absolute; z-index: 3; top: 10px; left: 10px; max-width: calc(100% - 20px);
-            padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, .62); color: #fff;
-            font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-            pointer-events: none; }
+            padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, .62); color: #fff;
+            font-size: 13px; line-height: 1.35; pointer-events: none; }
+.fk-label[hidden], .fk-ov-status[hidden] { display: none; }
+.fk-label > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fk-ov-shot { font-weight: 600; }
+.fk-ov-frame { font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, .85); }
+.fk-ov-status { color: rgba(255, 255, 255, .85); }
+.fk-ov-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px;
+             background: #999; vertical-align: 1px; }
+@media (max-width: 640px) { .fk-label { font-size: 11.5px; padding: 4px 8px; top: 6px; left: 6px; } }
 .fk-wait { position: absolute; z-index: 3; right: 10px; top: 10px; padding: 3px 10px; border-radius: 999px;
            background: rgba(0, 0, 0, .62); color: var(--text-2); font-size: 12px; pointer-events: none; }
 
