@@ -44,9 +44,16 @@ if (!$stages || !$tabs) {
 // THE TAB (David, 2026-11-20; who sees which is review_tabs()). The first one
 // opens where this account has work to approve: Pending approvals for an admin,
 // Supervisor approvals for everybody else.
+// FRANKY, THE FOURTH TAB (David, 2026-12-17: "a new tab that says 'Franky' ... a
+// 'timeline' like in an editorial software"). For everybody who sees Reviews at
+// all, after Approved. It lists nothing to approve, so it is not one of
+// REVIEW_TABS (those are status lists) and carries no count. includes/franky.php.
+$tabs[] = 'franky';
+$tabLabel = REVIEW_TABS + ['franky' => 'Franky'];
 $tab = (string)($_GET['tab'] ?? $_POST['tab'] ?? '');
 if (!in_array($tab, $tabs, true)) $tab = in_array('final', $stages, true) ? 'final' : 'supervisor';
 $onApproved = $tab === 'approved';
+$onFranky = $tab === 'franky';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
@@ -64,10 +71,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-$queue = review_queue($pdo, review_tab_names($tab));
+$queue = $onFranky ? [] : review_queue($pdo, review_tab_names($tab));
 // The count on each tab. The open one is the list itself; the others are one COUNT each.
 $tabCount = [];
-foreach ($tabs as $k) $tabCount[$k] = $k === $tab ? count($queue) : review_tab_count($pdo, review_tab_names($k));
+foreach ($tabs as $k) {
+    if ($k === 'franky') { $tabCount[$k] = 0; continue; }
+    $tabCount[$k] = $k === $tab ? count($queue) : review_tab_count($pdo, review_tab_names($k));
+}
+
+// FRANKY: ONE SHOW AT A TIME, AND THE LAST ONE PICKED COMES BACK (David, 2026-12-17:
+// "they should be separated per project"). The show, the Department and the
+// episode ride in the address; the show and Department are also kept in the
+// session, so the tab reopens where it was left.
+$franky = null;
+if ($onFranky) {
+    require_once __DIR__ . '/includes/franky.php';
+    $fShows = franky_shows($pdo);
+    $fIds = array_map(fn($s) => (int)$s['id'], $fShows);
+    $kept = (array)($_SESSION['franky'] ?? []);
+    $fShow = (int)($_GET['show'] ?? $kept['show'] ?? 0);
+    if (!in_array($fShow, $fIds, true)) $fShow = $fIds[0] ?? 0;
+    $fDept = (string)($_GET['fdept'] ?? (((int)($kept['show'] ?? 0) === $fShow) ? ($kept['dept'] ?? 'auto') : 'auto'));
+    if ($fDept !== 'auto' && !ctype_digit($fDept)) $fDept = 'auto';
+    $fEp = trim((string)($_GET['ep'] ?? ''));
+    $franky = $fShow ? franky_playlist($pdo, $fShow, $fDept, $fEp) : null;
+    // A Department or episode this show does not have falls back to all of them.
+    if ($franky && $fDept !== 'auto' && !isset($franky['depts'][(int)$fDept])) {
+        $fDept = 'auto';
+        $franky = franky_playlist($pdo, $fShow, $fDept, $fEp);
+    }
+    if ($franky && $fEp !== '' && !in_array($fEp, $franky['episodes'], true)) {
+        $fEp = '';
+        $franky = franky_playlist($pdo, $fShow, $fDept, $fEp);
+    }
+    if ($fShow) $_SESSION['franky'] = ['show' => $fShow, 'dept' => $fDept];
+}
 
 // One chip per show that has something on this tab, so a long list can be cut
 // down to the show you are on today. All of them by default.
@@ -180,7 +218,7 @@ require __DIR__ . '/includes/header.php';
 <div class="panel-tabs rq-tabs" role="tablist" aria-label="Reviews">
   <?php foreach ($tabs as $k): ?>
     <a class="panel-tab<?= $k === $tab ? ' is-on' : '' ?>" role="tab" aria-selected="<?= $k === $tab ? 'true' : 'false' ?>"
-       href="review.php?tab=<?= e($k) ?>"><?= e(REVIEW_TABS[$k]) ?><?php if ($tabCount[$k] > 0): ?> <span
+       href="review.php?tab=<?= e($k) ?>"><?= e($tabLabel[$k]) ?><?php if ($tabCount[$k] > 0): ?> <span
        class="<?= $k === 'approved' ? 'mytasks-badge' : 'mytasks-badge is-new' ?>"><?= (int)$tabCount[$k] ?></span><?php endif; ?></a>
   <?php endforeach; ?>
 </div>
@@ -332,6 +370,10 @@ require __DIR__ . '/includes/header.php';
 }());
 </script>
 
+<?php if ($onFranky): ?>
+  <?php // The timeline and its player: includes/franky_view.php and assets/franky.js. ?>
+  <?php require __DIR__ . '/includes/franky_view.php'; ?>
+<?php else: ?>
 <?php // What each tab is, in a line. ?>
 <p class="lead rq-lead">
   <?php if ($tab === 'final'): ?>
@@ -567,6 +609,7 @@ foreach ($warnings as [$missing, $named, $button]):
   <?php endforeach; ?>
   </ul>
 <?php endif; ?>
+<?php endif; // Franky, or the three lists ?>
 
 <?php // Where the clicked task's Versions pane is put for the viewer to read. ?>
 <div id="rqPane" hidden></div>
@@ -601,8 +644,11 @@ document.addEventListener('click', function (e) {
   var t = e.target.closest ? e.target.closest('[data-rq-open]') : null;
   if (!t || t.classList.contains('is-loading')) return;
   e.preventDefault();
+  // A card's picture, or Franky's "Open in the review viewer" (no card: it names
+  // its way back to Spell in data-spell, and has no verdicts to carry along).
   var card = t.closest('.rq-card');
-  var spell = card.querySelector('.rq-links a');
+  var spell = card ? card.querySelector('.rq-links a') : null;
+  var spellHref = spell ? spell.href : (t.getAttribute('data-spell') || '');
   var host = document.getElementById('rqPane');
   var url = 'board_task.php?pane=versions&project=' + encodeURIComponent(t.getAttribute('data-project'))
           + '&step=' + encodeURIComponent(t.getAttribute('data-step'))
@@ -616,7 +662,7 @@ document.addEventListener('click', function (e) {
       var pane = host.querySelector('[data-pane]');
       if (!pane || !window.animaReviewViewer || !pane.querySelector('li.version')) throw new Error('no pane');
       var actions = [];
-      card.querySelectorAll('.rq-buttons button').forEach(function (b) {
+      if (card) card.querySelectorAll('.rq-buttons button').forEach(function (b) {
         if (b.disabled) return;
         actions.push({ label: b.textContent.trim(), cls: b.className, title: b.title,
                        run: function () { b.click(); } });
@@ -635,7 +681,7 @@ document.addEventListener('click', function (e) {
     .catch(function () {
       // Whatever went wrong, the task in Spell still has everything.
       t.classList.remove('is-loading');
-      if (spell) window.location.href = spell.href;
+      if (spellHref) window.location.href = spellHref;
     });
 });
 // The tick boxes and the Download bar above the grid. Nothing is sent until the

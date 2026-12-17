@@ -141,6 +141,15 @@ if ($kind === 'bug') {
     if (!attachment_may_see($pdo, $a, $unfiledCard)) attachment_refuse();
 }
 
+// ⚠ LET GO OF THE SESSION BEFORE SENDING (2026-12-17, for Franky on Reviews,
+// which plays one film while the next one loads). PHP locks a person's session
+// file for the whole of a request, and sending a film can take minutes: until
+// now a second film, a thumbnail or the bell from the same person waited for
+// the first to finish, each wait holding one of the host's ten PHP processes.
+// Everything that needs the session (who is asking, may they see it) is done
+// above; nothing below writes to it. See session_release() in includes/auth.php.
+session_release();
+
 $path = upload_dir_path() . '/' . $a['stored_name'];
 // basename() guards against any path traversal sneaking in through stored_name.
 if (basename($a['stored_name']) !== $a['stored_name'] || !is_file($path)) {
@@ -167,10 +176,21 @@ header('Content-Disposition: ' . $disposition . '; filename="' . $safeName . '"'
 header('X-Content-Type-Options: nosniff');
 
 // Range support, so a video can be scrubbed instead of downloaded whole.
-if (!empty($_SERVER['HTTP_RANGE']) && preg_match('/bytes=(\d*)-(\d*)/', $_SERVER['HTTP_RANGE'], $m)) {
-    $start = $m[1] === '' ? 0 : (int)$m[1];
-    $end   = $m[2] === '' ? $size - 1 : (int)$m[2];
-    if ($start > $end || $end >= $size) {
+// Checked 2026-12-17 for Franky, and two cases put right: "bytes=-500" means the
+// LAST 500 bytes (a browser asks for that to find an .mp4's index at the end of
+// the file), not the first 500; and an end past the file is cut to the file's
+// end, as the HTTP rules say, rather than refused.
+header('Accept-Ranges: bytes');
+if (!empty($_SERVER['HTTP_RANGE']) && preg_match('/^bytes=(\d*)-(\d*)/', $_SERVER['HTTP_RANGE'], $m)
+        && ($m[1] !== '' || $m[2] !== '')) {
+    if ($m[1] === '') {                       // a suffix: the last N bytes
+        $start = max(0, $size - (int)$m[2]);
+        $end   = $size - 1;
+    } else {
+        $start = (int)$m[1];
+        $end   = $m[2] === '' ? $size - 1 : min((int)$m[2], $size - 1);
+    }
+    if ($size === 0 || $start > $end || $start >= $size) {
         http_response_code(416);
         header("Content-Range: bytes */{$size}");
         exit;
@@ -191,6 +211,5 @@ if (!empty($_SERVER['HTTP_RANGE']) && preg_match('/bytes=(\d*)-(\d*)/', $_SERVER
     exit;
 }
 
-header('Accept-Ranges: bytes');
 header('Content-Length: ' . $size);
 readfile($path);

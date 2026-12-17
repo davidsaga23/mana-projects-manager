@@ -1,0 +1,94 @@
+/* FRANKY — Reviews' timeline tab (David, 2026-12-17). Its own file, loaded only
+   on that tab, so the busy style.css is untouched. assets/franky.js draws it. */
+
+.fk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 12px; }
+.fk-pick label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
+.fk-pick select { width: auto; margin: 0; max-width: 60vw; }
+.fk-pick-say { flex-basis: 100%; }
+
+.fk { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--border); border-radius: var(--radius, 10px);
+      overflow: hidden; background: var(--surface); outline: none; }
+
+/* The picture: 16:9 on black, never taller than most of the window. */
+.fk-stage { position: relative; background: #000; aspect-ratio: 16 / 9; width: 100%;
+            /* room left under it for the transport and the strip, on one screen */
+            max-height: max(220px, calc(100vh - 320px));
+            overflow: hidden; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.fk-vid, .fk-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.fk-vid { opacity: 0; }
+.fk-vid.is-on { opacity: 1; z-index: 1; }
+.fk-img { z-index: 1; }
+.fk-img[hidden], .fk-gap[hidden], .fk-wait[hidden] { display: none; }
+.fk-gap { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center;
+          background: repeating-linear-gradient(135deg, #2a2a2a 0 14px, #262626 14px 28px); color: var(--text-2);
+          font-size: clamp(14px, 2.4vw, 22px); text-align: center; padding: 16px; }
+.fk-label { position: absolute; z-index: 3; top: 10px; left: 10px; max-width: calc(100% - 20px);
+            padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, .62); color: #fff;
+            font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            pointer-events: none; }
+.fk-wait { position: absolute; z-index: 3; right: 10px; top: 10px; padding: 3px 10px; border-radius: 999px;
+           background: rgba(0, 0, 0, .62); color: var(--text-2); font-size: 12px; pointer-events: none; }
+
+/* The transport. */
+.fk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px;
+          border-top: 1px solid var(--border); background: var(--surface-2); }
+.fk-btn { margin: 0; min-width: 40px; min-height: 36px; padding: 4px 10px; font-size: 15px; line-height: 1;
+          background: var(--surface-3); color: var(--text); border: 1px solid var(--border-strong); }
+.fk-btn:hover { background: var(--surface); border-color: var(--primary-border); }
+.fk-btn.is-on { color: var(--primary); border-color: var(--primary-border); background: var(--primary-tint); }
+.fk-btn:disabled { opacity: .45; cursor: not-allowed; }
+.fk-play { min-width: 52px; font-size: 16px; }
+.fk-open { font-size: 13px; }
+.fk-time { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 6px; }
+.fk-spacer { flex: 1; }
+
+/* The timeline: one clip per shot, as wide as the shot is long. */
+.fk-strip { position: relative; overflow-x: auto; overflow-y: hidden; background: var(--bg);
+            border-top: 1px solid var(--border); padding: 8px 0 10px; -webkit-overflow-scrolling: touch; }
+.fk-track { position: relative; display: flex; height: 74px; min-width: 100%; }
+.fk-clip { position: relative; flex: none; height: 100%; margin: 0; padding: 0; overflow: hidden;
+           display: flex; flex-direction: column; text-align: left; border-radius: 0; cursor: pointer;
+           background: var(--surface-3); color: var(--text); border: 0; border-right: 1px solid #000;
+           font: inherit; }
+.fk-clip:hover { filter: brightness(1.15); }
+.fk-clip.is-on::after, .fk-clip.is-broken::after { content: ''; position: absolute; inset: 0; z-index: 2;
+           border: 2px solid var(--primary); pointer-events: none; }
+.fk-clip.is-gap { background: repeating-linear-gradient(135deg, #2a2a2a 0 8px, #242424 8px 16px); color: var(--muted); }
+.fk-clip.is-broken::after { border-color: var(--danger, #ff6b6b); }
+.fk-thumb { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
+.fk-clip.is-gap .fk-thumb { background: transparent; }
+.fk-thumb img, .fk-thumb canvas { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.fk-clip-text { display: block; padding: 2px 5px 3px; font-size: 11px; line-height: 1.25; white-space: nowrap;
+                overflow: hidden; text-overflow: ellipsis; background: rgba(0, 0, 0, .35); }
+.fk-clip-text strong { margin-right: 5px; }
+.fk-clip-text span { color: var(--muted); }
+.fk-clip.is-narrow .fk-clip-text span { display: none; }
+.fk-head { position: absolute; z-index: 4; top: -6px; bottom: -6px; left: 0; width: 2px; margin-left: -1px;
+           background: var(--warn, #ffb347); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none;
+           will-change: transform; }
+.fk-head::before { content: ''; position: absolute; top: 0; left: -5px; border: 6px solid transparent;
+                   border-top-color: var(--warn, #ffb347); border-bottom: 0; }
+
+/* Full screen: the player on black over everything, the strip along the bottom. */
+.fk.fk-full { position: fixed; inset: 0; z-index: 1000; border: 0; border-radius: 0; background: #000; }
+.fk.fk-full .fk-stage { flex: 1; aspect-ratio: auto; max-height: none; height: auto; min-height: 0; }
+.fk.fk-full .fk-bar { background: rgba(20, 20, 20, .96); }
+body.fk-full-open { overflow: hidden; }
+
+/* A phone: bigger targets, the less-needed buttons on their own line. */
+@media (max-width: 640px) {
+  .fk-pick label { flex: 1 1 100%; justify-content: space-between; }
+  .fk-pick select { flex: 1; max-width: none; }
+  .fk-btn { min-width: 44px; min-height: 44px; }
+  .fk-time { order: 10; flex-basis: 100%; margin: 2px 0 0; }
+  .fk-spacer { display: none; }
+  .fk-stage { max-height: 50vh; }
+  .fk-track { height: 64px; }
+}
+/* A phone turned sideways in full screen: as much picture as possible. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .fk.fk-full .fk-track { height: 44px; }
+  .fk.fk-full .fk-clip-text { display: none; }
+  .fk.fk-full .fk-bar { padding: 4px 8px; }
+  .fk.fk-full .fk-time { flex-basis: auto; order: 0; }
+}
