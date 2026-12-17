@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-17 — My tasks: Snooze has its own column, with lines between the date columns *(no migration)*
+
+In Tasks/Tickets the snooze date box sat unlabelled inside Due, so two date boxes read as one column. It is now its own "Snooze until" column, and a thin vertical line separates Snooze, Finished and Logged from what comes before (David: "let's better differienciate with vertical lines these sections"). `mytasks.php`, `assets/style.css`.
+
 ## 2026-12-17 — Studio Tasks: sort by name *(no migration)*
 
 A **Sort** box sits beside Group by on Studio Tasks: Due date (the default), Name A–Z or Name Z–A (David: "let's also add a sort option for the tasks names"). A card sorts by its title. A production task sorts by what the What column says, its Department and then its shot or asset. The order is natural, so SH20 comes before SH100, and capitals don't matter. Rows stay in their show's (or person's) band and are sorted inside it. The choice is kept in the page address and remembered with the filters. `alltasks.php`.

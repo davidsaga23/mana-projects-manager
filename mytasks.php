@@ -1005,11 +1005,17 @@ require __DIR__ . '/includes/header.php';
     <p class="muted"><?= $showFinished ? 'Nothing open, and nothing finished in those dates.' : 'No open tasks or tickets are assigned to you.' ?></p>
   <?php else: ?>
     <?php // mytickets-table: the one list here with column filters, see the script at the foot. ?>
+    <?php // SNOOZE IS ITS OWN COLUMN, with lines either side (David, 2026-12-17,
+          // drawing them on a screenshot: "let's better differienciate with vertical
+          // lines these sections because they are all dates and it gets confussing").
+          // It sat unlabelled inside Due, so two date boxes read as one column. ?>
+    <?php $snoozeCol = can_edit() && column_exists($pdo, 'tickets', 'snoozed_until'); ?>
     <table class="mywork-table mytickets-table">
       <thead>
         <tr><th>Ref</th><th>Title</th><th>Project</th><th>Type</th><th>Status</th><th>Priority</th><th>Due</th>
-            <?php if ($showFinished): ?><th>Finished</th><?php endif; ?>
-            <?php if ($canLog): ?><th class="num">Logged</th><th>Log time</th><?php endif; ?>
+            <?php if ($snoozeCol): ?><th class="col-split">Snooze until</th><?php endif; ?>
+            <?php if ($showFinished): ?><th class="col-split">Finished</th><?php endif; ?>
+            <?php if ($canLog): ?><th class="num col-split">Logged</th><th>Log time</th><?php endif; ?>
             <?php if ($canTimer): ?><th>Timer</th><?php endif; ?></tr>
       </thead>
       <tbody>
@@ -1089,7 +1095,11 @@ require __DIR__ . '/includes/header.php';
               <?php else: ?>
                 <span class="due-date"><?= e($t3['due_date'] ?: '—') ?></span>
               <?php endif; ?>
-              <?php if (!$isDone && can_edit() && column_exists($pdo, 'tickets', 'snoozed_until')): ?>
+            </span>
+          </td>
+          <?php if ($snoozeCol): ?>
+          <td class="col-split">
+              <?php if (!$isDone): ?>
                 <form method="post" class="snooze-form"
                       title="Hide until a date; comes back on its own. Due date unchanged.">
                   <input type="hidden" name="snooze" value="set">
@@ -1099,14 +1109,14 @@ require __DIR__ . '/includes/header.php';
                   <button type="submit" class="secondary">Snooze</button>
                 </form>
               <?php endif; ?>
-            </span>
           </td>
+          <?php endif; ?>
           <?php if ($showFinished): ?>
-            <td class="muted small finished-cell"><?= $isDone ? e(date('Y-m-d', strtotime((string)$finishedIds[(int)$t3['id']]))) : '—' ?></td>
+            <td class="muted small finished-cell col-split"><?= $isDone ? e(date('Y-m-d', strtotime((string)$finishedIds[(int)$t3['id']]))) : '—' ?></td>
           <?php endif; ?>
           <?php if ($canLog): ?>
             <?php $tMin = $ticketLogged[(int)$t3['id']] ?? 0; ?>
-            <td class="num muted"><?= $tMin ? e(fmt_hours($tMin)) : '—' ?></td>
+            <td class="num muted col-split"><?= $tMin ? e(fmt_hours($tMin)) : '—' ?></td>
             <td>
               <?php // ⚠ NO TIME AGAINST AN UNFILED CARD. Hours are costed to a show
                     // and read by Finance; a row with project_id 0 would be hours
@@ -1789,7 +1799,7 @@ require __DIR__ . '/includes/header.php';
     // Nothing to sort a form by.
     function skip(th) {
       var t = th.textContent.trim();
-      return t === 'Log time' || t === 'Timer';
+      return t === 'Log time' || t === 'Timer' || t === 'Snooze until';
     }
     Array.prototype.forEach.call(document.querySelectorAll('.mywork-table:not(.mytickets-table)'), function (t) {
       window.GridTools.attach(t, { sortOnly: true, sortKey: sortKey, skip: skip });
