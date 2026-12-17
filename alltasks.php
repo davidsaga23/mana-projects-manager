@@ -74,10 +74,14 @@ if ($fromDate !== '' && $toDate !== '' && $fromDate > $toDate) [$fromDate, $toDa
 $showDone    = ($_GET['done'] ?? '') === '1';
 $showSnoozed = ($_GET['snoozed'] ?? '') === '1';
 $page        = max(1, (int)($_GET['page'] ?? 1));
+// Group by show (the default) or by person (David, 2026-12-16: "in the studio
+// task view, let's make a new feature to toggle the grouping by project or by
+// assignee"). In the address with the filters, so it is remembered with them.
+$groupBy     = (($_GET['group'] ?? '') === 'person') ? 'person' : 'project';
 
 /** The current address's parameters, with some changed (null removes one). */
 function st_params(array $over = []): array {
-    global $view, $fKind, $fProject, $fPerson, $fDept, $fStatus, $fPrio, $fromDate, $toDate, $showDone, $page;
+    global $view, $fKind, $fProject, $fPerson, $fDept, $fStatus, $fPrio, $fromDate, $toDate, $showDone, $page, $groupBy;
     $p = ['view' => $view];
     foreach (['kind' => $fKind, 'project' => $fProject, 'person' => $fPerson, 'dept' => $fDept,
               'status' => $fStatus, 'prio' => $fPrio] as $name => $f) {
@@ -89,6 +93,7 @@ function st_params(array $over = []): array {
     if ($toDate !== '')   $p['to']   = $toDate;
     if ($showDone)        $p['done'] = '1';
     if ($page > 1)        $p['page'] = $page;
+    if ($groupBy === 'person') $p['group'] = 'person';
     foreach ($over as $k => $v) {
         if ($v === null) unset($p[$k]); else $p[$k] = $v;
     }
@@ -559,11 +564,13 @@ $groupKey = function (array $it) use ($studioPid): string {
     if ($studioPid && $it['project_id'] === $studioPid) return '0';
     return '1' . strtolower($it['project']);
 };
-foreach ($rows as $i => $it) $rows[$i]['pos'] = $i;
-usort($rows, function ($a, $b) use ($groupKey) {
-    $c = strcmp($groupKey($a), $groupKey($b));
-    return $c !== 0 ? $c : $a['pos'] <=> $b['pos'];
-});
+foreach ($rows as $i => $it) { $rows[$i]['pos'] = $i; $rows[$i]['gkey'] = $groupKey($it); }
+if ($groupBy === 'project') {
+    usort($rows, function ($a, $b) {
+        $c = strcmp($a['gkey'], $b['gkey']);
+        return $c !== 0 ? $c : $a['pos'] <=> $b['pos'];
+    });
+}
 $projColors = project_colors($pdo);
 $projNames = [];
 foreach ($rows as $it) {
@@ -583,6 +590,42 @@ foreach ($rows as $it) {
 }
 foreach ($filtered as $it) if (!$it['done'] && $it['start'] === '' && $it['due'] === '' && !$it['active']) $undated++;
 ksort($byProject);
+// How many rows the view has, counted before grouping by person copies a shared
+// row under each of its people: the number in the line above the table is
+// pieces of work, not lines drawn.
+$rowCount = count($rows);
+
+// GROUPED BY PERSON (David, 2026-12-16, above). One band per person, A–Z, and
+// "Unassigned" last. ⚠ A ROW WITH SEVERAL PEOPLE IS DRAWN UNDER EACH OF THEM:
+// that is where each of them would look for it. So a band's count is that
+// person's work, and the bands do NOT add up to the total; each band says how
+// many of its rows are shared, and the note above the table says why. Nothing
+// is read again: these are the rows already loaded, copied and re-sorted.
+// Inside a band the view's order (soonest first) is kept, as in a show's band.
+$personNames = [];
+if ($groupBy === 'person') {
+    $expanded = [];
+    foreach ($rows as $it) {
+        if (!$it['people']) {
+            $it['gkey'] = "\u{10FFFF}";          // after every name: Unassigned last
+            $it['gperson'] = 0;
+            $expanded[] = $it;
+            continue;
+        }
+        foreach ($it['people'] as $cid => $nm) {
+            $copy = $it;
+            $copy['gkey'] = mb_strtolower(trim((string)$nm)) . '#' . (int)$cid;
+            $copy['gperson'] = (int)$cid;
+            $personNames[(int)$cid] = (string)$nm;
+            $expanded[] = $copy;
+        }
+    }
+    usort($expanded, function ($a, $b) {
+        $c = strcmp($a['gkey'], $b['gkey']);
+        return $c !== 0 ? $c : $a['pos'] <=> $b['pos'];
+    });
+    $rows = $expanded;
+}
 
 // ⚠ PAGED. The table is the expensive part of this page in the browser — every
 // card row carries two dropdowns and a snooze box — so it is drawn a page at a
@@ -690,6 +733,13 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
                                    background: color-mix(in srgb, var(--pc) 8%, transparent); }
   .alltasks-table tr.st-group strong { color: var(--pc); letter-spacing: .02em; }
   .alltasks-table tr.st-row > td:first-child { box-shadow: inset 3px 0 0 var(--pc); }
+  .st-groupby { display: inline-flex; align-items: center; gap: 6px; }
+  .st-groupby a { padding: 4px 10px; border: 1px solid var(--border, #3a3f47); text-decoration: none; }
+  .st-groupby a:first-of-type { border-radius: 6px 0 0 6px; }
+  .st-groupby a:last-of-type { border-radius: 0 6px 6px 0; border-left: 0; }
+  .st-groupby a.is-on { background: var(--accent, #4a90d9); border-color: var(--accent, #4a90d9); color: #fff; }
+  .st-shared { font-size: 11px; padding: 0 5px; border-radius: 3px; margin-left: 4px;
+               background: var(--chip-indigo-bg, #2a2f4a); color: var(--chip-indigo-ink, #9aa5ff); }
   .st-pager { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
 </style>
 
@@ -756,6 +806,14 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
         // filter on the platform uses (assets/multi-filter.js). ?>
   <form method="get" action="alltasks.php" class="st-filters filter-bar" id="stFilters">
     <input type="hidden" name="view" value="<?= e($view) ?>">
+    <?php // Kept on every filter change, so picking a show does not drop the grouping. ?>
+    <?php if ($groupBy === 'person'): ?><input type="hidden" name="group" value="person"><?php endif; ?>
+    <span class="st-groupby muted small" role="group" aria-label="Group by">Group by
+      <a href="<?= e(st_url(['group' => null, 'page' => null])) ?>" class="<?= $groupBy === 'project' ? 'is-on' : '' ?>"
+         <?= $groupBy === 'project' ? 'aria-current="true"' : '' ?>>Project</a><a
+         href="<?= e(st_url(['group' => 'person', 'page' => null])) ?>" class="<?= $groupBy === 'person' ? 'is-on' : '' ?>"
+         <?= $groupBy === 'person' ? 'aria-current="true"' : '' ?>>Assignee</a>
+    </span>
     <?= st_filter_select('kind', 'Kind', 'Cards and production', $fKind,
                          ['card' => 'Cards (tickets and tasks)', 'production' => 'Production tasks']) ?>
     <?= st_filter_select('project', 'Project', 'Any show', $fProject, $optProjects) ?>
@@ -776,7 +834,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
   </form>
 
   <p class="muted small st-shows">
-    <strong><?= count($rows) ?></strong> in <?= e(strtolower($views[$view])) ?><?php
+    <strong><?= (int)$rowCount ?></strong> in <?= e(strtolower($views[$view])) ?><?php
       if ($byProject): ?> ·
       <?php $bits = [];
             foreach ($byProject as $code => $b) {
@@ -820,6 +878,10 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
         // list is the only screen that shows it, which is why it reads "no project"
         // in words rather than leaving the cell blank. Filing one is the dropdown
         // in its Project cell. ?>
+  <?php if ($groupBy === 'person'): ?>
+    <p class="muted small">Grouped by person. Work with several people on it is shown under each of
+      them and marked <span class="st-shared">shared</span>, so the bands add up to more than the total.</p>
+  <?php endif; ?>
   <div class="grid-scroll">
     <table class="grid-table alltasks-table">
       <thead>
@@ -833,20 +895,37 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
       </thead>
       <tbody>
       <?php $lastGroup = null;
-            $groupCounts = [];
-            foreach ($rows as $it) { $g = $groupKey($it); $groupCounts[$g] = ($groupCounts[$g] ?? 0) + 1; }
+            $groupCounts = []; $groupShared = [];
+            foreach ($rows as $it) {
+                $g = $it['gkey'];
+                $groupCounts[$g] = ($groupCounts[$g] ?? 0) + 1;
+                if ($groupBy === 'person' && count($it['people']) > 1) $groupShared[$g] = ($groupShared[$g] ?? 0) + 1;
+            }
+            // Keyed by crew id in id order, so a person keeps their colour whatever the view or filter.
+            $personIdsSorted = array_keys($personNames); sort($personIdsSorted);
+            // A colour per person for their band, from the palette the boards use for owners.
+            $personColors = $groupBy === 'person'
+                ? crew_color_map(array_map(fn($id) => ['id' => $id], $personIdsSorted)) : [];
             $colCount = $hasLogs ? 10 : 9;
       foreach ($pageRows as $it):
         $r = $it['row'];
-        $g = $groupKey($it);
+        $g = $it['gkey'];
         $pc = $it['project_id'] ? ($projColors[$it['project_id']] ?? '#8a97a3') : '#8a97a3';
+        $bandColor = $groupBy === 'person'
+            ? ($it['gperson'] ? ($personColors[$it['gperson']] ?? '#8a97a3') : '#8a97a3') : $pc;
         if ($g !== $lastGroup):
           $lastGroup = $g; ?>
         <?php // The group's heading: a line in the show's colour, its code and name,
               // and how many rows it has in this view (all pages, not just this one). ?>
-        <tr class="st-group" style="--pc:<?= e($pc) ?>;">
+        <tr class="st-group" style="--pc:<?= e($bandColor) ?>;">
           <td colspan="<?= $colCount ?>">
-            <?php if ($g === '0'): ?>
+            <?php if ($groupBy === 'person'): ?>
+              <?php if ($it['gperson']): ?>
+                <strong><?= e($personNames[$it['gperson']] ?? '') ?></strong>
+              <?php else: ?>
+                <strong class="warn-text">Unassigned</strong>
+              <?php endif; ?>
+            <?php elseif ($g === '0'): ?>
               <strong><?= e($it['project']) ?></strong> <span class="muted">· global tasks and tickets</span>
             <?php elseif ($g === '2'): ?>
               <strong class="warn-text">No project yet</strong>
@@ -854,7 +933,8 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
               <strong><?= e($it['project']) ?></strong>
               <?php if (($projNames[$it['project_id']] ?? '') !== '' && strcasecmp($projNames[$it['project_id']], $it['project']) !== 0): ?><span class="muted">· <?= e($projNames[$it['project_id']]) ?></span><?php endif; ?>
             <?php endif; ?>
-            <span class="muted small">· <?= (int)$groupCounts[$g] ?></span>
+            <span class="muted small">· <?= (int)$groupCounts[$g] ?><?php
+              if (!empty($groupShared[$g])): ?> (<?= (int)$groupShared[$g] ?> shared)<?php endif; ?></span>
           </td>
         </tr>
         <?php endif;
@@ -863,6 +943,8 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
         $chip = '<span class="status-chip" style="background:' . e($c) . '1a;color:' . e($c) . ';border:1px solid ' . e($c) . '44;">'
               . e($it['status'] !== '' ? $it['status'] : 'no status') . '</span>';
         $owners = $it['people'] ? implode(', ', $it['people']) : '—';
+        // The stripe down the row stays the SHOW's colour in both groupings, so
+        // under a person you can still tell their shows apart at a glance.
       ?>
         <?php if ($it['kind'] === 'card'): ?>
         <tr class="st-row <?= $late ? 'row-overdue' : '' ?>" style="--pc:<?= e($pc) ?>;">
@@ -884,7 +966,8 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
           <td class="muted small"><?= $r['type'] === 'ticket' ? 'Ticket' : 'Task' ?></td>
           <td><?= !empty($statusesByProject[$it['project_id']])
                     ? ticket_status_picker($r, $statusesByProject[$it['project_id']]) : $chip ?></td>
-          <td class="muted small"><?= e($owners) ?></td>
+          <td class="muted small"><?= e($owners) ?><?php
+            if ($groupBy === 'person' && count($it['people']) > 1): ?><span class="st-shared" title="Also listed under the other people on it">shared</span><?php endif; ?></td>
           <td><span class="prio-dot priority-<?= e($r['priority']) ?>"></span> <?= e(ucfirst((string)$r['priority'])) ?></td>
           <?php if ($hasLogs): ?><td class="muted small"><?= e(fmt_hours($loggedCard[(int)$r['id']] ?? null)) ?></td><?php endif; ?>
           <td class="muted small">—</td>
@@ -930,7 +1013,8 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
           <td><a href="spell.php?project=<?= (int)$r['project_id'] ?>" title="Open this show on Spell"><?= e($it['project']) ?></a></td>
           <td class="muted small st-kind-prod">Production</td>
           <td><?= $chip ?></td>
-          <td class="muted small"><?= e($owners) ?></td>
+          <td class="muted small"><?= e($owners) ?><?php
+            if ($groupBy === 'person' && count($it['people']) > 1): ?><span class="st-shared" title="Also listed under the other people on it">shared</span><?php endif; ?></td>
           <td class="muted small">—</td>
           <?php if ($hasLogs): ?><td class="muted small"><?= e(fmt_hours($loggedProd[(int)$r['progress_id']] ?? null)) ?></td><?php endif; ?>
           <td class="muted small"><?= e($it['start'] ?: '—') ?></td>
@@ -954,7 +1038,7 @@ function st_filter_select(string $name, string $label, string $any, array $f, ar
   <?php if ($pages > 1): ?>
     <div class="st-pager muted small">
       <?php if ($page > 1): ?><a class="button secondary" href="<?= e(st_url(['page' => $page - 1])) ?>">← Previous</a><?php endif; ?>
-      Page <?= $page ?> of <?= $pages ?> · rows <?= ($page - 1) * $perPage + 1 ?>–<?= ($page - 1) * $perPage + count($pageRows) ?> of <?= count($rows) ?>
+      Page <?= $page ?> of <?= $pages ?> · rows <?= ($page - 1) * $perPage + 1 ?>–<?= ($page - 1) * $perPage + count($pageRows) ?> of <?= count($rows) ?><?= $groupBy === 'person' && count($rows) !== $rowCount ? ' lines (shared work is drawn under each person)' : '' ?>
       <?php if ($page < $pages): ?><a class="button secondary" href="<?= e(st_url(['page' => $page + 1])) ?>">Next →</a><?php endif; ?>
     </div>
   <?php endif; ?>
