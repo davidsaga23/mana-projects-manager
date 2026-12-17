@@ -5785,3 +5785,6 @@ select.rate-unit-pick { width: auto; min-height: 0; padding: .1rem .3rem; font-s
 
 /* Finance Overview: the "Cost by department" heading over the department table (2026-12-15). */
 .sv-table-title { margin: 1.2rem 0 .5rem; }
+
+/* My tasks: a line before Snooze until, Finished and Logged, so the date columns read apart (David, 2026-12-17). */
+.mywork-table th.col-split, .mywork-table td.col-split { border-left: 1px solid rgba(255,255,255,.14); padding-left: 12px; }
