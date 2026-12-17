@@ -63,11 +63,19 @@
 .fk-clip-text strong { margin-right: 5px; }
 .fk-clip-text span { color: var(--muted); }
 .fk-clip.is-narrow .fk-clip-text span { display: none; }
+/* The playhead. It is also the handle to drag on a phone (where a finger on the
+   strip scrolls it): a wide invisible grip, and a knob at the top to aim for. */
 .fk-head { position: absolute; z-index: 4; top: -6px; bottom: -6px; left: 0; width: 2px; margin-left: -1px;
-           background: var(--warn, #ffb347); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none;
-           will-change: transform; }
-.fk-head::before { content: ''; position: absolute; top: 0; left: -5px; border: 6px solid transparent;
-                   border-top-color: var(--warn, #ffb347); border-bottom: 0; }
+           background: var(--warn, #ffb347); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5);
+           will-change: transform; cursor: ew-resize; touch-action: none; }
+.fk-head::before { content: ''; position: absolute; top: -2px; left: -6px; width: 14px; height: 14px;
+                   border-radius: 50%; background: var(--warn, #ffb347); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
+.fk-head::after { content: ''; position: absolute; top: -8px; bottom: 0; left: -12px; width: 26px; }
+.fk-track { cursor: pointer; }
+.fk.is-scrubbing, .fk.is-scrubbing .fk-track, .fk.is-scrubbing .fk-clip { cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+.fk.is-scrubbing .fk-clip:hover { filter: none; }
+.fk-strip { padding-top: 12px; }
+.fk-frame { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
 /* Full screen: the player on black over everything, the strip along the bottom. */
 .fk.fk-full { position: fixed; inset: 0; z-index: 1000; border: 0; border-radius: 0; background: #000; }
