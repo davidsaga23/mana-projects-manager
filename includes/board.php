@@ -1662,6 +1662,26 @@ function board_task_versions(PDO $pdo, int $progressId): array {
  * full size over the board instead of taking you off the screen you are on.
  * The href is a working link underneath, so ctrl-click and middle-click behave.
  */
+/**
+ * The shot's frame count and the show's fps on the upload form, so the browser can
+ * refuse a film longer than the breakdown the moment it is picked (David,
+ * 2026-12-18; assets/board-screen.js). board_version.php checks again. Empty for a
+ * task that is not a shot, or a shot with no frame count.
+ */
+function board_version_length_attr(PDO $pdo, int $projectId, string $itemKey): string {
+    if (substr($itemKey, 0, 1) !== 's') return '';
+    try {
+        $q = $pdo->prepare('SELECT s.frames, p.fps FROM shots s JOIN projects p ON p.id = s.project_id
+                             WHERE s.id = ? AND s.project_id = ?');
+        $q->execute([(int)substr($itemKey, 1), $projectId]);
+        $r = $q->fetch();
+    } catch (PDOException $e) {
+        return '';
+    }
+    if (!$r || (int)$r['frames'] <= 0) return '';
+    return ' data-frames="' . (int)$r['frames'] . '" data-fps="' . ((int)$r['fps'] ?: 24) . '"';
+}
+
 function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $itemKey,
                              bool $mayPost): string {
     if (!board_versions_available($pdo)) {
@@ -2022,7 +2042,7 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
         $upload = '<form class="comment-form board-version-form" method="post"'
               . ' enctype="multipart/form-data"'
               . ' data-project="' . $projectId . '" data-step="' . $stepId . '"'
-              . ' data-item="' . e($itemKey) . '"' . $namingAttr . '>'
+              . ' data-item="' . e($itemKey) . '"' . $namingAttr . board_version_length_attr($pdo, $projectId, $itemKey) . '>'
               . '<input type="hidden" name="add_version" value="1">'
               . '<label>' . ($uploadFolded ? '' : '<span class="board-version-title">Upload new version</span>')
               . $namingHint

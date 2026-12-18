@@ -52,6 +52,166 @@ function upload_video_refusal(array $f): ?string {
          . 'nothing was uploaded for this file.';
 }
 
+/**
+ * How long the picture in an .mp4 runs, in seconds, read from the file itself.
+ * Null when it cannot tell (not an MP4, damaged, no video track).
+ *
+ * David, 2026-12-18: "when uploading a new version (video), the system needs to
+ * take a look at the frame count in the shot breakdown and don't allow the new
+ * video to be uploaded if it's longer". The host has no ffmpeg, so this reads
+ * the MP4 boxes directly: moov > trak > mdia, where hdlr says which track is the
+ * picture and mdhd holds its timescale and duration. The VIDEO track's own length,
+ * not the whole file's (mvhd), because a sound track a few frames longer than the
+ * picture would otherwise make a correct film look too long. Reads a few hundred
+ * bytes of headers at most, wherever moov sits (start or end of the file).
+ */
+function mp4_video_seconds(string $path): ?float {
+    $fh = @fopen($path, 'rb');
+    if (!$fh) return null;
+    $size = (int)@filesize($path);
+    try {
+        $moov = mp4_find_box($fh, 0, $size, 'moov');
+        if (!$moov) return null;
+        // The picture's track: its id, its timescale and the length its header gives.
+        $track = null;
+        $at = $moov[0];
+        while (!$track && ($trak = mp4_find_box($fh, $at, $moov[1], 'trak'))) {
+            $at = $trak[1];
+            $mdia = mp4_find_box($fh, $trak[0], $trak[1], 'mdia');
+            $hdlr = $mdia ? mp4_find_box($fh, $mdia[0], $mdia[1], 'hdlr') : null;
+            if (!$hdlr) continue;
+            fseek($fh, $hdlr[0] + 8);   // version + flags (4), pre_defined (4)
+            if (fread($fh, 4) !== 'vide') continue;
+            $mdhd = mp4_find_box($fh, $mdia[0], $mdia[1], 'mdhd');
+            $tkhd = mp4_find_box($fh, $trak[0], $trak[1], 'tkhd');
+            if (!$mdhd || !$tkhd) return null;
+            fseek($fh, $mdhd[0]);
+            $ver = ord((string)fread($fh, 4));                  // version, then flags
+            fread($fh, $ver === 1 ? 16 : 8);                    // creation, modification
+            $ts = mp4_uint($fh, 4);
+            $d = mp4_uint($fh, $ver === 1 ? 8 : 4);
+            fseek($fh, $tkhd[0]);
+            $tv = ord((string)fread($fh, 4));
+            fread($fh, $tv === 1 ? 16 : 8);
+            $track = ['id' => mp4_uint($fh, 4), 'ts' => $ts, 'dur' => $d];
+        }
+        if (!$track || $track['ts'] <= 0) return null;
+
+        // A FRAGMENTED MP4 (Chrome's own recordings, some phones and screen
+        // recorders) keeps its length in the fragments, not the header: add up
+        // the picture's samples, fragment by fragment.
+        $mvex = mp4_find_box($fh, $moov[0], $moov[1], 'mvex');
+        if (!$mvex) return $track['dur'] > 0 ? $track['dur'] / $track['ts'] : null;
+        $defDur = 0;
+        $at = $mvex[0];
+        while ($trex = mp4_find_box($fh, $at, $mvex[1], 'trex')) {
+            $at = $trex[1];
+            fseek($fh, $trex[0] + 4);
+            if (mp4_uint($fh, 4) !== $track['id']) continue;
+            fread($fh, 4);                                      // sample description index
+            $defDur = mp4_uint($fh, 4);
+        }
+        $end = 0;
+        $at = 0;
+        while ($moof = mp4_find_box($fh, $at, $size, 'moof')) {
+            $at = $moof[1];
+            $t2 = $moof[0];
+            while ($traf = mp4_find_box($fh, $t2, $moof[1], 'traf')) {
+                $t2 = $traf[1];
+                $tfhd = mp4_find_box($fh, $traf[0], $traf[1], 'tfhd');
+                if (!$tfhd) continue;
+                fseek($fh, $tfhd[0]);
+                $fl = mp4_uint($fh, 4) & 0xFFFFFF;
+                if (mp4_uint($fh, 4) !== $track['id']) continue;
+                if ($fl & 0x01) fread($fh, 8);                  // base data offset
+                if ($fl & 0x02) fread($fh, 4);                  // sample description index
+                $dur = ($fl & 0x08) ? mp4_uint($fh, 4) : $defDur;
+                $base = null;
+                if ($tfdt = mp4_find_box($fh, $traf[0], $traf[1], 'tfdt')) {
+                    fseek($fh, $tfdt[0]);
+                    $base = mp4_uint($fh, ord((string)fread($fh, 4)) === 1 ? 8 : 4);
+                }
+                $sum = 0;
+                $t3 = $traf[0];
+                while ($trun = mp4_find_box($fh, $t3, $traf[1], 'trun')) {
+                    $t3 = $trun[1];
+                    fseek($fh, $trun[0]);
+                    $rf = mp4_uint($fh, 4) & 0xFFFFFF;
+                    $n = mp4_uint($fh, 4);
+                    if ($rf & 0x01) fread($fh, 4);              // data offset
+                    if ($rf & 0x04) fread($fh, 4);              // first sample flags
+                    if (!($rf & 0x100)) { $sum += $n * $dur; continue; }
+                    $per = 4 * (1 + (($rf & 0x200) ? 1 : 0) + (($rf & 0x400) ? 1 : 0) + (($rf & 0x800) ? 1 : 0));
+                    $raw = (string)fread($fh, min($n, 1000000) * $per);
+                    for ($k = 0; $k + 4 <= strlen($raw); $k += $per) $sum += unpack('N', substr($raw, $k, 4))[1];
+                }
+                $end = $base !== null ? max($end, $base + $sum) : $end + $sum;
+            }
+        }
+        $end = $end ?: $track['dur'];
+        return $end > 0 ? $end / $track['ts'] : null;
+    } catch (Throwable $e) {
+        return null;
+    } finally {
+        fclose($fh);
+    }
+}
+
+/** An unsigned big-endian number of 4 or 8 bytes from where the file is. */
+function mp4_uint($fh, int $bytes): int {
+    $b = fread($fh, $bytes);
+    if ($b === false || strlen($b) < $bytes) throw new RuntimeException('short MP4 box');
+    return $bytes === 8 ? unpack('J', $b)[1] : unpack('N', $b)[1];
+}
+
+/**
+ * The first box of a type between two offsets of an MP4: [payload start, box end],
+ * or null. Boxes are a 4-byte size and a 4-byte type; size 1 means a 64-bit size
+ * follows, size 0 means "to the end".
+ */
+function mp4_find_box($fh, int $from, int $to, string $type): ?array {
+    $at = $from;
+    $guard = 0;
+    while ($at + 8 <= $to && $guard++ < 10000) {
+        fseek($fh, $at);
+        $h = fread($fh, 8);
+        if ($h === false || strlen($h) < 8) return null;
+        $len = unpack('N', substr($h, 0, 4))[1];
+        $kind = substr($h, 4, 4);
+        $head = 8;
+        if ($len === 1) {
+            $big = fread($fh, 8);
+            if ($big === false || strlen($big) < 8) return null;
+            $len = unpack('J', $big)[1];
+            $head = 16;
+        } elseif ($len === 0) {
+            $len = $to - $at;
+        }
+        if ($len < $head) return null;   // damaged: stop rather than loop
+        if ($kind === $type) return [$at + $head, min($to, $at + $len)];
+        $at += $len;
+    }
+    return null;
+}
+
+/**
+ * Is this film longer than the shot's frame count on the breakdown? A sentence
+ * saying so, or null when it fits, is not an MP4, or its length cannot be read
+ * (the browser has checked it too; an unreadable file is not refused for that).
+ * Shorter is fine: Franky flags it with a thick frame (David, 2026-12-18).
+ */
+function upload_too_long(array $f, ?int $frames, int $fps): ?string {
+    if (!$frames || $frames <= 0 || $fps <= 0) return null;
+    if (strtolower(pathinfo((string)($f['name'] ?? ''), PATHINFO_EXTENSION)) !== 'mp4') return null;
+    $sec = mp4_video_seconds((string)($f['tmp_name'] ?? ''));
+    if ($sec === null) return null;
+    $got = (int)round($sec * $fps);
+    if ($got <= $frames) return null;
+    return (string)$f['name'] . ' is ' . $got . ' frames, but this shot is ' . $frames
+         . ' on the breakdown (' . ($got - $frames) . ' too many). Trim it to ' . $frames
+         . ' frames, or ask Production to lengthen the shot on the Shots tab first.';
+}
+
 function upload_dir_path(): string {
     return dirname(__DIR__) . '/' . UPLOAD_SUBDIR;
 }

@@ -68,6 +68,7 @@
   var i = 0;                      // which shot
   var playing = false;
   var holdT = 0;                  // how far into a still or a gap, in seconds
+  var tail = false;               // past the end of a film shorter than its shot: the grey card
   var lastTs = 0;
   var raf = 0;
   var follow = true;              // keep the playhead in view on the strip
@@ -108,6 +109,49 @@
   function num(n) { try { return n.toLocaleString('en-US'); } catch (e) { return String(n); } }
   /** A shot's planned length in frames, as the strip draws it. */
   function planFrames(c) { return Math.max(1, Math.round(len(c) * FPS)); }
+
+  // --- films that do not match the breakdown ----------------------------------
+  //
+  // David, 2026-12-18: "The video should play the whole frame duration and for
+  // those frames missing we just add the same background when there's no media,
+  // and for the longer ones we only reproduce the frame count on the shot
+  // breakdown ... we only need to flag the ones coming short, I suggest we do a
+  // thick frame around the clip in the timeline". So the BREAKDOWN sets every
+  // shot's length: a long film is cut at the shot's last frame, a short one is
+  // followed by the grey card for the frames it lacks. Each clip says how far off
+  // it is (−6f, +12f), and a short one gets the thick frame. A long one only gets
+  // the number: uploads longer than the breakdown are refused now (board_version.php),
+  // and the fix for a shot that needs more is to lengthen it on the Shots tab.
+  //
+  // The film's own length is read when its small picture is taken, or when it
+  // plays, whichever comes first: no extra downloads.
+
+  /** Film k turned out to be `d` seconds long: note it, and flag it on its clip. */
+  function noteFilm(k, d) {
+    var c = C[k];
+    if (!c || c.kind !== 'video' || !isFinite(d) || d <= 0 || c.film === d) return;
+    c.film = d;
+    if (!c.sec) return;   // no frame count on the breakdown: nothing to measure against
+    var diff = Math.round(d * FPS) - Math.round(c.sec * FPS);
+    c.diff = diff;
+    var b = clipEls[k];
+    if (!b) return;
+    var old = b.querySelector('.fk-len');
+    if (old) old.remove();
+    b.classList.toggle('is-short', diff < 0);
+    b.classList.toggle('is-long', diff > 0);
+    if (!b.getAttribute('data-title')) b.setAttribute('data-title', b.title);
+    b.title = b.getAttribute('data-title');
+    if (diff !== 0) {
+      var tag = document.createElement('span');
+      tag.className = 'fk-len';
+      tag.textContent = (diff > 0 ? '+' : '−') + Math.abs(diff) + 'f';
+      b.appendChild(tag);
+      b.title += ' · the film is ' + Math.round(d * FPS) + ' frames, the breakdown ' + Math.round(c.sec * FPS)
+        + (diff < 0 ? ' (' + (-diff) + ' short)' : ' (' + diff + ' long, cut to the breakdown)');
+    }
+    if (k === i) draw();
+  }
 
   // --- the strip -----------------------------------------------------------------
 
@@ -219,6 +263,7 @@
     v.setAttribute('playsinline', '');
     v.addEventListener('loadedmetadata', function () {
       if (!c.sec && isFinite(v.duration) && v.duration > 0) { c.dur = v.duration; layout(); }
+      noteFilm(k, v.duration);
       try { v.currentTime = 0.1; } catch (e) { end(); }
     });
     v.addEventListener('seeked', end);
@@ -273,6 +318,7 @@
     i = Math.max(0, Math.min(C.length - 1, k));
     var c = C[i];
     holdT = at || 0;
+    tail = false;
     seekTarget = c.kind === 'video' ? holdT : null;
     wait.hidden = true;
     img.hidden = true;
@@ -283,11 +329,15 @@
       if (srcOf(v) !== c.url && srcOf(o) === c.url) { cur = 1 - cur; v = vids[cur]; o = vids[1 - cur]; }
       v.preload = 'auto';
       if (srcOf(v) !== c.url) setSrc(v, c.url);
-      seekTo(v, holdT);
-      v.classList.add('is-on');
       o.classList.remove('is-on');
       o.pause();
-      if (playing) playV(v);
+      if (c.sec && c.film && holdT >= c.film) {
+        enterTail(holdT);   // a spot past the end of a short film: the grey card
+      } else {
+        seekTo(v, holdT);
+        v.classList.add('is-on');
+        if (playing) playV(v);
+      }
     } else {
       vids.forEach(function (v) { v.pause(); v.classList.remove('is-on'); });
       if (c.kind === 'image' && !c.broken) {
@@ -325,6 +375,27 @@
     }
     preloadNext();
     draw();
+  }
+
+  /** A short film has ended before its shot: the grey card for the frames it lacks. */
+  function enterTail(t) {
+    var c = C[i], v = vids[cur];
+    tail = true;
+    holdT = t;
+    seekTarget = null;
+    v.pause();
+    v.classList.remove('is-on');
+    var miss = Math.max(1, Math.round(c.sec * FPS) - Math.round((c.film || t) * FPS));
+    gap.querySelector('span').textContent = c.code + ' · ' + miss + (miss === 1 ? ' frame' : ' frames')
+      + ' short of the breakdown';
+    gap.hidden = false;
+    draw();
+  }
+  function leaveTail() {
+    tail = false;
+    gap.hidden = true;
+    vids[cur].classList.add('is-on');
+    if (playing) playV(vids[cur]);
   }
 
   function nextIndex() {
@@ -367,13 +438,7 @@
 
   // Where the playhead is within the current shot, 0 to 1.
   function frac() {
-    var c = C[i];
-    if (c.kind === 'video' && !c.broken) {
-      var v = vids[cur];
-      var d = isFinite(v.duration) && v.duration > 0 ? v.duration : len(c);
-      return Math.min(1, pos() / d);
-    }
-    return Math.min(1, holdT / len(c));
+    return Math.min(1, pos() / curLen());
   }
 
   function draw() {
@@ -384,7 +449,8 @@
     head.style.transform = 'translateX(' + x + 'px)';
     var frames = Math.max(1, Math.round(curLen() * FPS));
     var fr = Math.min(frames, Math.floor(pos() * FPS + 1e-3) + 1);
-    ovFrame.textContent = 'frame ' + fr + ' / ' + frames;
+    ovFrame.textContent = 'frame ' + fr + ' / ' + frames
+      + (c.diff < 0 ? ' · film ' + (-c.diff) + 'f short' : c.diff > 0 ? ' · film ' + c.diff + 'f long, cut' : '');
     // TWO READOUTS, split by a line (David, 2026-12-17: "let's also add total frame
     // count and then a division for time code and frame count per shot"). The
     // whole sequence: shot n of all, its timecode, its frame of all frames (every
@@ -415,17 +481,17 @@
   /** Seconds into the current shot. */
   function pos() {
     var c = C[i];
-    if (c.kind === 'video' && !c.broken) {
+    if (c.kind === 'video' && !c.broken && !tail) {
       var v = vids[cur];
       return (seekTarget !== null && v.seeking) ? seekTarget : (v.currentTime || 0);
     }
     return holdT;
   }
 
-  /** How long the current shot really is: the film's own length once known. */
+  /** How long the current shot is: the breakdown's length, or the film's when the breakdown has none. */
   function curLen() {
     var c = C[i], v = vids[cur];
-    if (c.kind === 'video' && !c.broken && isFinite(v.duration) && v.duration > 0) return v.duration;
+    if (c.kind === 'video' && !c.broken && !c.sec && !tail && isFinite(v.duration) && v.duration > 0) return v.duration;
     return len(c);
   }
 
@@ -434,6 +500,12 @@
     var c = C[i];
     t = Math.max(0, t);
     if (c.kind === 'video' && !c.broken) {
+      if (c.sec) t = Math.min(t, c.sec);
+      if (c.sec && c.film && t >= c.film) {
+        enterTail(t);
+        return;
+      }
+      if (tail) leaveTail();
       seekTarget = t;
       seekTo(vids[cur], t);
     } else {
@@ -526,9 +598,11 @@
     var dt = lastTs ? Math.min(1, (ts - lastTs) / 1000) : 0;
     lastTs = ts;
     var c = C[i];
-    if (c.kind !== 'video' || c.broken) {
+    if (c.kind !== 'video' || c.broken || tail) {
       holdT += dt;
       if (holdT >= len(c)) advance();
+    } else if (c.sec && vids[cur].currentTime >= c.sec - 0.004) {
+      advance();   // a film longer than the breakdown: cut at the shot's last frame
     }
     draw();
     if (playing && !raf) raf = requestAnimationFrame(tick);
@@ -543,7 +617,7 @@
     var c = C[i];
     if (playing) {
       follow = true;
-      if (c.kind === 'video' && !c.broken) playV(vids[cur]);
+      if (c.kind === 'video' && !c.broken && !tail) playV(vids[cur]);
       lastTs = 0;
       if (!raf) raf = requestAnimationFrame(tick);
     } else {
@@ -559,7 +633,7 @@
 
   function prev() {
     follow = true;
-    var t = C[i].kind === 'video' && !C[i].broken ? vids[cur].currentTime : holdT;
+    var t = pos();
     if (t > 1.5 || i === 0) go(i, 0); else go(i - 1, 0);
   }
   function next() {
@@ -588,13 +662,20 @@
   vids.forEach(function (v) {
     v.muted = muted;
     v.addEventListener('ended', function () {
-      if (v === vids[cur] && C[i].kind === 'video') advance();
+      if (v !== vids[cur] || C[i].kind !== 'video' || tail) return;
+      var c = C[i];
+      noteFilm(i, v.duration);
+      // Short of the breakdown: hold the grey card for the rest of the shot.
+      if (c.sec && isFinite(v.duration) && v.duration < c.sec - 0.5 / FPS) enterTail(v.duration);
+      else advance();
     });
     v.addEventListener('waiting', function () { if (v === vids[cur] && playing) wait.hidden = false; });
     ['playing', 'canplay', 'seeked'].forEach(function (ev) {
       v.addEventListener(ev, function () { if (v === vids[cur]) { wait.hidden = true; draw(); } });
     });
     v.addEventListener('loadedmetadata', function () {
+      var u = srcOf(v);
+      C.forEach(function (c2, k2) { if (c2.kind === 'video' && c2.url === u) noteFilm(k2, v.duration); });
       var c = C[i];
       if (v === vids[cur] && c.kind === 'video' && !c.sec && isFinite(v.duration) && v.duration > 0 && c.dur !== v.duration) {
         c.dur = v.duration;
@@ -709,11 +790,11 @@
     g.fillStyle = '#000';
     g.fillRect(0, 0, EXP_W, EXP_H);
     var v = vids[cur];
-    if (c.kind === 'video' && !c.broken && v.readyState >= 2) {
+    if (c.kind === 'video' && !c.broken && !tail && v.readyState >= 2) {
       drawContain(g, v, v.videoWidth, v.videoHeight);
     } else if (c.kind === 'image' && !c.broken && img.complete && img.naturalWidth) {
       drawContain(g, img, img.naturalWidth, img.naturalHeight);
-    } else if (c.kind === 'gap' || c.broken) {
+    } else if (c.kind === 'gap' || c.broken || tail) {
       g.fillStyle = '#262626';
       g.fillRect(0, 0, EXP_W, EXP_H);
       g.fillStyle = 'rgba(255,255,255,.78)';

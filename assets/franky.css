@@ -83,6 +83,15 @@
            border: 2px solid var(--primary); pointer-events: none; }
 .fk-clip.is-gap { background: repeating-linear-gradient(135deg, #2a2a2a 0 8px, #242424 8px 16px); color: var(--muted); }
 .fk-clip.is-broken::after { border-color: var(--danger, #ff6b6b); }
+/* A film shorter than its breakdown: a thick frame round the clip (David, 2026-12-18),
+   and the difference in frames, −6f or +12f, in its corner. */
+.fk-clip.is-short::before { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+           border: 4px solid #ff8a1f; }
+.fk-clip.is-short.is-on::after { inset: 4px; }
+.fk-len { position: absolute; top: 5px; right: 5px; z-index: 4; padding: 1px 5px; border-radius: 4px;
+          font-size: 10.5px; font-weight: 700; line-height: 1.35; pointer-events: none;
+          background: rgba(0,0,0,.75); color: #fff; }
+.fk-clip.is-short .fk-len { background: #ff8a1f; color: #1a1000; top: 7px; right: 7px; }
 .fk-thumb { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
 /* The status bar between the picture and the label (David, 2026-12-17). */
 .fk-status { display: block; flex: none; height: 5px; background: #8a8a8a; }

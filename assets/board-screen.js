@@ -1164,6 +1164,8 @@
       if ((!box || !box.value.trim()) && !hasFile) { if (box) box.focus(); return; }
     } else if (form.getAttribute('data-naming-bad') === '1') {
       return;   // a file that breaks the naming convention: listed under the picker
+    } else if (form.getAttribute('data-length-bad') === '1') {
+      return;   // a film longer than the shot: said under the picker
     } else if (!picker || !picker.files || !picker.files.length) {
       picker.focus();
       return;
@@ -1328,10 +1330,87 @@
       }
     }
     form.setAttribute('data-naming-bad', bad ? '1' : '0');
-    if (btn) btn.disabled = bad > 0;
+    if (btn) btn.disabled = bad > 0 || form.getAttribute('data-length-bad') === '1';
   }
   document.addEventListener('change', namingCheck);
   document.addEventListener('anima:files', namingCheck);
+
+  // --- no film longer than the shot (David, 2026-12-18) ----------------------
+  //
+  // "don't allow the new video to be uploaded if it's longer than the system. If
+  // it's shorter that's fine, we'll notice in the franky". The shot's frame count
+  // and the show's fps ride on the form (board_version_length_attr()); each film
+  // picked is measured here by the browser, without uploading it, and Send for
+  // review stays off while one is too long. board_version.php reads the length
+  // from the file itself and refuses it too.
+  function lengthCheck(e) {
+    var input = e.target;
+    if (!input.matches || !input.matches('.board-version-form[data-frames] input[name="versions[]"]')) return;
+    var form = input.closest('form');
+    var want = parseInt(form.getAttribute('data-frames'), 10);
+    var fps = parseInt(form.getAttribute('data-fps'), 10) || 24;
+    var btn = form.querySelector('button[type="submit"]');
+    var out = form.querySelector('.length-check');
+    if (!out) {
+      out = document.createElement('div');
+      out.className = 'naming-check length-check';
+      var after = form.querySelector('.naming-check') || input.closest('label');
+      after.insertAdjacentElement('afterend', out);
+    }
+    out.innerHTML = '';
+    out.hidden = true;
+    var films = Array.prototype.filter.call(input.files || [], function (f) {
+      return /^video\//.test(f.type) || /\.mp4$/i.test(f.name);
+    });
+    var check = (form.fkLenCheck = (form.fkLenCheck || 0) + 1);   // a newer pick wins
+    var settle = function (bad) {
+      if (check !== form.fkLenCheck) return;
+      form.setAttribute('data-length-bad', bad ? '1' : '0');
+      if (btn) btn.disabled = bad || form.getAttribute('data-naming-bad') === '1';
+    };
+    if (!films.length || !want) { settle(false); return; }
+    if (btn) btn.disabled = true;   // until every film is measured
+    var left = films.length, bad = 0;
+    films.forEach(function (f) {
+      var v = document.createElement('video');
+      var url = URL.createObjectURL(f);
+      var done = function (sec) {
+        URL.revokeObjectURL(url);
+        v.removeAttribute('src');
+        if (check !== form.fkLenCheck) return;
+        if (sec !== null) {
+          var got = Math.round(sec * fps);
+          var row = document.createElement('div');
+          if (got > want) {
+            bad++;
+            row.className = 'naming-row is-bad';
+            row.textContent = '✗ ' + f.name + ' is ' + got + ' frames, but this shot is ' + want
+              + ' on the breakdown (' + (got - want) + ' too many). Trim it, or ask Production to lengthen the shot on the Shots tab.';
+          } else {
+            row.className = 'naming-row is-ok';
+            row.textContent = '✓ ' + f.name + ' is ' + got + ' frames' + (got < want
+              ? ', ' + (want - got) + ' short of the breakdown (' + want + '): that is allowed, Franky will show the gap.'
+              : ', as the breakdown says.');
+          }
+          out.appendChild(row);
+          out.hidden = false;
+        }
+        if (--left === 0) settle(bad > 0);
+      };
+      v.preload = 'metadata';
+      v.muted = true;
+      v.onloadedmetadata = function () {
+        if (isFinite(v.duration) && v.duration > 0) { done(v.duration); return; }
+        // Some recordings only know their length once read to the end.
+        v.ontimeupdate = function () { v.ontimeupdate = null; done(isFinite(v.duration) ? v.duration : null); };
+        try { v.currentTime = 1e9; } catch (err) { done(null); }
+      };
+      v.onerror = function () { done(null); };   // cannot tell here: the server checks it
+      v.src = url;
+    });
+  }
+  document.addEventListener('change', lengthCheck);
+  document.addEventListener('anima:files', lengthCheck);
 
   // --- the task's Timeline: every entry opens in a pop-up --------------------
   //
