@@ -14,6 +14,15 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-18 — Films shorter or longer than the breakdown: Franky flags them, uploads refuse the long ones *(no migration)*
+
+David: "The video should play the whole frame duration and for those frames missing we just add the same background when there's no media, and for the longer ones we only reproduce the frame count on the shot breakdown", and "don't allow the new video to be uploaded if it's longer than the system. If it's shorter that's fine, we'll notice in the franky".
+- **Franky plays every shot at its breakdown length.** A film that is too short plays to its end, then the grey card fills the frames it lacks ("SH030 · 6 frames short of the breakdown"). A film that is too long is cut at the shot's last frame. Frame stepping, dragging and the video export follow the same rule.
+- **Flags on the timeline:** each clip whose film differs shows by how much, **−6f** or **+12f**. Short ones also get a **thick orange frame**. The overlay adds "film 6f short".
+- **Uploads:** a film longer than the shot's frame count is refused. The upload form measures it as soon as it is picked, says by how much it is over, and keeps Send for review off. `board_version.php` also reads the length from the .mp4 itself, using the picture track rather than the sound, for both normal and fragmented MP4s. A shorter film uploads as before. Shots with no frame count, and tasks that are not shots, are not checked.
+
+`assets/franky.js`, `assets/franky.css`, `assets/board-screen.js`, `includes/uploads.php` (`mp4_video_seconds()`, `upload_too_long()`), `includes/board.php`, `board_version.php`.
+
 ## 2026-12-17 — Franky: export the timeline as one video *(no migration)*
 
 David: "is it possible you think to export a video of that timeline?", and his choice, "Record in the browser".
