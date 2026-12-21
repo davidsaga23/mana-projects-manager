@@ -535,6 +535,23 @@ if (isset($_POST['add_review'])) {
                                   naming_initials(current_user_display()));
     }
 
+    // NO FILM LONGER THAN THE SHOT (David, 2026-12-18: "don't allow the new video
+    // to be uploaded if it's longer than the system. If it's shorter that's fine,
+    // we'll notice in the franky"). The shot's frame count on the breakdown at the
+    // show's fps; a shot with no frame count, or a task that is not a shot, is not
+    // checked. The form says so as the file is picked; this is the lock behind it.
+    $lengthBad = [];
+    if ($any && ($detail['item']['kind'] ?? '') === 's' && !empty($detail['item']['frames'])) {
+        $fq = $pdo->prepare('SELECT fps FROM projects WHERE id = ?');
+        $fq->execute([$projectId]);
+        $fps = (int)$fq->fetchColumn() ?: 24;
+        foreach ($files as $f) {
+            if (($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) continue;
+            $why = upload_too_long($f, (int)$detail['item']['frames'], $fps);
+            if ($why !== null) $lengthBad[] = $why;
+        }
+    }
+
     if (!$any) {
         $bad = 'Pick a file first — a version is a file.';
     } elseif (trim((string)($_POST['note'] ?? '')) === '') {
@@ -547,6 +564,8 @@ if (isset($_POST['add_review'])) {
         $bad = 'The link has to be a web address starting with https:// — nothing was saved.';
     } elseif ($namingBad) {
         $bad = 'Nothing was uploaded. ' . implode(' ', $namingBad);
+    } elseif ($lengthBad) {
+        $bad = 'Nothing was uploaded. ' . implode(' ', $lengthBad);
     } else {
         // The progress row is created if the importer never made one, exactly
         // as a comment or a first status does.

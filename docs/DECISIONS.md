@@ -7031,3 +7031,17 @@ status, status date), so it still reads right after renames. The files are not d
 are never overwritten, so the ids keep pointing at the same pictures, and `attachment.php` checks the
 show each time. Anyone who sees Franky can save and open a show's saves. Only whoever saved one, or
 an admin, can delete it.
+
+## 2026-12-18 — The shot breakdown sets a shot's length; films may be short, never long
+
+**Asked by David:** "for the longer ones we only reproduce the frame count on the shot breakdown ...
+whenever a video needs to be extended, we can do so in the shot breakdown so we only need to flag the
+ones coming short", and "don't allow the new video to be uploaded if it's longer than the system. If
+it's shorter that's fine, we'll notice in the franky".
+
+**Decided:** the frame count on the Shots tab is the shot's length everywhere in Franky. A long film is
+cut to it, and a short one is padded with the grey card and flagged with a thick frame. Uploads longer
+than the frame count are refused, in the form and again on the server. The server reads the
+picture track's length from the MP4 headers in PHP, because the host has no ffmpeg. When a shot needs
+to be longer, Production lengthens it on the Shots tab first. Anima never changes the frame count by
+itself.
