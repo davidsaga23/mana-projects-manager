@@ -45,6 +45,19 @@ function gsheet_setup_problem(): ?string {
     }
     if ($path === '') return "config.php has no 'google_service_account_json' (where the key file is).";
     if ($sheet === '') return "config.php has no 'google_backup_sheet_id' (which sheet to write).";
+    return gsheet_key_problem();
+}
+
+/**
+ * What is missing before Anima can sign in to Google at all: the key file and
+ * the PHP extensions. Split out of gsheet_setup_problem() (2026-12-22) because
+ * the Commercial leads sheet (includes/crm_sheet.php) signs in with the same
+ * key without the backup being set up.
+ */
+function gsheet_key_problem(): ?string {
+    global $config;
+    $path = trim((string)($config['google_service_account_json'] ?? ''));
+    if ($path === '') return "config.php has no 'google_service_account_json' (where the key file is).";
     if (!is_file($path) || !is_readable($path)) {
         return 'The Google key file named in config.php is not there, or the website cannot read it: ' . $path;
     }
@@ -89,7 +102,7 @@ function gsheet_token(): string {
     static $token = null, $until = 0;
     if ($token !== null && time() < $until - 60) return $token;
 
-    if (($problem = gsheet_setup_problem()) !== null) throw new RuntimeException($problem);
+    if (($problem = gsheet_key_problem()) !== null) throw new RuntimeException($problem);
     global $config;
     $key = json_decode((string)file_get_contents((string)$config['google_service_account_json']), true);
     $aud = (string)($key['token_uri'] ?? 'https://oauth2.googleapis.com/token');
@@ -175,7 +188,7 @@ function gsheet_call(string $method, string $path, ?array $body = null): array {
             $hint = ' Is the Drive folder (or the sheet) shared with ' . (gsheet_service_email() ?: 'the service account')
                   . ' as an Editor, and is the Google Sheets API switched on for its project?';
         } elseif ($code === 404) {
-            $hint = " Check 'google_backup_sheet_id' in config.php is the sheet's id.";
+            $hint = " Check the sheet's id or link in config.php ('google_backup_sheet_id', or 'crm_leads_sheet' for Commercial).";
         }
         throw new RuntimeException('Google Sheets said no (HTTP ' . $code . ')'
             . ($why !== '' ? ': ' . $why : '') . '.' . $hint);

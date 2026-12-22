@@ -66,12 +66,15 @@ const store = { get(k, d) { try { const v = localStorage.getItem(KEY(k)); return
 
 let leads = [], proposals = [], quotes = [], people = {}, owners = [], loaded = false, loadError = "", view = "pipeline";
 let sorts = { pipeline: { key: "value", dir: "desc" }, prospects: { key: "createdAt", dir: "desc" } };
-const EMPTY_FILTERS = { q: "", stage: "", type: "", source: "", owner: "", min: "", max: "", due: "" };
+const EMPTY_FILTERS = { q: "", stage: "", type: "", source: "", owner: "", min: "", max: "", due: "", grade: "" };
 let filters = Object.assign({}, EMPTY_FILTERS, store.get("filters", {}));
 let collapsed = new Set(store.get("collapsed", ["won", "lost"]));
 let selected = new Set(), bulkConfirm = false;
 let drawer = null, imp = null, toastTimer = null, busy = false;
 let outreachDays = store.get("outreach", 30);
+// Apollo facts, Claude grades, the background queue and the leads sheet
+// (migration 118; includes/crm_jobs.php, crm_sheet.php). null before the update.
+let research = null, resTimer = null, bulkPhones = false, syncing = false;
 
 /* ---------- talking to the server ---------- */
 async function api(action, payload) {
@@ -104,6 +107,7 @@ async function reload() {
     if (!d || !d.ok) throw new Error((d && d.error) || "Couldn’t load the leads.");
     leads = d.leads.map(l => Object.assign(l, { contacts: l.contacts || [], activities: l.activities || [] }));
     proposals = d.proposals; quotes = d.quotes; people = d.people || {}; owners = d.owners || [];
+    research = d.research || null;
     loaded = true; loadError = ""; setStatus("");
   } catch (e) {
     loaded = true; loadError = e.message || "Couldn’t load the leads.";
@@ -113,8 +117,152 @@ async function reload() {
   if (drawer && drawer.kind === "client") renderClientDrawer();
   else if (drawer && drawer.kind === "lead" && !drawer.isNew) {
     if (!leads.some(l => l.id === drawer.id)) { closeDrawer(); toast("This lead was deleted."); }
-    else { renderTimeline(); renderLeadDocs(); }
+    else { renderTimeline(); renderLeadDocs(); renderResearch(); }
   }
+  pollResearch(false);
+}
+
+/* ---------- research: Apollo facts, Claude grades, the queue, the sheet ----------
+   David, 2026-12-22: Apollo exports land here and in the leads Google Sheet;
+   Claude grades the selection; Apollo fills missing emails and phones and says
+   who has changed company. The page only QUEUES that work (commercial_api.php
+   jobs_queue); cron_crm.php does it in the background, and this page checks
+   back every 15 seconds while anything is queued, reloading when something
+   finishes. */
+const GRADE = { A: "Approach now", B: "Worth a try", C: "Long shot", D: "Not a fit" };
+const RATING = { strong: "Strong", ok: "OK", weak: "Weak", unknown: "Unknown" };
+const JOB_LABEL = { grade: "Claude grading", enrich: "Apollo filling", jobcheck: "Job checks" };
+const factsReady = () => !!(research && research.jobs);
+const activeJobs = () => (research && research.jobs && research.jobs.active) || [];
+const leadJobs = id => activeJobs().filter(j => j.leadId === id);
+const contactJobs = id => activeJobs().filter(j => j.contactId === id);
+const headcount = n => n == null ? "" : (+n).toLocaleString("en-US");
+const compactUsd = n => n == null || n === "" ? "" : moneyC.format(+n);
+function gradeChip(f, big) {
+  if (!f || !f.grade) return `<span class="grade none${big ? " big" : ""}" title="Not graded yet">–</span>`;
+  return `<span class="grade g${f.grade}${big ? " big" : ""}" title="${esc(GRADE[f.grade])}${f.gradeScore != null ? " · " + f.gradeScore + "/100" : ""}">${f.grade}</span>`;
+}
+const safeLink = (u, label, cls) => { const h = safeUrl(u); return h ? `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer" class="${cls || ""}">${label}</a>` : ""; };
+const liLink = u => safeLink(u, "in", "li-link");
+const bestPhone = c => c.phone || (c.facts && (c.facts.directPhone || c.facts.mobilePhone || c.facts.corporatePhone)) || "";
+function factChips(f) {
+  if (!f) return "";
+  const bits = [];
+  if (f.employees != null) bits.push(`${headcount(f.employees)} people`);
+  if (f.revenue) bits.push(`${compactUsd(f.revenue)} revenue`);
+  if (f.latestFunding || f.funding) bits.push([f.latestFunding, f.funding ? compactUsd(f.funding) + " raised" : ""].filter(Boolean).join(" · "));
+  if (f.country) bits.push(f.country);
+  if (f.intentTopic || f.intentScore) bits.push(`Intent: ${[f.intentTopic, f.intentScore].filter(Boolean).join(" ")}`);
+  return bits.map(b => `<span class="fact">${esc(b)}</span>`).join("");
+}
+function jobChip(c) {
+  const f = c.facts; if (!f || !f.jobStatus) return "";
+  const when = f.jobCheckedAt ? " · checked " + ago(f.jobCheckedAt) : "";
+  if (f.jobStatus === "moved") return `<span class="cchip moved" title="Apollo${esc(when)}">Moved → ${esc(f.jobCompany)}${f.jobTitle ? " · " + esc(f.jobTitle) : ""}</span>${writable() ? `<button type="button" class="btn sm link" data-moved="${esc(c.id)}" title="Add them as a contact at ${esc(f.jobCompany)}">Add there</button>` : ""}`;
+  if (f.jobStatus === "same") return `<span class="cchip still" title="Apollo${esc(when)}">✓ Still there</span>`;
+  return `<span class="cchip" title="Apollo has no current job for them${esc(when)}">Job unknown</span>`;
+}
+function busyChip(jobs) {
+  if (!jobs.length) return "";
+  const k = [...new Set(jobs.map(j => j.kind))].map(x => ({ grade: "Grading", enrich: "Filling", jobcheck: "Checking" })[x]).join(" · ");
+  return `<span class="cchip busy" title="Queued for the background worker">${esc(k)}…</span>`;
+}
+
+/* While anything is queued, ask for the queue's state every 15 s; when some of
+   it has finished, reload everything so the new grades and numbers show. */
+function pollResearch(now) {
+  clearTimeout(resTimer);
+  if (!activeJobs().length) return;
+  resTimer = setTimeout(async () => {
+    try {
+      const before = activeJobs().length;
+      const r = await fetch("commercial_api.php?action=research", { credentials: "same-origin", headers: { "X-Requested-With": "anima-crm" } });
+      const d = await r.json();
+      if (d && d.ok) {
+        research = d.research;
+        if (activeJobs().length < before) { await reload(); return; }
+        renderResearchBar();
+      }
+    } catch {}
+    pollResearch(false);
+  }, now ? 1500 : 15000);
+}
+async function queueJobs(kind, ids, contactIds) {
+  if (!writable()) return;
+  const r = await save("jobs_queue", { kind, ids: ids || [], contactIds: contactIds || [], phones: kind === "enrich" && bulkPhones });
+  if (r) pollResearch(true);
+}
+async function syncSheet(quiet) {
+  if (syncing || !writable()) return;
+  syncing = true; renderResearchBar();
+  try {
+    const r = await api("sheet_sync", {});
+    if (!quiet || (r.lines && r.lines.length)) toast(r.message + (r.lines && r.lines.length ? " " + r.lines[0] : ""));
+  } catch (e) { toast(e.message); }
+  syncing = false;
+  await reload();
+}
+function renderResearchBar() {
+  const el = $("#research-bar"); if (!el) return;
+  const lv = view !== "proposals" && view !== "quotes";
+  if (!research || !lv) { el.hidden = true; return; }
+  if (research.error) { el.hidden = false; el.innerHTML = `<span class="small bad">Lead research tools: ${esc(research.error)}</span>`; return; }
+  const j = research.jobs, sh = research.sheet, parts = [];
+  if (sh.configured) {
+    parts.push(`<span class="rb-item"><span class="rb-ico sheet" aria-hidden="true"></span><span>Leads sheet${sh.at ? ` · synced ${esc(ago(sh.at) === "Today" ? new Date(sh.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ago(sh.at))}` : " · not synced yet"}</span>
+      ${writable() ? `<button type="button" class="btn sm" data-act="sheet-sync" ${syncing ? "disabled" : ""}>${syncing ? "Syncing…" : "Sync now"}</button>` : ""}
+      ${sh.url ? `<a class="btn sm link" href="${esc(sh.url)}" target="_blank" rel="noopener noreferrer">Open sheet ↗</a>` : ""}</span>`);
+    if (sh.status && !sh.ok) parts.push(`<span class="rb-item bad small">${esc(sh.status)}</span>`);
+  } else {
+    parts.push(`<span class="rb-item small muted" title="${esc(sh.problem || "")}">Leads sheet not connected</span>`);
+  }
+  const act = j.active || [];
+  if (act.length) {
+    const by = k => act.filter(x => x.kind === k).length;
+    const txt = Object.keys(JOB_LABEL).filter(by).map(k => `${JOB_LABEL[k]} ${by(k)}`).join(" · ");
+    const waitMin = j.oldestQueued ? Math.floor((Date.now() - new Date(j.oldestQueued)) / 6e4) : 0;
+    parts.push(`<span class="rb-item"><span class="spin" aria-hidden="true"></span>${esc(txt)}</span>`);
+    if (waitMin >= 6) parts.push(`<span class="rb-item bad small">Waiting ${waitMin} min: the background worker (cron_crm.php) doesn't seem to be running.</span>`);
+  }
+  const m = j.month;
+  if (m) parts.push(`<span class="rb-item small muted">This month: Claude ${money.format(m.usd).replace(".00", "")} of ${money.format(m.usdCap)} · Apollo ${m.credits} of ${m.creditsCap} credits</span>`);
+  if (j.failures && j.failures.length) {
+    const f = j.failures[0];
+    parts.push(`<span class="rb-item bad small" title="${esc(j.failures.map(x => `${x.company}: ${x.note}`).join("\n"))}">${j.failures.length} failed today · ${esc(f.company)}: ${esc(f.note.slice(0, 90))}</span>`);
+  }
+  if (!j.claude || !j.apollo) parts.push(`<span class="rb-item small muted">${[!j.claude ? "Claude" : "", !j.apollo ? "Apollo" : ""].filter(Boolean).join(" and ")} not set up in config.php</span>`);
+  el.hidden = false;
+  el.innerHTML = parts.join("");
+}
+
+/* The drawer's Research section: Apollo's company facts and Claude's grade. */
+function renderResearch() {
+  const el = $("#lead-research"); if (!el || !drawer || drawer.isNew) return;
+  const l = leads.find(x => x.id === drawer.id); if (!l) return;
+  const f = l.facts || {}, g = f.gradeDetail, w = writable(), jobs = leadJobs(l.id);
+  const row = (k, v) => v ? `<div class="kv"><span class="k">${k}</span><span class="v">${v}</span></div>` : "";
+  const facts = [
+    row("People", f.employees != null ? esc(headcount(f.employees)) : ""),
+    row("Industry", esc(f.industry || "")),
+    row("Revenue", f.revenue ? esc(compactUsd(f.revenue)) + ' <span class="muted small">Apollo estimate</span>' : ""),
+    row("Funding", esc([f.funding ? compactUsd(f.funding) + " total" : "", f.latestFunding, f.latestFundingAmount ? compactUsd(f.latestFundingAmount) : "", f.lastRaisedAt ? "on " + f.lastRaisedAt : ""].filter(Boolean).join(" · "))),
+    row("Based in", esc([f.city, f.country].filter(Boolean).join(", "))),
+    row("Parent", esc(f.parent || "")),
+    row("Buying intent", esc([f.intentTopic, f.intentScore].filter(Boolean).join(" · "))),
+    row("Links", [safeLink(l.website, "Website ↗"), safeLink(f.linkedin, "LinkedIn ↗")].filter(Boolean).join(" · ")),
+  ].join("");
+  const crit = g ? Object.entries(g.criteria || {}).map(([k, c]) => `<div class="crit r-${esc(c.rating)}"><span class="ck">${esc({ size: "Size", budget: "Budget", projects: "Current projects", intent: "Buying intent" }[k] || k)}</span><span class="cr">${esc(RATING[c.rating] || c.rating)}</span><span class="cn">${esc(c.note)}</span></div>`).join("") : "";
+  const projects = g && g.projects && g.projects.length ? `<h5>What they're working on</h5><ul class="plist">${g.projects.map(p => `<li><strong>${esc(p.name)}</strong>${p.when ? ` <span class="muted small">${esc(p.when)}</span>` : ""}${p.what ? ` — ${esc(p.what)}` : ""} ${safeLink(p.source, "source ↗", "small")}</li>`).join("")}</ul>` : "";
+  const hooks = g && g.hooks && g.hooks.length ? `<h5>Openers for a first message <span class="muted small">check the source before using one</span></h5><ul class="hooks">${g.hooks.map(h => `<li><span class="htxt">${esc(h.text)}</span><span class="hmeta">${h.contact ? `for ${esc(h.contact)} · ` : ""}${safeLink(h.source, "source ↗")} <button type="button" class="btn sm link" data-copy-text="${esc(h.text)}">Copy</button></span></li>`).join("")}</ul>` : "";
+  const best = g && g.bestContacts && g.bestContacts.length ? `<h5>Who to reach</h5><ul class="plist">${g.bestContacts.map(b => `<li><strong>${esc(b.name)}</strong> — ${esc(b.why)}</li>`).join("")}</ul>` : "";
+  const sources = g && g.sources && g.sources.length ? `<details class="srcs"><summary class="small muted">${g.sources.length} source${g.sources.length === 1 ? "" : "s"}</summary><ul>${g.sources.map(u => `<li>${safeLink(u, esc(u.replace(/^https?:\/\//, "").slice(0, 80)))}</li>`).join("")}</ul></details>` : "";
+  const gradeCard = f.grade ? `<div class="gcard g${f.grade}">${gradeChip(f, true)}<div><div class="gtitle">${esc(GRADE[f.grade])}${f.gradeScore != null ? ` <span class="muted">· ${f.gradeScore}/100</span>` : ""}</div><div class="gsum">${esc(f.gradeSummary || "")}</div><div class="small muted">Graded by Claude ${esc(ago(f.gradedAt))}</div></div></div>${crit ? `<div class="crits">${crit}</div>` : ""}${projects}${hooks}${best}${sources}`
+    : `<p class="small muted">Not graded yet. Claude searches the web for what ${esc(l.company)} is making, its funding and its marketing, and grades it on size, budget, current projects and buying intent.</p>`;
+  const tools = w && factsReady() ? `<div class="r-tools">
+      <button type="button" class="btn sm ${f.grade ? "" : "primary"}" data-act="lead-grade" ${jobs.some(j => j.kind === "grade") ? "disabled" : ""}>${jobs.some(j => j.kind === "grade") ? "Grading…" : f.grade ? "Grade again" : "Grade with Claude"}</button>
+      <button type="button" class="btn sm" data-act="lead-enrich" ${l.contacts.length ? "" : "disabled"}>Fill contacts from Apollo</button>
+      <button type="button" class="btn sm" data-act="lead-jobcheck" ${l.contacts.length ? "" : "disabled"}>Check jobs</button></div>` : "";
+  el.innerHTML = `<h4>Research</h4>${tools}${facts ? `<div class="kvs">${facts}</div>` : `<p class="small muted">No Apollo company data. Import the company from an Apollo export to add size, funding and location.</p>`}${gradeCard}`;
 }
 
 /* ---------- helpers ---------- */
@@ -156,13 +304,23 @@ function contactFields() {
   syncContacts();
   return { contacts: drawer.draft.contacts.filter(c => c.name || c.email || c.phone || c.title) };
 }
+/* What Apollo knows about a saved contact, under their fields in the drawer. */
+function apolloLine(c) {
+  const f = c.facts; if (!f) return "";
+  const bits = [f.linkedin ? safeLink(f.linkedin, "LinkedIn ↗") : "", esc([f.seniority, f.department].filter(Boolean).join(" · ")),
+    f.emailStatus ? "Email " + esc(f.emailStatus.toLowerCase()) : "", f.mobilePhone ? "Mobile " + esc(f.mobilePhone) : "",
+    f.directPhone ? "Direct " + esc(f.directPhone) : "", f.corporatePhone ? "Office " + esc(f.corporatePhone) : "",
+    esc([f.city, f.country].filter(Boolean).join(", "))].filter(Boolean);
+  const job = jobChip(c);
+  return bits.length || job ? `<div class="ct-apollo small"><span class="src">Apollo</span>${bits.join(" · ")}${job ? `<div>${job}</div>` : ""}</div>` : "";
+}
 function renderContactsEd() {
   const el = $("#contacts-ed"); if (!el) return;
   const ro = !writable(), cs = drawer.draft.contacts;
   const f = (i, k, label, val, type = "text") => `<div class="field"><label for="c-${k}-${i}">${label}</label><input id="c-${k}-${i}" type="${type}" value="${esc(val)}" ${ro ? "readonly" : ""}></div>`;
   el.innerHTML = cs.length ? cs.map((c, i) => `<div class="ct-ed"><div class="ct-h"><strong>${i === 0 ? "Primary contact" : "Contact " + (i + 1)}</strong>${c.lastContactAt ? `<span class="small muted">Last touch ${esc(ago(c.lastContactAt))}</span>` : ""}<span class="sp"></span>${!ro && i > 0 ? `<button type="button" class="btn sm link" data-c-primary="${i}">Make primary</button>` : ""}${!ro ? `<button type="button" class="btn sm link bad" data-c-del="${i}">Remove</button>` : ""}</div>
     <div class="grid2">${f(i, "name", "Name", c.name)}${f(i, "title", "Role / title", c.title)}${f(i, "email", "Email", c.email, "email")}${f(i, "phone", "Phone", c.phone, "tel")}
-    <div class="field"><label for="c-channel-${i}">How we reached them</label><select id="c-channel-${i}" ${ro ? "disabled" : ""}>${CHANNELS.map(ch => `<option ${ch === c.channel ? "selected" : ""}>${ch}</option>`).join("")}</select></div>${f(i, "contactedAt", "First contacted", c.contactedAt || "", "date")}</div></div>`).join("")
+    <div class="field"><label for="c-channel-${i}">How we reached them</label><select id="c-channel-${i}" ${ro ? "disabled" : ""}>${CHANNELS.map(ch => `<option ${ch === c.channel ? "selected" : ""}>${ch}</option>`).join("")}</select></div>${f(i, "contactedAt", "First contacted", c.contactedAt || "", "date")}</div>${apolloLine(c)}</div>`).join("")
     : `<p class="small muted">No contacts yet.</p>`;
 }
 
@@ -170,7 +328,7 @@ function renderContactsEd() {
 // ⚠ TYPE, SOURCE, OWNER AND FOLLOW-UP PICK SEVERAL, with Include / Exclude
 // (David, 2026-11-20). Kept in `filters` as { v: [ticked], x: excluding }; an
 // entry remembered before then is one string, read as "only this one".
-const MULTI_F = ["type", "source", "owner", "due"];
+const MULTI_F = ["type", "source", "owner", "due", "grade"];
 const fPick = k => {
   const v = filters[k];
   if (!v) return { v: [], x: false };
@@ -183,11 +341,12 @@ function applyFilters(list, ignoreStage) {
   const f = filters, q = f.q.trim().toLowerCase();
   const min = f.min === "" ? null : +f.min, max = f.max === "" ? null : +f.max;
   return list.filter(l => {
-    if (q && ![l.company, ...l.contacts.flatMap(c => [c.name, c.title, c.email]), l.projectType, l.nextStep, (l.tags || []).join(" ")].join(" ").toLowerCase().includes(q)) return false;
+    if (q && ![l.company, ...l.contacts.flatMap(c => [c.name, c.title, c.email]), l.projectType, l.nextStep, (l.tags || []).join(" "), l.facts ? [l.facts.industry, l.facts.country, l.facts.gradeSummary].join(" ") : ""].join(" ").toLowerCase().includes(q)) return false;
     if (!ignoreStage && f.stage) { if (f.stage === "open" ? !OPEN.has(l.stage) : l.stage !== f.stage) return false; }
     if (!fPass("type", t => (l.projectType || "") === t)) return false;
     if (!fPass("source", s => (l.source || "") === s)) return false;
     if (!fPass("owner", o => ownerIs(o, l.ownerId))) return false;
+    if (!fPass("grade", g => ((l.facts && l.facts.grade) || "none") === g)) return false;
     const v = +l.value || 0;
     if (min != null && v < min) return false;
     if (max != null && v > max) return false;
@@ -221,7 +380,7 @@ function fillSelect(el, opts, value) {
 }
 function renderFilters() {
   const docV = view === "proposals" || view === "quotes";
-  $("#flt-source").hidden = docV; $("#flt-due").hidden = docV; $(".filters .range").hidden = docV; $("#flt-owner").hidden = view === "quotes";
+  $("#flt-source").hidden = docV; $("#flt-due").hidden = docV; $("#flt-grade").hidden = docV || !factsReady(); $(".filters .range").hidden = docV; $("#flt-owner").hidden = view === "quotes";
   $("#flt-q").placeholder = docV ? "Proposal, quote or client" : "Client, contact, email or tag";
   const so = stageOptionsFor(view), st = $("#flt-stage");
   st.hidden = !so;
@@ -236,6 +395,7 @@ function renderFilters() {
   const oo = [["", "Any owner"], ...(me.id ? [["me", "Mine"]] : []), ["none", "Unassigned"], ...ownerIds.map(id => [id, personName(id)])];
   fPick("owner").v.forEach(o => { if (!oo.some(x => x[0] === o)) oo.push([o, personName(o)]); });
   fillSelect($("#flt-owner"), oo, filters.owner);
+  fillSelect($("#flt-grade"), [["", "Any grade"], ...Object.entries(GRADE).map(([k, t]) => [k, `${k} · ${t}`]), ["none", "Not graded"]], filters.grade);
   const fd = $("#flt-due");
   fillSelect(fd, Array.from(fd.options).map(o => [o.value, o.text]), filters.due);
   const q = $("#flt-q"); if (document.activeElement !== q) q.value = filters.q; q.classList.toggle("is-on", !!filters.q);
@@ -272,7 +432,7 @@ function render() {
   $("#c-pipeline").textContent = loaded ? leads.filter(l => PIPE_OPEN.has(l.stage)).length : "";
   const overdue = leads.filter(l => { const d = dueInfo(l); return d && d.d <= 0; }).length;
   const c = $("#c-followups"); c.textContent = overdue; c.hidden = !overdue; c.classList.add("bad");
-  renderFilters(); renderKpis();
+  renderFilters(); renderKpis(); renderResearchBar();
   const ids = new Set(leads.map(l => l.id)); [...selected].forEach(id => ids.has(id) || selected.delete(id));
 
   if (loadError && !leads.length) { $("#view").innerHTML = emptyState("Leads can’t load", loadError, false); return; }
@@ -332,6 +492,7 @@ const COL = {
   touch: { label: "Last touch", sort: l => lastTouch(l) || l.createdAt || "", cell: l => `<span class="small">${esc(ago(lastTouch(l) || l.createdAt) || "—")}</span>` },
   followUp: { label: "Follow-up", sort: l => l.followUp || "9999", cell: l => { const d = dueInfo(l); return d ? `<span class="cchip ${d.cls}">${esc(d.text)}</span>` : l.followUp ? `<span class="small muted">${fmtDay(l.followUp)}</span>` : `<span class="muted">—</span>`; } },
   nextStep: { label: "Next step", wrap: true, sort: l => (l.nextStep || "￿").toLowerCase(), cell: l => l.nextStep ? esc(l.nextStep) : `<span class="muted">—</span>` },
+  grade: { label: "Grade", sort: l => (l.facts && l.facts.grade) ? "ABCD".indexOf(l.facts.grade) * 1000 - (l.facts.gradeScore || 0) : 9999, cell: l => gradeChip(l.facts) },
   createdAt: { label: "Added", sort: l => l.createdAt || "", cell: l => `<span class="small muted">${l.createdAt ? new Date(l.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"}</span>` },
   updatedAt: { label: "Updated", sort: l => l.updatedAt || "", cell: l => `<span class="small muted">${esc(ago(l.updatedAt) || "—")}</span>` },
 };
@@ -362,6 +523,7 @@ function bulkHtml() {
   return `<div class="bulk"><strong>${n} selected</strong>
     <label class="small">Move to <select id="bulk-stage">${STAGES.map(s => `<option value="${s.k}">${s.label}</option>`).join("")}</select></label><button type="button" class="btn sm" data-act="bulk-move">Move</button>
     ${me.id && owners.includes(me.id) ? `<button type="button" class="btn sm" data-act="bulk-me">Assign to me</button>` : ""}<button type="button" class="btn sm" data-act="bulk-copy">Copy emails</button>
+    ${factsReady() ? `<span class="bulk-ai"><button type="button" class="btn sm ai" data-act="bulk-grade" title="Claude searches the web for each company and grades it">Grade with Claude</button><button type="button" class="btn sm ai" data-act="bulk-enrich" title="Apollo fills missing emails, phones and LinkedIn (about 1 credit a person)">Fill from Apollo</button><label class="small" title="Mobile numbers cost about 8 more Apollo credits each"><input type="checkbox" id="bulk-phones" ${bulkPhones ? "checked" : ""}> incl. mobiles</label><button type="button" class="btn sm ai" data-act="bulk-jobcheck" title="Apollo says whether each person still works there (about 1 credit a person)">Check jobs</button></span>` : ""}
     ${bulkConfirm ? `<span class="confirm small">Delete ${n} lead${n === 1 ? "" : "s"}?<button type="button" class="btn sm bad solid" data-act="bulk-del-yes">Delete</button><button type="button" class="btn sm" data-act="bulk-del-no">Keep</button></span>` : `<button type="button" class="btn sm bad" data-act="bulk-del">Delete</button>`}
     <span class="sp"></span><button type="button" class="btn sm link" data-act="bulk-clear">Clear selection</button></div>`;
 }
@@ -388,17 +550,21 @@ function renderProspects() {
   const w = writable(), s = sorts.prospects, emails = emailsOf(list), nC = list.reduce((n, l) => n + l.contacts.length, 0);
   const th = (k, label) => COL[k] ? `<th aria-sort="${s.key === k ? (s.dir === "asc" ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${label}${s.key === k ? (s.dir === "asc" ? " ↑" : " ↓") : ""}</button></th>` : `<th>${label}</th>`;
   const allSel = list.every(l => selected.has(l.id));
-  const head = `<tr>${w ? `<th class="sel"><input type="checkbox" data-sel-all="prospects" ${allSel ? "checked" : ""} aria-label="Select all shown"></th>` : ""}${th("company", "Client / contact")}${th("_r", "Role")}${th("_e", "Email")}${th("_p", "Phone")}${th("touch", "Last touch")}${th("followUp", "Follow-up")}${th("type", "Project type")}${th("owner", "Owner")}${th("stage", "Status")}</tr>`;
+  const head = `<tr>${w ? `<th class="sel"><input type="checkbox" data-sel-all="prospects" ${allSel ? "checked" : ""} aria-label="Select all shown"></th>` : ""}${th("grade", "Grade")}${th("company", "Client / contact")}${th("_r", "Role")}${th("_e", "Email")}${th("_p", "Phone")}${th("touch", "Last touch")}${th("followUp", "Follow-up")}${th("type", "Project type")}${th("owner", "Owner")}${th("stage", "Status")}</tr>`;
   const selCell = l => w ? `<td class="sel"><input type="checkbox" data-sel="${esc(l.id)}" ${selected.has(l.id) ? "checked" : ""} aria-label="Select ${esc(l.company)}"></td>` : "";
   const body = list.map(l => {
+    const f = l.facts;
     const co = `<tr class="co-row ${selected.has(l.id) ? "is-sel" : ""}" data-id="${esc(l.id)}" tabindex="0">${selCell(l)}
-      <td colspan="4"><span class="co">${esc(l.company || "Untitled lead")}</span> <span class="small muted">· ${l.contacts.length} contact${l.contacts.length === 1 ? "" : "s"}</span></td>
+      <td class="gcell">${gradeChip(f)}</td>
+      <td colspan="4"><span class="co">${esc(l.company || "Untitled lead")}</span> <span class="small muted">· ${l.contacts.length} contact${l.contacts.length === 1 ? "" : "s"}</span>${f && f.linkedin ? " " + liLink(f.linkedin) : ""} ${busyChip(leadJobs(l.id).filter(j => !j.contactId))}
+        ${f ? `<div class="facts">${factChips(f)}</div>` : ""}${f && f.gradeSummary ? `<div class="gline small">${esc(f.gradeSummary)}</div>` : ""}</td>
       <td>${COL.touch.cell(l)}</td><td>${COL.followUp.cell(l)}</td><td>${COL.type.cell(l)}</td><td>${COL.owner.cell(l)}</td><td>${stageCell(l)}</td></tr>`;
-    const cs = l.contacts.length ? l.contacts.map((c, i) => `<tr class="ct-row" data-id="${esc(l.id)}">${w ? `<td class="sel"></td>` : ""}
-      <td class="ct-name">${esc(c.name || "—")} <span class="cchip">${esc(c.channel)}</span>${i === 0 && l.contacts.length > 1 ? ` <span class="cchip">Primary</span>` : ""}</td><td class="small">${esc(c.title || "—")}</td>
-      <td class="nowrap">${c.email ? `<span class="copyable">${esc(c.email)}</span><button type="button" class="btn sm link" data-copy="${esc(c.email)}" aria-label="Copy ${esc(c.email)}">Copy</button>` : `<span class="muted">—</span>`}</td>
-      <td class="small nowrap">${esc(c.phone || "—")}</td><td class="small muted">${esc(c.lastContactAt ? ago(c.lastContactAt) : "—")}</td><td colspan="4"></td></tr>`).join("")
-      : `<tr class="ct-row" data-id="${esc(l.id)}">${w ? `<td class="sel"></td>` : ""}<td colspan="9" class="ct-name small muted">No contacts yet. Open the lead to add people.</td></tr>`;
+    const cs = l.contacts.length ? l.contacts.map((c, i) => { const cf = c.facts || {}, ph = bestPhone(c), more = [cf.mobilePhone && cf.mobilePhone !== ph ? "Mobile " + cf.mobilePhone : "", cf.directPhone && cf.directPhone !== ph ? "Direct " + cf.directPhone : "", cf.corporatePhone && cf.corporatePhone !== ph ? "Office " + cf.corporatePhone : ""].filter(Boolean);
+      return `<tr class="ct-row" data-id="${esc(l.id)}">${w ? `<td class="sel"></td>` : ""}<td></td>
+      <td class="ct-name">${esc(c.name || "—")} ${cf.linkedin ? liLink(cf.linkedin) : ""} <span class="cchip">${esc(c.channel)}</span>${i === 0 && l.contacts.length > 1 ? ` <span class="cchip">Primary</span>` : ""} ${jobChip(c)} ${busyChip(contactJobs(c.id))}</td><td class="small">${esc(c.title || "—")}${cf.seniority ? `<div class="muted">${esc(cf.seniority)}</div>` : ""}</td>
+      <td class="nowrap">${c.email ? `<span class="copyable">${esc(c.email)}</span>${/^verified$/i.test(cf.emailStatus || "") ? `<span class="ok-mark" title="Verified by Apollo">✓</span>` : ""}<button type="button" class="btn sm link" data-copy="${esc(c.email)}" aria-label="Copy ${esc(c.email)}">Copy</button>` : `<span class="muted">—</span>`}</td>
+      <td class="small nowrap"${more.length ? ` title="${esc(more.join("\n"))}"` : ""}>${esc(ph || "—")}${more.length ? ` <span class="muted">+${more.length}</span>` : ""}</td><td class="small muted">${esc(c.lastContactAt ? ago(c.lastContactAt) : "—")}</td><td colspan="4"></td></tr>`; }).join("")
+      : `<tr class="ct-row" data-id="${esc(l.id)}">${w ? `<td class="sel"></td>` : ""}<td colspan="10" class="ct-name small muted">No contacts yet. Open the lead to add people.</td></tr>`;
     return `<tbody class="co-group">${co}${cs}</tbody>`;
   }).join("");
   $("#view").innerHTML = outreachHtml() + bulkHtml() + `<div class="tbl-tools"><span class="small muted">${list.length} compan${list.length === 1 ? "y" : "ies"} · ${nC} contact${nC === 1 ? "" : "s"}</span>${emails.length ? `<button type="button" class="btn sm" data-act="copy-shown">Copy ${emails.length} email${emails.length === 1 ? "" : "s"}</button>` : ""}</div><div class="crm-scroll"><table class="grouped"><thead>${head}</thead>${body}</table></div>`;
@@ -702,6 +868,7 @@ function openDrawer(id, prefill) {
         ${fld("f-company", "Client / company *", d.company, "text", "full")}
         ${fld("f-website", "Website", d.website, "text", "full")}
       </div></div>
+      ${isNew ? "" : `<div class="sec research" id="lead-research"></div>`}
       <div class="sec"><h4>People at this company</h4><div id="contacts-ed" class="ct-list"></div>${ro ? "" : `<button type="button" class="btn sm" data-act="c-add" style="margin-top:10px">+ Add contact</button>`}</div>
       <div class="sec"><h4>Deal</h4><div class="grid2">
         <div class="field"><label for="f-stage">Status</label><select id="f-stage" ${ro ? "disabled" : ""}>${opt(STAGES, d.stage)}</select></div>
@@ -730,7 +897,7 @@ function openDrawer(id, prefill) {
     </form>
     <div class="d-foot" id="d-foot"></div>
   </aside>`;
-  renderOwner(); renderContactsEd(); renderLeadDocs(); renderTimeline(); renderFoot(); updateWeighted();
+  renderOwner(); renderContactsEd(); renderLeadDocs(); renderTimeline(); renderFoot(); updateWeighted(); renderResearch();
   setTimeout(() => (isNew ? $("#f-company") : $(".x")).focus(), 0);
 }
 function closeDrawer() { drawer = null; $("#drawer-root").innerHTML = ""; }
@@ -831,11 +998,54 @@ const IMPORT_FIELDS = [
   { k: "tags", label: "Tags", alias: ["tags", "labels", "tag"] },
   { k: "notes", label: "Notes", alias: ["notes", "note", "comments", "comment", "description"] },
 ];
+/* Apollo's own export columns (David, 2026-12-22: "We go to apollo, create a
+   list or filters, export and get a CSV"). Matched on Apollo's exact headings
+   only (exact: true), and before any loose match, so "Latest Funding Amount"
+   can never be read as the deal's value or "Company Name for Emails" as a
+   person's name. lvl says whether it belongs to the company or the person; k
+   is the name includes/crm_facts.php reads. Not shown in the column picker:
+   an Apollo file fills them by itself. */
+const APOLLO_FIELDS = [
+  { lvl: "lead", k: "employees", alias: ["employees", "# employees", "employee count", "number of employees"] },
+  { lvl: "lead", k: "industry", alias: ["industry"] },
+  { lvl: "lead", k: "revenue", alias: ["annual revenue", "revenue"] },
+  { lvl: "lead", k: "funding", alias: ["total funding"] },
+  { lvl: "lead", k: "latestFunding", alias: ["latest funding"] },
+  { lvl: "lead", k: "latestFundingAmount", alias: ["latest funding amount"] },
+  { lvl: "lead", k: "lastRaisedAt", alias: ["last raised at"] },
+  { lvl: "lead", k: "linkedin", alias: ["company linkedin url"] },
+  { lvl: "lead", k: "city", alias: ["company city"] },
+  { lvl: "lead", k: "country", alias: ["company country"] },
+  { lvl: "lead", k: "keywords", alias: ["keywords"] },
+  { lvl: "lead", k: "parent", alias: ["parent company apollo data"] },
+  { lvl: "lead", k: "intentTopic", alias: ["primary intent topic"] },
+  { lvl: "lead", k: "intentScore", alias: ["primary intent score"] },
+  { lvl: "lead", k: "apolloId", alias: ["apollo account id"] },
+  { lvl: "contact", k: "linkedin", alias: ["person linkedin url", "linkedin url", "linkedin"] },
+  { lvl: "contact", k: "seniority", alias: ["seniority"] },
+  { lvl: "contact", k: "department", alias: ["departments", "department"] },
+  { lvl: "contact", k: "emailStatus", alias: ["email status"] },
+  { lvl: "contact", k: "directPhone", alias: ["work direct phone"] },
+  { lvl: "contact", k: "mobilePhone", alias: ["mobile phone"] },
+  { lvl: "contact", k: "corporatePhone", alias: ["corporate phone"] },
+  { lvl: "contact", k: "city", alias: ["city"] },
+  { lvl: "contact", k: "country", alias: ["country"] },
+  { lvl: "contact", k: "apolloId", alias: ["apollo person id"] },
+];
+const apolloKey = f => "ap." + f.lvl + "." + f.k;
 const normH = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 function guessMap(headers) {
   const H = headers.map(normH), map = {}, used = new Set();
+  // Apollo's headings first, exactly (see APOLLO_FIELDS).
+  for (const f of APOLLO_FIELDS) {
+    const idx = H.findIndex((h, i) => !used.has(i) && f.alias.some(a => normH(a) === h));
+    if (idx >= 0) { map[apolloKey(f)] = idx; used.add(idx); }
+  }
   for (const pass of [0, 1]) for (const f of IMPORT_FIELDS) {
     if (map[f.k] != null) continue;
+    // With First and Last name columns there is no need to guess a "contact"
+    // column loosely; a loose guess picked "Company Name for Emails".
+    if (pass === 1 && f.k === "contact" && (map.firstName != null || map.lastName != null)) continue;
     const idx = H.findIndex((h, i) => !used.has(i) && h && f.alias.some(a => pass === 0 ? h === a : (h.includes(a) && a.length > 3)));
     if (idx >= 0) { map[f.k] = idx; used.add(idx); }
   }
@@ -888,35 +1098,50 @@ function buildImport() {
     if (!groups.has(k)) groups.set(k, { company, rows: [] });
     groups.get(k).rows.push(r);
   }
-  const out = { creates: [], adds: [], dupContacts: 0, blank, newContacts: 0, unchanged: 0 };
+  const out = { creates: [], adds: [], dupContacts: 0, blank, newContacts: 0, unchanged: 0, refresh: 0 };
   for (const [k, g] of groups) {
     const first = key => { for (const r of g.rows) { const v = cell(r, key); if (v) return v; } return ""; };
     const seen = new Set(), contacts = [];
+    const apollo = (r, lvl) => { const o = {}; for (const f of APOLLO_FIELDS) if (f.lvl === lvl) { const v = cell(r, apolloKey(f)); if (v) o[f.k] = v.replace(/^'/, ""); } return o; };
+    const leadFacts = {};
+    for (const r of g.rows) for (const [k, v] of Object.entries(apollo(r, "lead"))) if (!(k in leadFacts)) leadFacts[k] = v;
     for (const r of g.rows) {
-      const name = cell(r, "contact") || [cell(r, "firstName"), cell(r, "lastName")].filter(Boolean).join(" ");
-      const c = { name, title: cell(r, "title"), email: cell(r, "email"), phone: cell(r, "phone"), channel: csvChannel(cell(r, "channel")) || imp.channel, contactedAt: csvDate(cell(r, "contactedAt")) || today() };
+      const name = [cell(r, "firstName"), cell(r, "lastName")].filter(Boolean).join(" ") || cell(r, "contact");
+      const facts = apollo(r, "contact");
+      const c = { name, title: cell(r, "title"), email: cell(r, "email"), phone: cell(r, "phone").replace(/^'/, "") || facts.directPhone || facts.mobilePhone || facts.corporatePhone || "", channel: csvChannel(cell(r, "channel")) || imp.channel, contactedAt: csvDate(cell(r, "contactedAt")) || today(), facts };
       const ck = ckey(c); if (!ck) continue;
       if (seen.has(ck)) { out.dupContacts++; continue; }
       seen.add(ck); contacts.push(c);
     }
     const ex = existing.get(k);
     if (ex) {
+      // People already saved go too: the server fills their BLANK fields from
+      // the file and changes nothing else (a fresh Apollo export fills gaps).
       const have = new Set(ex.contacts.map(ckey)), fresh = contacts.filter(c => !have.has(ckey(c)));
-      out.dupContacts += contacts.length - fresh.length;
-      if (fresh.length) { out.adds.push({ id: ex.id, company: ex.company, stage: ex.stage, projectType: ex.projectType, value: ex.value, contacts: fresh }); out.newContacts += fresh.length; } else out.unchanged++;
+      const known = contacts.length - fresh.length;
+      out.dupContacts += known; out.refresh += known;
+      if (fresh.length || known) { out.adds.push({ id: ex.id, company: ex.company, stage: ex.stage, projectType: ex.projectType, value: ex.value, contacts, facts: leadFacts, fresh: fresh.length }); out.newContacts += fresh.length; } else out.unchanged++;
       continue;
     }
     out.creates.push({ company: g.company, website: first("website"), projectType: first("projectType"), source: first("source") || imp.source,
       value: csvValue(first("value")), stage: csvStage(first("stage")) || imp.stage,
       followUp: csvDate(first("followUp")) || (imp.followDays ? addDays(today(), imp.followDays) : ""), nextStep: first("nextStep"),
       tags: [...new Set(g.rows.flatMap(r => cell(r, "tags").split(/[;,]/).map(t => t.trim()).filter(Boolean)))],
-      notes: g.rows.map(r => cell(r, "notes")).filter(Boolean).join("\n"), contacts });
+      notes: g.rows.map(r => cell(r, "notes")).filter(Boolean).join("\n"), contacts, facts: leadFacts });
     out.newContacts += contacts.length;
   }
   return out;
 }
 function openImport() { if (!writable()) return; imp = { step: "pick", stage: "contacted", source: "Email outreach", channel: "Email", assignMe: owners.includes(me.id), followDays: 3 }; renderImport(); }
 function closeImport() { if (imp && imp.step === "run") return; imp = null; $("#modal-root").innerHTML = ""; }
+/* A file as text. Apollo's exports are UTF-8, but a file saved by Excel on
+   Windows can be Windows-1252, and read as UTF-8 that turns "São Paulo" into
+   "S�o Paulo". So: UTF-8 when the bytes are valid UTF-8, else Windows-1252. */
+async function readFileText(f) {
+  const buf = await f.arrayBuffer();
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+  catch { return new TextDecoder("windows-1252").decode(buf); }
+}
 function loadImportText(text, name) {
   const rows = parseCsv(text);
   if (rows.length < 2) { toast("That file needs a header row and at least one lead."); return; }
@@ -947,15 +1172,15 @@ function renderImport() {
         <p class="small muted" style="margin:0">Rows with the same client become one lead with several contacts. If the client is already in the CRM, new people are added to it, and anyone already saved (same email, or same name when there’s no email) is skipped.</p>
       </div></div>
       <div class="sec"><h4>Preview</h4>
-        <div class="sum"><span><b>${b.creates.length}</b> new compan${b.creates.length === 1 ? "y" : "ies"}</span>${b.adds.length ? `<span><b>${b.adds.length}</b> existing compan${b.adds.length === 1 ? "y gets" : "ies get"} new contacts</span>` : ""}<span><b>${b.newContacts}</b> contact${b.newContacts === 1 ? "" : "s"} to add</span>${b.dupContacts ? `<span><b>${b.dupContacts}</b> duplicate contact${b.dupContacts === 1 ? "" : "s"} skipped</span>` : ""}${b.blank ? `<span><b>${b.blank}</b> row${b.blank === 1 ? "" : "s"} without a client skipped</span>` : ""}</div>
-        ${prev.length ? `<div class="preview" style="margin-top:8px"><table><thead><tr><th>Client</th><th>Contacts</th><th>Project type</th><th>Status</th><th class="r">Value</th><th>What happens</th></tr></thead><tbody>${prev.map(l => `<tr><td>${esc(l.company)}</td><td>${esc(l.contacts.map(c => c.name || c.email).join(", ") || "—")}</td><td>${esc(l.projectType || "—")}</td><td>${STAGE[l.stage].label}</td><td class="r num">${l.value ? money.format(+l.value) : "—"}</td><td class="small">${l.id ? `Add ${l.contacts.length} to existing lead` : "New lead"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted">${imp.map.company == null ? "Choose which column holds the client name." : "Nothing new to import."}</p>`}
+        <div class="sum"><span><b>${b.creates.length}</b> new compan${b.creates.length === 1 ? "y" : "ies"}</span>${b.adds.length ? `<span><b>${b.adds.length}</b> existing compan${b.adds.length === 1 ? "y gets" : "ies get"} new contacts</span>` : ""}<span><b>${b.newContacts}</b> contact${b.newContacts === 1 ? "" : "s"} to add</span>${b.refresh ? `<span><b>${b.refresh}</b> already saved: blank fields filled</span>` : ""}${b.dupContacts - b.refresh > 0 ? `<span><b>${b.dupContacts - b.refresh}</b> duplicate row${b.dupContacts - b.refresh === 1 ? "" : "s"} in the file skipped</span>` : ""}${(n => n ? `<span><b>${n}</b> Apollo column${n === 1 ? "" : "s"} recognised</span>` : "")(Object.keys(imp.map).filter(k => k.startsWith("ap.")).length)}${b.blank ? `<span><b>${b.blank}</b> row${b.blank === 1 ? "" : "s"} without a client skipped</span>` : ""}</div>
+        ${prev.length ? `<div class="preview" style="margin-top:8px"><table><thead><tr><th>Client</th><th>Contacts</th><th>Project type</th><th>Status</th><th class="r">Value</th><th>What happens</th></tr></thead><tbody>${prev.map(l => `<tr><td>${esc(l.company)}</td><td>${esc(l.contacts.map(c => c.name || c.email).join(", ") || "—")}</td><td>${esc(l.projectType || "—")}</td><td>${STAGE[l.stage].label}</td><td class="r num">${l.value ? money.format(+l.value) : "—"}</td><td class="small">${l.id ? (l.fresh ? `Add ${l.fresh} to existing lead` : "Fill blanks on existing lead") : "New lead"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted">${imp.map.company == null ? "Choose which column holds the client name." : "Nothing new to import."}</p>`}
       </div>`;
-    foot = `<button type="button" class="btn" data-act="imp-back">Back</button><span class="sp"></span><button type="button" class="btn" data-act="imp-close">Cancel</button><button type="button" class="btn primary" data-act="imp-run" ${nAct ? "" : "disabled"}>${b.creates.length ? `Import ${b.creates.length} compan${b.creates.length === 1 ? "y" : "ies"}` : `Add ${b.newContacts} contact${b.newContacts === 1 ? "" : "s"}`}</button>`;
+    foot = `<button type="button" class="btn" data-act="imp-back">Back</button><span class="sp"></span><button type="button" class="btn" data-act="imp-close">Cancel</button><button type="button" class="btn primary" data-act="imp-run" ${nAct ? "" : "disabled"}>${b.creates.length ? `Import ${b.creates.length} compan${b.creates.length === 1 ? "y" : "ies"}` : b.newContacts ? `Add ${b.newContacts} contact${b.newContacts === 1 ? "" : "s"}` : `Fill ${b.refresh} saved contact${b.refresh === 1 ? "" : "s"}`}</button>`;
   } else if (imp.step === "run") {
     const pct = imp.total ? Math.round(imp.done / imp.total * 100) : 0;
     body = `<p>Importing ${imp.done} of ${imp.total}…</p><div class="bar-prog"><i style="width:${pct}%"></i></div><p class="small muted">Keep this page open until it finishes.</p>`;
   } else {
-    body = `<p><strong>Added ${imp.made} new compan${imp.made === 1 ? "y" : "ies"}${imp.added ? ` and ${imp.added} contact${imp.added === 1 ? "" : "s"} to existing ones` : ""}.</strong> ${imp.error ? esc(imp.error) : ""}</p><p class="small muted">Contacted leads are in the Prospects tab; the rest are in the Pipeline.</p>`;
+    body = `<p><strong>Added ${imp.made} new compan${imp.made === 1 ? "y" : "ies"}${imp.added ? ` and ${imp.added} contact${imp.added === 1 ? "" : "s"} to existing ones` : ""}${imp.filled ? `; filled blanks on ${imp.filled} saved contact${imp.filled === 1 ? "" : "s"}` : ""}.</strong> ${imp.error ? esc(imp.error) : ""}</p>${research && research.sheet && research.sheet.configured ? `<p class="small muted">They’re being added to the leads sheet now.</p>` : ""}<p class="small muted">Contacted leads are in the Prospects tab; the rest are in the Pipeline.</p>`;
     foot = `<span class="sp"></span><button type="button" class="btn primary" data-act="imp-done">Done</button>`;
   }
   const scrollTop = root.querySelector(".d-body")?.scrollTop || 0;
@@ -970,13 +1195,13 @@ function renderImport() {
 async function runImport() {
   const b = buildImport(), total = b.creates.length + b.adds.length; if (!total) return;
   Object.assign(imp, { step: "run", total, done: 0, made: 0, added: 0, error: "" }); renderImport();
-  const jobs = [...b.creates.map(c => ({ create: c })), ...b.adds.map(a => ({ add: { id: a.id, contacts: a.contacts } }))];
+  const jobs = [...b.creates.map(c => ({ create: c })), ...b.adds.map(a => ({ add: { id: a.id, contacts: a.contacts, facts: a.facts } }))];
   try {
     for (let i = 0; i < jobs.length; i += 20) {
       const chunk = jobs.slice(i, i + 20);
       const r = await api("import", { name: imp.name, assignMe: !!imp.assignMe,
         creates: chunk.filter(j => j.create).map(j => j.create), adds: chunk.filter(j => j.add).map(j => j.add) });
-      imp.made += r.made || 0; imp.added += r.added || 0; imp.done += chunk.length;
+      imp.made += r.made || 0; imp.added += r.added || 0; imp.filled = (imp.filled || 0) + (r.filled || 0); imp.done += chunk.length;
       renderImport();
     }
   } catch (e) {
@@ -984,6 +1209,9 @@ async function runImport() {
   }
   imp.step = "done"; renderImport();
   await reload();
+  // The leads sheet is the source of truth: put what just arrived in it now,
+  // rather than at the next scheduled sync.
+  if (!imp.error && research && research.sheet && research.sheet.configured) await syncSheet(true);
 }
 
 /* One row per contact, with the headers the importer recognises. A normal file
@@ -1004,7 +1232,7 @@ function exportCsv() {
 /* ---------- events ---------- */
 const INTERACTIVE = "input,select,textarea,label,button,a,.copyable";
 ROOT.addEventListener("click", async e => {
-  const t = e.target.closest("[data-act],[data-sort],[data-open],[data-snooze],[data-pick],[data-fu],[data-grp],[data-funnel],[data-copy],[data-c-del],[data-c-primary],[data-open-p],[data-open-q],[data-li-del]");
+  const t = e.target.closest("[data-act],[data-sort],[data-open],[data-snooze],[data-pick],[data-fu],[data-grp],[data-funnel],[data-copy],[data-copy-text],[data-moved],[data-c-del],[data-c-primary],[data-open-p],[data-open-q],[data-li-del]");
   if (!t) {
     const card = e.target.closest(".pcard[data-pid]"); if (card && !e.target.closest(INTERACTIVE)) { openProposal(card.dataset.pid); return; }
     const qtr = e.target.closest("tr[data-qid]"); if (qtr && !e.target.closest(INTERACTIVE)) { openQuote(qtr.dataset.qid); return; }
@@ -1020,6 +1248,8 @@ ROOT.addEventListener("click", async e => {
   if (t.dataset.openQ) { openQuote(t.dataset.openQ); return; }
   if (t.dataset.liDel) { syncItems(); drawer.draft.items.splice(+t.dataset.liDel, 1); renderItems(); return; }
   if (t.dataset.copy) { copyText(t.dataset.copy, "Email copied"); return; }
+  if (t.dataset.copyText) { copyText(t.dataset.copyText, "Copied"); return; }
+  if (t.dataset.moved) { t.disabled = true; const r = await save("moved_add", { contactId: t.dataset.moved, enrich: true }); if (!r && t.isConnected) t.disabled = false; return; }
   if (t.dataset.cDel) { syncContacts(); drawer.draft.contacts.splice(+t.dataset.cDel, 1); renderContactsEd(); return; }
   if (t.dataset.cPrimary) { syncContacts(); const cs = drawer.draft.contacts; cs.unshift(cs.splice(+t.dataset.cPrimary, 1)[0]); renderContactsEd(); return; }
   if (t.dataset.snooze) { if (!busy) { busy = true; await reschedule(t.dataset.id, +t.dataset.snooze); busy = false; } return; }
@@ -1061,6 +1291,9 @@ ROOT.addEventListener("click", async e => {
     case "bulk-del-no": bulkConfirm = false; render(); break;
     case "bulk-del-yes": await bulk("leads_delete"); break;
     case "bulk-clear": selected.clear(); bulkConfirm = false; render(); break;
+    case "bulk-grade": case "bulk-enrich": case "bulk-jobcheck": { const ids = [...selected]; selected.clear(); bulkConfirm = false; await queueJobs(act.slice(5), ids); break; }
+    case "lead-grade": case "lead-enrich": case "lead-jobcheck": t.disabled = true; await queueJobs(act.slice(5), [drawer.id]); break;
+    case "sheet-sync": await syncSheet(false); break;
     case "imp-close": closeImport(); break;
     case "imp-done": imp = null; renderImport(); break;
     case "imp-back": imp.step = "pick"; renderImport(); break;
@@ -1089,7 +1322,7 @@ ROOT.addEventListener("change", e => {
     setFilter(id.slice(4), s.values.length || s.exclude ? { v: s.values, x: s.exclude } : "");
     return;
   }
-  if (["flt-stage", "flt-type", "flt-source", "flt-owner", "flt-due"].includes(id)) { setFilter(id.slice(4), el.value); return; }
+  if (["flt-stage", "flt-type", "flt-source", "flt-owner", "flt-due", "flt-grade"].includes(id)) { setFilter(id.slice(4), el.value); return; }
   if (id === "f-stage") updateWeighted();
   if (el.dataset.stageFor) { moveStage(el.dataset.stageFor, el.value); return; }
   if (el.dataset.sel) { el.checked ? selected.add(el.dataset.sel) : selected.delete(el.dataset.sel); bulkConfirm = false; render(); return; }
@@ -1106,7 +1339,8 @@ ROOT.addEventListener("change", e => {
   if (id === "q-lead") { $("#q-proposal").innerHTML = proposalOptions(el.value, ""); return; }
   if (id === "imp-follow") { imp.followDays = +el.value; renderImport(); }
   if (id === "imp-me") { imp.assignMe = el.checked; }
-  if (id === "imp-file" && el.files[0]) { const f = el.files[0]; f.text().then(t => loadImportText(t, f.name)); }
+  if (id === "bulk-phones") { bulkPhones = el.checked; }
+  if (id === "imp-file" && el.files[0]) { const f = el.files[0]; readFileText(f).then(t => loadImportText(t, f.name)); }
 });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") { if (imp) closeImport(); else if (drawer) { if (drawer.picking) { drawer.picking = false; renderOwner(); } else closeDrawer(); } }
@@ -1126,7 +1360,7 @@ ROOT.addEventListener("dragover", e => { const col = e.target.closest?.(".col[da
 ROOT.addEventListener("drop", e => { const col = e.target.closest?.(".col[data-pstatus]"); if (!col || !dragPid) return; e.preventDefault(); col.classList.remove("over"); setProposalStatus(dragPid, col.dataset.pstatus); });
 ROOT.addEventListener("dragover", e => { const d = e.target.closest?.("#drop"); if (d) { e.preventDefault(); d.classList.add("over"); } });
 ROOT.addEventListener("dragleave", e => { const d = e.target.closest?.("#drop"); if (d) d.classList.remove("over"); });
-ROOT.addEventListener("drop", e => { const d = e.target.closest?.("#drop"); if (!d) return; e.preventDefault(); d.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) f.text().then(t => loadImportText(t, f.name)); });
+ROOT.addEventListener("drop", e => { const d = e.target.closest?.("#drop"); if (!d) return; e.preventDefault(); d.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) readFileText(f).then(t => loadImportText(t, f.name)); });
 
 function readHash() { const h = location.hash.slice(1); view = VIEWS.includes(h) ? h : "pipeline"; selected.clear(); bulkConfirm = false; render(); }
 window.addEventListener("hashchange", readHash);

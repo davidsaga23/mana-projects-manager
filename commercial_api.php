@@ -2,7 +2,12 @@
 // Commercial: every read and save the CRM screens make, as JSON.
 //
 // GET  ?action=load            everything the six views draw from
+// GET  ?action=research        just the queue and sheet status, polled while work is queued
 // POST {action: ..., ...}      one change; the screens reload the data after it
+//
+// Apollo leads, Claude grading, Apollo fill-in, job checks and the leads sheet
+// (David, 2026-12-22; migration 118): jobs_queue, sheet_sync and moved_add
+// below. Queueing is all a page does; the slow work runs in cron_crm.php.
 //
 // The rules (stage history, proposal Sent → Proposal, quote Approved → deal
 // value, Q-YYYY-NNN numbering, import grouping and duplicate skipping) are in
@@ -16,7 +21,19 @@ require __DIR__ . '/includes/db.php';
 require __DIR__ . '/includes/auth.php';
 require __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/crm.php';
+require_once __DIR__ . '/includes/crm_jobs.php';
+require_once __DIR__ . '/includes/crm_sheet.php';
 require_login_json();
+
+/** The queue and the sheet, for the screen; null before migration 118. Never throws. */
+function crm_research_status(PDO $pdo): ?array {
+    if (!crm_facts_available($pdo)) return null;
+    try {
+        return ['jobs' => crm_jobs_summary($pdo), 'sheet' => crm_sheet_last($pdo)];
+    } catch (Throwable $e) {
+        return ['error' => $e->getMessage()];
+    }
+}
 
 header('Content-Type: application/json');
 header('Cache-Control: no-store');
@@ -32,8 +49,10 @@ if (!crm_available($pdo)) crm_out(['ok' => false, 'error' => 'Commercial needs d
 
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-        if (($_GET['action'] ?? '') !== 'load') throw new RuntimeException('Unknown request.');
-        crm_out(['ok' => true] + crm_load($pdo));
+        $get = (string)($_GET['action'] ?? '');
+        if ($get === 'research') crm_out(['ok' => true, 'research' => crm_research_status($pdo)]);
+        if ($get !== 'load') throw new RuntimeException('Unknown request.');
+        crm_out(['ok' => true] + crm_load($pdo) + ['research' => crm_research_status($pdo)]);
     }
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') throw new RuntimeException('Unknown request.');
 
@@ -91,6 +110,30 @@ try {
         case 'import':
             $r = crm_import($pdo, (string)($in['name'] ?? ''), (array)($in['creates'] ?? []), (array)($in['adds'] ?? []), !empty($in['assignMe']));
             crm_out(['ok' => true] + $r);
+
+        // ---- Apollo leads, grading, fill-in, job checks, the sheet (migration 118) ----
+        case 'jobs_queue': {
+            if (!crm_facts_available($pdo)) throw new RuntimeException('This needs database update 118. An administrator can apply it from Migrations.');
+            $kind = (string)($in['kind'] ?? '');
+            $n = crm_jobs_queue($pdo, $kind, crm_ids($in['ids'] ?? []), crm_ids($in['contactIds'] ?? []), !empty($in['phones']));
+            $what = ['grade' => 'compan', 'enrich' => 'contact', 'jobcheck' => 'contact'][$kind] ?? 'item';
+            $word = $what === 'compan' ? ($n === 1 ? 'company' : 'companies') : ($n === 1 ? $what : $what . 's');
+            $msg = $n ? (CRM_JOB_KINDS[$kind] . ": {$n} {$word} queued. Results appear here within a few minutes.")
+                      : 'Nothing new to queue: those are already waiting, or have no contacts.';
+            crm_out(['ok' => true, 'queued' => $n, 'message' => $msg]);
+        }
+        case 'sheet_sync': {
+            // The one slow-ish thing a page does here: a few calls to Google,
+            // seconds, not minutes. The lock in crm_sheet_sync() keeps it from
+            // running beside the cron job's sync.
+            if (!crm_facts_available($pdo)) throw new RuntimeException('This needs database update 118. An administrator can apply it from Migrations.');
+            @set_time_limit(120);
+            $r = crm_sheet_sync($pdo);
+            if (!$r['ok']) throw new RuntimeException($r['status']);
+            crm_out(['ok' => true, 'message' => $r['status'], 'lines' => $r['lines']]);
+        }
+        case 'moved_add':
+            crm_out(['ok' => true] + crm_moved_add($pdo, (int)($in['contactId'] ?? 0), !empty($in['enrich'])));
     }
     throw new RuntimeException('Unknown request.');
 } catch (Throwable $e) {

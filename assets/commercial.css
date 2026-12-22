@@ -280,3 +280,65 @@
 .crm-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); padding: 9px 14px; border-radius: var(--radius-sm); z-index: 1300; font-size: 13px; max-width: calc(100% - 32px); box-shadow: var(--shadow-pop); }
 @media (max-width: 640px) { .crm-tools { width: 100%; } .crm-tools .btn { flex: 1; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .crm * { transition: none !important; } }
+
+/* ---------- Lead research (migration 118): Apollo facts, Claude grades, the
+   leads sheet and the background queue. David, 2026-12-22: "let's make it
+   visually appealing and user friendly". The grade is the first thing the eye
+   meets on each company: a letter in a coloured square, A green to D red. */
+.crm .grade { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; font-weight: 700; font-size: 13px; background: var(--surface-3); color: var(--muted); flex: none; }
+.crm .grade.big { width: 44px; height: 44px; font-size: 22px; border-radius: 10px; }
+.crm .grade.gA { background: var(--ok-tint); color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.crm .grade.gB { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.crm .grade.gC { background: var(--warn-soft); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.crm .grade.gD { background: var(--bad-soft); color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+.crm .grade.none { font-weight: 400; }
+.crm td.gcell { width: 36px; vertical-align: top; padding-top: 10px; }
+.crm .facts { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+.crm .fact { font-size: 11.5px; color: var(--ink-2); padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.crm .gline { margin-top: 3px; color: var(--ink-2); max-width: 70ch; }
+.crm .li-link { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 3px; background: #0a66c2; color: #fff; font-size: 10px; font-weight: 700; text-decoration: none; vertical-align: 1px; }
+.crm .li-link:hover { text-decoration: none; filter: brightness(1.15); }
+.crm .ok-mark { color: var(--ok); margin-left: 3px; font-size: 12px; }
+.crm .cchip.moved { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.crm .cchip.still { background: var(--ok-tint); color: var(--ok); }
+.crm .cchip.busy { background: var(--violet-tint); color: var(--violet); }
+.crm .bulk-ai { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-left: 10px; border-left: 1px solid var(--accent-border); }
+.crm .btn.ai { border-color: var(--violet); color: var(--violet); }
+.crm .btn.ai:hover { background: var(--violet-tint); }
+
+/* The strip under the filters: sheet, queue, spend. */
+.crm .research-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0 0 10px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: 13px; }
+.crm .rb-item { display: inline-flex; align-items: center; gap: 8px; }
+.crm .rb-item.bad, .crm .bad { color: var(--bad); }
+.crm .rb-ico.sheet { width: 12px; height: 14px; border-radius: 2px; background: var(--ok); opacity: .85; box-shadow: inset 0 4px 0 rgba(255,255,255,.35); }
+.crm .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--violet-tint); border-top-color: var(--violet); animation: crm-spin .9s linear infinite; }
+@keyframes crm-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .crm .spin { animation: none; } }
+
+/* The drawer's Research section. */
+.crm .research .r-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.crm .kvs { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin-bottom: 14px; font-size: 13px; }
+.crm .kv { display: contents; }
+.crm .kv .k { color: var(--muted); }
+.crm .gcard { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); }
+.crm .gcard .gtitle { font-weight: 600; }
+.crm .gcard .gsum { margin: 2px 0 4px; }
+.crm .crits { display: grid; gap: 6px; margin: 10px 0 4px; }
+.crm .crit { display: grid; grid-template-columns: 120px 70px 1fr; gap: 8px; font-size: 13px; align-items: baseline; }
+.crm .crit .ck { color: var(--muted); }
+.crm .crit .cr { font-weight: 600; }
+.crm .crit.r-strong .cr { color: var(--ok); }
+.crm .crit.r-ok .cr { color: var(--accent); }
+.crm .crit.r-weak .cr { color: var(--bad); }
+.crm .crit.r-unknown .cr { color: var(--muted); font-weight: 400; }
+.crm .research h5 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; }
+.crm .plist, .crm .hooks { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.crm .hooks { list-style: none; padding: 0; }
+.crm .hooks li { padding: 8px 10px; border-left: 3px solid var(--violet); background: var(--surface-2); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.crm .hooks .htxt { display: block; }
+.crm .hooks .hmeta { display: block; font-size: 12px; color: var(--muted); }
+.crm .srcs { margin-top: 10px; font-size: 12px; }
+.crm .srcs ul { margin: 4px 0 0; padding-left: 18px; word-break: break-all; }
+.crm .ct-apollo { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); color: var(--ink-2); }
+.crm .ct-apollo .src { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 8px; }
+@media (max-width: 760px) { .crm .crit { grid-template-columns: 1fr 70px; } .crm .crit .cn { grid-column: span 2; } }

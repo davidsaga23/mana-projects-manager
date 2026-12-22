@@ -164,6 +164,24 @@ return [
     // folder; Anima only fills it.
     'google_backup_sheet_id' => '',
 
+    // --- Commercial: Apollo leads, Claude grading, the leads sheet (docs/LEADS_SETUP.md)
+    // The work runs in cron_crm.php (a cPanel Cron Job every 2 minutes), never in
+    // a page. Leave a key empty and that part says it is not set up.
+    //
+    // The leads Google Sheet, synced both ways (the sheet wins a tie): its whole
+    // link, including the #gid=... of the tab. It must be a real Google Sheet
+    // (File → Save as Google Sheets if it is an uploaded .xlsx), shared with the
+    // service account above as an Editor. Uses the same key file as the backup.
+    'crm_leads_sheet' => '',
+    // Apollo's API key (apollo.io → Settings → Integrations → API). A SECRET.
+    // Fills missing emails and phones, and checks whether people changed jobs.
+    'apollo_api_key' => '',
+    // Monthly caps, so a big selection cannot run up a bill. At a cap the rest
+    // waits for next month (or a higher cap). Claude grading uses
+    // 'anthropic_api_key' above; roughly $0.20–$0.80 a company.
+    'crm_ai_monthly_usd' => 40,
+    'apollo_monthly_credits' => 300,
+
     // Stops the whole site with a "back shortly" page (HTTP 503) before the
     // database is touched. true, or a sentence to show. Used to freeze the old
     // copy while the data is moved. preflight.php still answers.
