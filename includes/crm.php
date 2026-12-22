@@ -181,12 +181,16 @@ function crm_owner(PDO $pdo, $v): ?int {
 
 /** Everything the screens need, in the shapes the prototype used. */
 function crm_load(PDO $pdo): array {
+    // Apollo facts and Claude's grade (migration 118), when they have arrived.
+    // includes/crm_facts.php; empty before the update, so nothing below changes.
+    $facts = function_exists('crm_facts_load') ? crm_facts_load($pdo) : ['leads' => [], 'contacts' => []];
     $contacts = [];
     foreach ($pdo->query('SELECT * FROM crm_contacts ORDER BY lead_id, position, id')->fetchAll() as $c) {
         $contacts[(int)$c['lead_id']][] = [
             'id' => (string)$c['id'], 'name' => (string)$c['name'], 'title' => (string)$c['title'],
             'email' => (string)$c['email'], 'phone' => (string)$c['phone'], 'channel' => (string)$c['channel'],
             'contactedAt' => (string)($c['contacted_at'] ?? ''), 'lastContactAt' => crm_iso($c['last_contact_at']),
+            'facts' => $facts['contacts'][(int)$c['id']] ?? null,
         ];
     }
     $acts = [];
@@ -214,6 +218,7 @@ function crm_load(PDO $pdo): array {
             'activities' => $acts[$id] ?? [], 'lastContactAt' => crm_iso($l['last_contact_at']),
             'closedAt' => crm_iso($l['closed_at']), 'createdAt' => crm_iso($l['created_at']),
             'updatedAt' => crm_iso($l['updated_at']), 'createdBy' => $l['created_by'] ? (string)$l['created_by'] : null,
+            'facts' => $facts['leads'][$id] ?? null,
         ];
     }
     $proposals = [];
@@ -712,20 +717,45 @@ function crm_quote_status(PDO $pdo, int $id, string $status): array {
  *              nextStep, tags[], notes, contacts[]}]
  *   adds:    [{id, contacts[]}]
  *
- * Returns ['made' => companies created, 'added' => contacts added to existing ones].
+ * Each lead and contact may carry 'facts' (Apollo's extra columns, migration
+ * 118; includes/crm_facts.php).
+ *
+ * Returns ['made' => companies created, 'added' => contacts added to existing
+ * ones, 'filled' => people already saved whose blank fields the file filled].
  */
 function crm_import(PDO $pdo, string $name, array $creates, array $adds, bool $assignMe): array {
     $name = crm_str($name, 120) ?: 'Pasted rows';
     $owner = $assignMe ? crm_owner($pdo, crm_me()) : null;
-    $made = 0; $added = 0;
+    $made = 0; $added = 0; $filled = 0;
+    // Apollo's extra columns (company size, funding, LinkedIn, the three phones…),
+    // migration 118. A file without them, or an install without the update,
+    // imports exactly as before.
+    $withFacts = function_exists('crm_facts_available') && crm_facts_available($pdo);
+    $leadFacts = function (int $leadId, array $l, bool $onlyBlank) use ($pdo, $withFacts): void {
+        if ($withFacts && !empty($l['facts']) && is_array($l['facts'])) {
+            crm_facts_put_lead($pdo, $leadId, crm_facts_from_post($l['facts'], 'lead'), $onlyBlank);
+        }
+    };
+    $contactFacts = function (int $contactId, array $c, bool $onlyBlank) use ($pdo, $withFacts): bool {
+        if (!$withFacts || empty($c['facts']) || !is_array($c['facts'])) return false;
+        return (bool)crm_facts_put_contact($pdo, $contactId, crm_facts_from_post($c['facts'], 'contact'), $onlyBlank);
+    };
     $find = $pdo->prepare('SELECT id FROM crm_leads WHERE LOWER(TRIM(company)) = ? ORDER BY updated_at DESC, id DESC LIMIT 1');
 
     // Adds new people to an existing lead, skipping anyone already on it.
-    $addTo = function (int $leadId, array $contacts) use ($pdo, $name, &$added): void {
-        $have = $pdo->prepare('SELECT name, email FROM crm_contacts WHERE lead_id = ?');
+    //
+    // ⚠ SOMEONE ALREADY SAVED IS NOT SKIPPED OUTRIGHT any more: their BLANK
+    // fields are filled from the file (email, phone, title and the Apollo
+    // details), and nothing they already have is changed. So re-exporting a
+    // list from Apollo after it found more emails, and importing it again, fills
+    // the gaps (David, 2026-12-22: "some of them are not complete (missing phone,
+    // or email)").
+    $addTo = function (int $leadId, array $contacts) use ($pdo, $name, &$added, &$filled, $contactFacts): void {
+        $have = $pdo->prepare('SELECT id, name, email, phone, title FROM crm_contacts WHERE lead_id = ?');
         $have->execute([$leadId]);
-        $seen = [];
-        foreach ($have->fetchAll() as $c) $seen[crm_contact_key($c)] = true;
+        $seen = []; $saved = [];
+        foreach ($have->fetchAll() as $c) { $k = crm_contact_key($c); $seen[$k] = true; $saved[$k] = $c; }
+        $fill = $pdo->prepare('UPDATE crm_contacts SET email = ?, phone = ?, title = ? WHERE id = ?');
         $pos = $pdo->prepare('SELECT COALESCE(MAX(position), -1) + 1 FROM crm_contacts WHERE lead_id = ?');
         $pos->execute([$leadId]);
         $p = (int)$pos->fetchColumn();
@@ -734,9 +764,22 @@ function crm_import(PDO $pdo, string $name, array $creates, array $adds, bool $a
         foreach ($contacts as $raw) {
             $c = crm_contact_input((array)$raw);
             $k = $c ? crm_contact_key($c) : '';
-            if ($k === '' || isset($seen[$k])) continue;
+            if ($k === '') continue;
+            if (isset($seen[$k])) {
+                $s = $saved[$k] ?? null;
+                if ($s) {
+                    $e = $s['email'] !== '' ? $s['email'] : $c['email'];
+                    $ph = $s['phone'] !== '' ? $s['phone'] : $c['phone'];
+                    $t = $s['title'] !== '' ? $s['title'] : $c['title'];
+                    $changed = [$e, $ph, $t] !== [$s['email'], $s['phone'], $s['title']];
+                    if ($changed) $fill->execute([$e, $ph, $t, (int)$s['id']]);
+                    if ($contactFacts((int)$s['id'], (array)$raw, true) || $changed) $filled++;
+                }
+                continue;
+            }
             $seen[$k] = true;
             $ins->execute([$leadId, $p++, $c['name'], $c['title'], $c['email'], $c['phone'], $c['channel'], $c['contacted_at'] ?? date('Y-m-d'), crm_now()]);
+            $contactFacts((int)$pdo->lastInsertId(), (array)$raw, false);
             $names[] = $c['name'] !== '' ? $c['name'] : $c['email'];
         }
         if ($names) {
@@ -754,17 +797,23 @@ function crm_import(PDO $pdo, string $name, array $creates, array $adds, bool $a
             $company = crm_str($l['company'] ?? '', 255);
             if ($company === '') continue;
             $find->execute([mb_strtolower($company)]);
-            if ($existing = (int)$find->fetchColumn()) { $addTo($existing, (array)($l['contacts'] ?? [])); continue; }
+            if ($existing = (int)$find->fetchColumn()) {
+                $leadFacts($existing, $l, true);
+                $addTo($existing, (array)($l['contacts'] ?? []));
+                continue;
+            }
 
             // One lead holding every contact of the group, duplicates inside the file dropped.
             $seen = []; $contacts = [];
-            foreach ((array)($l['contacts'] ?? []) as $c) {
-                $c = crm_contact_input((array)$c);
+            $rawFacts = [];
+            foreach ((array)($l['contacts'] ?? []) as $raw) {
+                $c = crm_contact_input((array)$raw);
                 $k = $c ? crm_contact_key($c) : '';
                 if ($k === '' || isset($seen[$k])) continue;
                 $seen[$k] = true;
                 $contacts[] = ['name' => $c['name'], 'title' => $c['title'], 'email' => $c['email'], 'phone' => $c['phone'],
                                'channel' => $c['channel'], 'contactedAt' => $c['contacted_at'] ?? date('Y-m-d')];
+                $rawFacts[] = (array)$raw;
             }
             $in = $l + ['ownerId' => $owner];
             $in['company'] = $company;
@@ -778,6 +827,15 @@ function crm_import(PDO $pdo, string $name, array $creates, array $adds, bool $a
                            $f['next_step'], $f['follow_up'], $f['tags'], $f['notes'], '', $closed, $now, $now, crm_me()]);
             $id = (int)$pdo->lastInsertId();
             crm_sync_contacts($pdo, $id, $contacts);
+            // crm_sync_contacts() saved them in this order, positions 0, 1, 2…
+            $leadFacts($id, $l, false);
+            if ($withFacts && $rawFacts) {
+                $pos = $pdo->prepare('SELECT position, id FROM crm_contacts WHERE lead_id = ?');
+                $pos->execute([$id]);
+                foreach ($pos->fetchAll(PDO::FETCH_KEY_PAIR) as $p => $cid) {
+                    if (isset($rawFacts[(int)$p])) $contactFacts((int)$cid, $rawFacts[(int)$p], false);
+                }
+            }
             $n = count($contacts);
             crm_add_activity($pdo, $id, 'Stage', "Imported from {$name} as " . crm_stage_label($f['stage']) . " with {$n} contact" . ($n === 1 ? '' : 's'), null, $now);
             $made++;
@@ -785,9 +843,9 @@ function crm_import(PDO $pdo, string $name, array $creates, array $adds, bool $a
         foreach (array_slice($adds, 0, 500) as $raw) {
             $a = (array)$raw;
             $leadId = crm_lead_or_null($pdo, $a['id'] ?? null);
-            if ($leadId) $addTo($leadId, (array)($a['contacts'] ?? []));
+            if ($leadId) { $leadFacts($leadId, $a, true); $addTo($leadId, (array)($a['contacts'] ?? [])); }
         }
         $pdo->commit();
     } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
-    return ['made' => $made, 'added' => $added];
+    return ['made' => $made, 'added' => $added, 'filled' => $filled];
 }

@@ -90,8 +90,13 @@ $views = [
     <select id="flt-due" aria-label="Follow-up" data-multi data-multi-label="Follow-up">
       <option value="">Any follow-up</option><option value="overdue">Overdue</option><option value="week">Due in next 7 days</option><option value="none">No follow-up set</option>
     </select>
+    <?php // Claude's grade (migration 118), shown once the update has run. ?>
+    <select id="flt-grade" aria-label="Grade" data-multi data-multi-label="Grade" hidden></select>
     <button type="button" class="btn link" id="flt-clear" hidden>Clear filters</button>
   </section>
+  <?php // The leads sheet and the background queue (Claude grading, Apollo):
+        // assets/commercial.js renderResearchBar(), cron_crm.php. ?>
+  <div class="research-bar" id="research-bar" hidden></div>
   <div class="crm-status" id="status" hidden></div>
   <section id="view"></section>
 
