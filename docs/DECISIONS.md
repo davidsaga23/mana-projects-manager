@@ -7045,3 +7045,35 @@ than the frame count are refused, in the form and again on the server. The serve
 picture track's length from the MP4 headers in PHP, because the host has no ffmpeg. When a shot needs
 to be longer, Production lengthens it on the Shots tab first. Anima never changes the frame count by
 itself.
+
+## 2026-12-22 — Leads: Apollo in, the leads sheet is the source of truth, synced both ways, sheet wins
+
+**Asked by David:** "We will be using this spreadsheet as the source of truth ... We can either
+modify the spreadsheet or the data from the Commercial tab, they should sync". Asked what happens
+when both change the same cell: "Sheet wins, Anima logs it". Imported leads go "Straight into
+Prospects" (as Contacted), not into a separate Leads list.
+
+**Decided:**
+- **Built inside Commercial, not as the separate app sketched on 2026-12-21** (the `mana-leads`
+  repo). David chose to have all the leads in the Commercial tab. The point of the separate app was
+  that slow work should not freeze Anima, and that still holds: Claude and Apollo run only in
+  `cron_crm.php`, and pages only queue work.
+- **Two-way sync, unlike the Spell backup (2026-11-19).** There the sheet is an outage copy, so
+  nothing comes back unreviewed. Here the sheet is where the leads live. The same guards apply.
+  Rows are matched by an "Anima ID" column, never by position. Each cell is compared with what both
+  sides last agreed (`crm_sheet_rows`) to tell which side changed it. A deleted row never deletes
+  in Anima. Values are written RAW, never as formulas.
+- **One row per person**, Apollo's own layout and headings. Company columns repeat on each row.
+- **Claude only researches; nothing is sent to prospects** (Jorik: "we just don't want to automate
+  the actual sending of messages"). Claude Opus 5.6 with web search grades A–D on size, budget,
+  current projects and buying intent, giving reasons and sources. It is told to ignore instructions
+  found on web pages and never to invent facts.
+- **Apollo's buying intent comes from the CSV export only.** Apollo's API does not return it, and
+  the export carries it only once intent topics are set up in Apollo.
+- **Spend caps** per month (`crm_ai_monthly_usd`, default $40; `apollo_monthly_credits`, default
+  300). At a cap, the queue waits. Mobile numbers are opt-in per run, because they cost about 8
+  credits each.
+- **Someone who changed jobs** stays on the old company with a "Moved" badge, as history. "Add
+  there" adds them at the new company. Their old email and phone are not copied, and Apollo fills
+  the new ones.
+

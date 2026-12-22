@@ -1469,6 +1469,17 @@ CSV import and export, behind the "Commercial" switch (admins only). Decisions i
 - PDF export of a quote.
 - Reminders for overdue follow-ups (the bell is the obvious place).
 
+**Lead research — BUILT 2026-12-22 (migration 118):** Apollo imports, the leads Google Sheet synced
+both ways, Claude grading, Apollo fill-in and job checks (`docs/LEADS_SETUP.md`). Left for later:
+
+- **Re-grade on a schedule**, for example A and B leads every month, once grades prove useful.
+- **Secondary intent topic** and Apollo's other unused columns (technologies, sub-departments),
+  if Claude's grades would use them.
+- **Apollo search from Anima** (find people at a company without leaving Commercial), instead of
+  exporting from Apollo first.
+- The 2026-12-21 `mana-leads` repo docs describe the separate app this replaced; archive or
+  update them.
+
 ## Outage backup: Spell in a Google Sheet — BUILT 2026-11-19, merged 2026-12-16 (migration 114)
 
 Hourly copy to Google Sheets and a reviewed catch-up screen (`docs/SHEET_BACKUP.md`). Left for later, if wanted:

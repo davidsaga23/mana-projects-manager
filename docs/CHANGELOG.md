@@ -14,6 +14,18 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-22 — Commercial: Apollo leads, the leads sheet both ways, Claude grading, Apollo fill-in and job checks *(migration 118)*
+
+David: "We go to apollo, create a list or filters, export and get a CSV ... It appends it to the spreadsheet but it also displays all the same leads in commercial ... We can either modify the spreadsheet or the data from the Commercial tab, they should sync", then grade the leads with Claude, fill missing phones and emails from Apollo, and check who has changed company.
+- **Apollo exports import as they are.** Apollo's columns are recognised by themselves: company size, revenue, funding, LinkedIn, seniority, email status, and the work, mobile and office phones. Each company lands in Prospects as Contacted. Re-importing a fresh export fills blank fields on people already saved and changes nothing typed.
+- **Prospects shows more:** a grade square (A–D) per company, its size, funding and intent as chips, Claude's one-line reason, a LinkedIn link and a verified-email tick per person. There is a Grade filter.
+- **The leads Google Sheet syncs both ways** every 10 minutes, after every import, and on Sync now. Rows are matched by an Anima ID column. When the same cell changed on both sides, the sheet wins and the lead's activity keeps Anima's value. A new row typed in the sheet becomes a Prospect. A row deleted in the sheet deletes nothing in Anima.
+- **Grade with Claude**, for the selection or a single lead. Claude searches the web and grades the company on size, budget, current projects and buying intent. Each grade comes with its sources, what the company is working on, who to reach, and openers for a first message. These are shown in a Research section of the lead. Nothing is sent to anyone.
+- **Fill from Apollo** fills missing emails, phones and LinkedIn; mobiles are optional (they cost more credits). **Check jobs** marks each person "Still there" or "Moved → New company", with **Add there**, which adds them at the new company and fills their new email.
+- The work runs in the background (`cron_crm.php`, every 2 minutes), with monthly caps on Claude spend and Apollo credits. A strip under the filters shows the queue, this month's spend and the sheet's last sync.
+
+Needs migration 118, the Google Sheet converted from Excel and shared with the service account, `apollo_api_key` and `crm_leads_sheet` in config.php, and the cron job: `docs/LEADS_SETUP.md`. `includes/crm_facts.php`, `crm_sheet.php`, `crm_research.php`, `crm_jobs.php`, `apollo.php`, `cron_crm.php`, `commercial_api.php`, `assets/commercial.js`, `assets/commercial.css`; `includes/google_sheets.php` (signs in without the Spell backup being set up).
+
 ## 2026-12-18 — Films shorter or longer than the breakdown: Franky flags them, uploads refuse the long ones *(no migration)*
 
 David: "The video should play the whole frame duration and for those frames missing we just add the same background when there's no media, and for the longer ones we only reproduce the frame count on the shot breakdown", and "don't allow the new video to be uploaded if it's longer than the system. If it's shorter that's fine, we'll notice in the franky".
