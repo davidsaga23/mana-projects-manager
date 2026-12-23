@@ -14,6 +14,29 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-23 — Review notes are followed until they are addressed *(migration 119)*
+
+**Asked by David:** "We're also having the issue of following up with the notes and making sure those have been
+addressed". Every review note written from now on is followed until the director approves the task.
+
+- **Send for review** (artist, or anyone uploading for them) first shows a pop-up with every open note on the task,
+  from **any** version, each tagged v01 / v02 with its frame. Each must be ticked **Done**; until then the pop-up's
+  Send for review stays off and says how many are left. The server refuses an upload with a note unticked too.
+  Each tick records the uploader's initials and date.
+- **Open notes** sits at the top of the Versions tab and beside the picture in the review viewer: every open note,
+  its version tag, the artist's ✓ with initials and the supervisor's ✓ with initials. Click one in the viewer to go
+  to its version and frame. Supervisors, Production and admins get **Confirm** and **Reopen** on each; Reopen clears
+  both ticks and puts the note back on the artist's next upload.
+- **Approve at Pending review** with notes not confirmed warns "N notes are not marked as done by you yet. If you
+  continue and approve, all of them will be marked as done", in the viewer and on the Reviews cards. Continuing
+  confirms them. **Retake** hands unconfirmed notes back to the artist.
+- **Approve at Pending approval** (the director) closes every note; closed notes show on no later version.
+- **Only notes written after migration 119 runs are followed**; older notes never block an upload. Until it runs,
+  versions and notes work as before.
+
+`includes/note_checks.php` (new), `includes/board.php`, `board_version.php`, `includes/review.php`, `review.php`,
+`includes/auth.php`, `assets/board-screen.js`, `assets/review-viewer.js`, `assets/style.css`.
+
 ## 2026-12-23 — The leads sheet sync reads the GAMES tab as it is *(no migration)*
 
 David's main list is the GAMES tab of the outreach sheet, with its own headings. The sync now recognises them (Company, Name, Position, Contact Linkedin, Contact Email, Type of games, Company website, Company main phone, Email status (Apollo), Employees and Annual revenue (Apollo est.), City, Country) as well as Apollo's, and leaves the studio's own columns (Priority, Outreach status, Contacted through/by, dates, notes, CLAUDE NOTES) alone. A row with only a company becomes a Prospect with no contacts (Anima ID `L…`), and a name typed into it later becomes its first contact. A Phone column is added so Apollo's numbers show in the sheet. When the sheet isn't connected, Commercial now says why on screen rather than in a tooltip. `includes/crm_sheet.php`, `assets/commercial.js`, `docs/LEADS_SETUP.md`.
