@@ -1475,8 +1475,9 @@ both ways, Claude grading, Apollo fill-in and job checks (`docs/LEADS_SETUP.md`)
 - **Re-grade on a schedule**, for example A and B leads every month, once grades prove useful.
 - **Secondary intent topic** and Apollo's other unused columns (technologies, sub-departments),
   if Claude's grades would use them.
-- **Apollo search from Anima** (find people at a company without leaving Commercial), instead of
-  exporting from Apollo first.
+- ~~Apollo search from Anima~~: built 2026-12-23 as **Find leads** (beside the CSV import).
+  Next, if wanted: saved searches, a "people at this company" search from a lead's drawer, and
+  Apollo's company search for companies with no one picked yet.
 - The 2026-12-21 `mana-leads` repo docs describe the separate app this replaced; archive or
   update them.
 

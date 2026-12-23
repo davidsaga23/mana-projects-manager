@@ -43,6 +43,12 @@ function crm_jobs_month(PDO $pdo): array {
     $q = $pdo->prepare('SELECT COALESCE(SUM(cost_usd), 0), COALESCE(SUM(credits), 0) FROM crm_jobs WHERE created_at >= ?');
     $q->execute([date('Y-m-01 00:00:00')]);
     [$usd, $cr] = $q->fetch(PDO::FETCH_NUM);
+    // Plus what Find leads spent on Claude writing search filters (includes/crm_find.php).
+    try {
+        $f = $pdo->prepare('SELECT value FROM studio_settings WHERE name = ?');
+        $f->execute(['crm_find_usd_' . date('Ym')]);
+        $usd += (float)($f->fetchColumn() ?: 0);
+    } catch (Throwable $e) { /* before migration 112 there is nothing to add */ }
     return ['usd' => round((float)$usd, 2), 'credits' => (int)$cr];
 }
 
@@ -247,6 +253,10 @@ function crm_job_fill_contact(PDO $pdo, array $c, array $cf, array $p): array {
     // Apollo stands in "email_not_unlocked@domain.com" for an email it has not revealed.
     if (str_contains($email, 'not_unlocked') || !filter_var($email, FILTER_VALIDATE_EMAIL)) $email = '';
     $set = [];
+    // Someone added from Find leads carries Apollo's masked surname ("Mo***s")
+    // until now: the real name replaces it.
+    $full = trim((string)($p['name'] ?? '')) ?: trim(($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? ''));
+    if (str_contains((string)$c['name'], '*') && $full !== '' && !str_contains($full, '*')) { $set['name'] = crm_str($full, 255); $filled[] = 'name'; }
     if ($c['email'] === '' && $email !== '') { $set['email'] = $email; $filled[] = 'email'; }
     if ($c['title'] === '' && !empty($p['title'])) { $set['title'] = crm_str($p['title'], 255); $filled[] = 'title'; }
     $byType = ['mobile' => '', 'direct' => '', 'corporate' => ''];
@@ -269,6 +279,21 @@ function crm_job_fill_contact(PDO $pdo, array $c, array $cf, array $p): array {
     $names = ['linkedin_url' => 'LinkedIn', 'direct_phone' => 'direct phone', 'mobile_phone' => 'mobile', 'corporate_phone' => 'office phone'];
     foreach (crm_facts_put_contact($pdo, (int)$c['id'], $facts, true) as $col) if (isset($names[$col])) $filled[] = $names[$col];
     crm_facts_set_raw($pdo, 'crm_contact_facts', 'contact_id', (int)$c['id'], ['enriched_at' => crm_now()]);
+    // The company's details, where Commercial has none yet (a company that
+    // arrived from Find leads has only its name).
+    $org = (array)($p['organization'] ?? []);
+    if ($org) {
+        $leadId = (int)$c['lead_id'];
+        if (trim((string)($c['website'] ?? '')) === '' && !empty($org['website_url'])) {
+            $pdo->prepare("UPDATE crm_leads SET website = ? WHERE id = ? AND website = ''")->execute([crm_str($org['website_url'], 255), $leadId]);
+        }
+        crm_facts_put_lead($pdo, $leadId, array_filter([
+            'apollo_account_id' => $org['id'] ?? '', 'linkedin_url' => $org['linkedin_url'] ?? '',
+            'employees' => $org['estimated_num_employees'] ?? '', 'industry' => $org['industry'] ?? '',
+            'annual_revenue' => $org['annual_revenue'] ?? '', 'total_funding' => $org['total_funding'] ?? '',
+            'city' => $org['city'] ?? '', 'country' => $org['country'] ?? '',
+        ], fn($v) => $v !== '' && $v !== null), true);
+    }
     return array_values(array_unique($filled));
 }
 
