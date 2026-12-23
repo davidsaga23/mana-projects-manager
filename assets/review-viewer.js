@@ -1063,9 +1063,32 @@
     if (follow) S.notes.appendChild(follow.cloneNode(true));
     if (!src) {
       S.notes.appendChild(el('p', 'muted small', 'No review notes on ' + v.label + ' yet.'));
-      readPublished();   // none: the last version's pins and marks go
-      return;
+    } else {
+      S.notes.appendChild(notesCopy(src));
     }
+    // EVERY OTHER VERSION'S NOTES BELOW, newest first (David, 2026-12-23: "I still
+    // only see the latest note linked to the latest version, but not all of the
+    // notes"). Each under its version's name; a click on one goes to that version
+    // and its frame. Only the version on screen gives the pins and marks over the
+    // picture (readPublished() leaves .rv-other out), since they belong to its pixels.
+    var others = 0;
+    S.versions.forEach(function (o, i) {
+      if (i === S.idx) return;
+      var os = S.pane.querySelector('#vr' + o.id);
+      if (!os || !os.querySelector('.version-review')) return;
+      var box = el('div', 'rv-other');
+      box.setAttribute('data-idx', String(i));
+      box.appendChild(el('div', 'rv-other-head', 'Notes on ' + o.label));
+      box.appendChild(notesCopy(os));
+      S.notes.appendChild(box);
+      others++;
+    });
+    if (others) S.notes.scrollTop = 0; else S.notes.scrollTop = S.notes.scrollHeight;
+    readPublished();
+  }
+
+  /** A version's notes, copied from the pane for the side panel. */
+  function notesCopy(src) {
     var copy = src.cloneNode(true);
     copy.hidden = false;
     copy.removeAttribute('id');
@@ -1073,9 +1096,7 @@
     if (t) t.remove();
     // Ids belong to the pane's copy; two of each would confuse a #link.
     copy.querySelectorAll('[id]').forEach(function (n) { n.removeAttribute('id'); });
-    S.notes.appendChild(copy);
-    S.notes.scrollTop = S.notes.scrollHeight;
-    readPublished();
+    return copy;
   }
 
   /**
@@ -1088,7 +1109,27 @@
     S.published = [];
     S.pinSig = '';
     var n = 0;
+    // A note on another version (below, in .rv-other) goes to that version instead.
+    S.notes.querySelectorAll('.rv-other .version-review').forEach(function (node) {
+      var box = node.closest('.rv-other');
+      var fa = node.getAttribute('data-frame');
+      var f = fa !== null && fa !== '' ? parseInt(fa, 10) : null;
+      if (f === null) {
+        var b = node.querySelector(':scope > .comment-body');
+        var m = /^\s*Frame (\d+) \(/.exec(b ? b.textContent : '');
+        if (m) f = parseInt(m[1], 10) - 1;
+      }
+      node.classList.add('rv-note-jump');
+      node.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('a, button, img, video, input, textarea, select')) return;
+        var i = parseInt(box.getAttribute('data-idx'), 10);
+        if (isNaN(i) || i === S.idx) return;
+        S.pendingFrame = f;
+        go(i);
+      });
+    });
     S.notes.querySelectorAll('.version-review').forEach(function (node) {
+      if (node.closest('.rv-other')) return;
       n++;
       var no = parseInt(node.getAttribute('data-note-no'), 10) || n;
       var fa = node.getAttribute('data-frame');
