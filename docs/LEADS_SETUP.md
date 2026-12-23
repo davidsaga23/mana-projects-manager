@@ -26,6 +26,10 @@ What this adds to the Commercial tab (David, 2026-12-22):
    Tick people and **Add to Prospects**. With "Fill names & emails from Apollo" ticked (about 1
    credit each), their real name, email, LinkedIn and company details arrive within minutes, and
    the next sync adds them to the GAMES tab. Needs the Apollo key; Claude is optional.
+   Filters: company **industry** (video game companies are Apollo's "Computer games"), job titles,
+   seniority, company size and revenue, locations, **email status** (Verified by default), titles to
+   leave out, and **company keywords** for a niche (about 2 Apollo credits a search). Buying intent
+   is not in Apollo's API: filter by intent in Apollo and use Import CSV.
 
 The slow work (Claude, Apollo) runs in the background, never in the page. Prospects shows a
 "Grading… / Filling…" badge and updates by itself when the work is done.

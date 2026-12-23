@@ -53,7 +53,8 @@ function apollo_query(array $query): string {
         if (is_array($v)) {
             foreach ($v as $x) $out[] = rawurlencode($k) . '[]=' . rawurlencode((string)$x);
         } else {
-            $out[] = rawurlencode($k) . '=' . rawurlencode(is_bool($v) ? ($v ? 'true' : 'false') : (string)$v);
+            // A key such as revenue_range[min] keeps its brackets, as Apollo's docs write it.
+            $out[] = str_replace(['%5B', '%5D'], ['[', ']'], rawurlencode($k)) . '=' . rawurlencode(is_bool($v) ? ($v ? 'true' : 'false') : (string)$v);
         }
     }
     return implode('&', $out);

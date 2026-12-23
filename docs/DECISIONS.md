@@ -7161,3 +7161,26 @@ company line at all.
   keywords empty unless really needed: Apollo matches them as one phrase, and "AAA video games"
   matched nobody.
 
+## 2026-12-23 — Find leads filters by the company's industry; buying intent stays in Apollo
+
+**Asked by David:** "we need to better match the most important filters in the anima view when doing
+queries so they actually filter the right ones… the key words will never give me the company
+industry. Take a look at what's accessible through the API and specifically look for buying intent."
+
+**Found (Apollo's API docs, 2026-12-23):** People API Search takes the company's industry
+(`organization_industries[]`, Apollo's exact lowercase names, e.g. "computer games"), email status,
+revenue range, titles to leave out, and Apollo company ids. Company keywords
+(`q_organization_keyword_tags[]`) exist only in Organization Search, at 1 credit a page. No intent
+filter, topic or score is documented for any API search; intent shows only in Apollo's own screens.
+
+**Decided:**
+- Industry is the main "what kind of company" filter, with ticks for the industries near Mana's work
+  and a box for any other exact name. Claude picks from that list (an enum, so it can't invent one).
+- Email status defaults to Verified: the team emails these people, and filling an unverified one
+  wastes a credit.
+- Company keywords run Apollo's company search first (up to 2 pages of 100, about 2 credits, counted
+  in the monthly Apollo cap as `crm_find_credits_YYYYMM`), then search people at those companies.
+  The page keeps the companies found and sends them back with the next page, so paging is free.
+- Buying intent is not built: the API has nothing to filter on. Filter by intent in Apollo, export,
+  and use Import CSV (unchanged).
+

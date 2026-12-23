@@ -48,6 +48,9 @@ function crm_jobs_month(PDO $pdo): array {
         $f = $pdo->prepare('SELECT value FROM studio_settings WHERE name = ?');
         $f->execute(['crm_find_usd_' . date('Ym')]);
         $usd += (float)($f->fetchColumn() ?: 0);
+        // …and the Apollo credits its company searches used (company keywords).
+        $f->execute(['crm_find_credits_' . date('Ym')]);
+        $cr += (int)($f->fetchColumn() ?: 0);
     } catch (Throwable $e) { /* before migration 112 there is nothing to add */ }
     return ['usd' => round((float)$usd, 2), 'credits' => (int)$cr];
 }
