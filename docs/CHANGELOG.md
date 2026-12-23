@@ -20,6 +20,17 @@ David: "let's just add it to the one below and put a text before it like All not
 card's picture is gone; the line under the title now lists the notes of every version, the one shown included, and
 each still opens the viewer on that version. `review.php`.
 
+## 2026-12-23 — Find leads: search Apollo from Commercial *(no migration)*
+
+David: "Where can I prompt a new query for claude in anima, so it goes to apollo and filters some options there for us? If they look good we can enrich them, export them and append them to the current system/spreadsheet", and "this will not replace the export/import from a CSV, this is an additional feature".
+- **Find leads** button beside Import CSV. Describe the people in a sentence and **Suggest filters with Claude** turns it into Apollo's filters: titles, seniority, company size, where people and companies are, keywords, specific companies. They show before anything runs and can be changed, or typed by hand without Claude.
+- **Search Apollo** lists 25 people a page with title, company and whether Apollo has their email. People already in Commercial are greyed out, and companies already there are marked. The search uses no Apollo credits. Apollo masks surnames and gives no emails until a person is filled.
+- **Add to Prospects** puts the ticked people under their company (found by name, or new), as Contacted. "Fill names & emails from Apollo" (ticked by default, about 1 credit each) brings their real name, email and LinkedIn, and now also the company's website, size, industry and location where Commercial had none. "Grade new companies with Claude" queues grading. The sheet sync then appends them to the GAMES tab.
+- Claude's cost for writing filters (about a cent each) counts towards the monthly Claude cap.
+
+`includes/crm_find.php` (new), `includes/apollo.php` (lists sent as Apollo reads them), `includes/crm_jobs.php`, `commercial_api.php`, `commercial.php`, `assets/commercial.js`, `assets/commercial.css`.
+
+
 ## 2026-12-23 — Review notes are followed until they are addressed *(migration 119)*
 
 **Asked by David:** "We're also having the issue of following up with the notes and making sure those have been

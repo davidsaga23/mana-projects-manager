@@ -19,6 +19,14 @@ What this adds to the Commercial tab (David, 2026-12-22):
    a "Moved → New company" badge shows, with **Add there**: that adds them as a contact at the new
    company (a new Prospect if needed) and fills their new email.
 
+6. **Find leads** (a second way in, beside the CSV import, which stays). Describe the people you
+   want ("marketing directors at AAA studios, 200 to 5,000 people, US and UK"). Claude suggests
+   Apollo filters, which you can change or type yourself. **Search Apollo** lists who matches; the
+   search uses no credits, but Apollo hides surnames ("Mo***s") and emails until a person is filled.
+   Tick people and **Add to Prospects**. With "Fill names & emails from Apollo" ticked (about 1
+   credit each), their real name, email, LinkedIn and company details arrive within minutes, and
+   the next sync adds them to the GAMES tab. Needs the Apollo key; Claude is optional.
+
 The slow work (Claude, Apollo) runs in the background, never in the page. Prospects shows a
 "Grading… / Filling…" badge and updates by itself when the work is done.
 

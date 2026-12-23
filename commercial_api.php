@@ -23,6 +23,7 @@ require __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/crm.php';
 require_once __DIR__ . '/includes/crm_jobs.php';
 require_once __DIR__ . '/includes/crm_sheet.php';
+require_once __DIR__ . '/includes/crm_find.php';
 require_login_json();
 
 /** The queue and the sheet, for the screen; null before migration 118. Never throws. */
@@ -132,6 +133,14 @@ try {
             if (!$r['ok']) throw new RuntimeException($r['status']);
             crm_out(['ok' => true, 'message' => $r['status'], 'lines' => $r['lines']]);
         }
+        // ---- Find leads: search Apollo from Commercial (includes/crm_find.php) ----
+        case 'find_filters':
+            @set_time_limit(90);
+            crm_out(['ok' => true] + crm_find_filters($pdo, (string)($in['ask'] ?? '')));
+        case 'find_search':
+            crm_out(['ok' => true] + crm_find_search($pdo, (array)($in['filters'] ?? []), (int)($in['page'] ?? 1)));
+        case 'find_add':
+            crm_out(['ok' => true] + crm_find_add($pdo, (array)($in['people'] ?? []), !empty($in['enrich']), !empty($in['phones']), !empty($in['grade'])));
         case 'moved_add':
             crm_out(['ok' => true] + crm_moved_add($pdo, (int)($in['contactId'] ?? 0), !empty($in['enrich'])));
     }

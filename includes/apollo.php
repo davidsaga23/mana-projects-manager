@@ -42,10 +42,27 @@ function apollo_configured(): bool {
  * One call. Returns the decoded answer.
  * @throws RuntimeException with Apollo's own reason
  */
+/**
+ * Query string the way Apollo reads it: a list as name[]=a&name[]=b (Apollo's
+ * docs write person_titles[]). PHP's http_build_query() would write
+ * name[0]=a&name[1]=b, which Apollo's servers read as a map, not a list.
+ */
+function apollo_query(array $query): string {
+    $out = [];
+    foreach ($query as $k => $v) {
+        if (is_array($v)) {
+            foreach ($v as $x) $out[] = rawurlencode($k) . '[]=' . rawurlencode((string)$x);
+        } else {
+            $out[] = rawurlencode($k) . '=' . rawurlencode(is_bool($v) ? ($v ? 'true' : 'false') : (string)$v);
+        }
+    }
+    return implode('&', $out);
+}
+
 function apollo_call(string $method, string $path, array $query = []): array {
     global $config;
     if (!apollo_configured()) throw new RuntimeException('No Apollo API key in config.php yet.');
-    $url = APOLLO_API . $path . ($query ? '?' . http_build_query($query) : '');
+    $url = APOLLO_API . $path . ($query ? '?' . apollo_query($query) : '');
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_CUSTOMREQUEST  => $method,

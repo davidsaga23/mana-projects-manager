@@ -265,6 +265,102 @@ function renderResearch() {
   el.innerHTML = `<h4>Research</h4>${tools}${facts ? `<div class="kvs">${facts}</div>` : `<p class="small muted">No Apollo company data. Import the company from an Apollo export to add size, funding and location.</p>`}${gradeCard}`;
 }
 
+/* ---------- Find leads: search Apollo from Commercial ----------
+   David, 2026-12-23: "prompt a new query for claude in anima, so it goes to
+   apollo and filters some options there for us", and "this will not replace
+   the export/import from a CSV, this is an additional feature". Describe the
+   people → Claude suggests Apollo filters (editable, or typed by hand) →
+   Search Apollo (free: no credits, but surnames come masked and without
+   emails) → tick → Add to Prospects, with Fill from Apollo ticked so each
+   person's real name and email arrive. includes/crm_find.php. */
+const FL_SEN = [["founder", "Founder"], ["owner", "Owner"], ["c_suite", "C-suite"], ["partner", "Partner"], ["vp", "VP"], ["head", "Head"], ["director", "Director"], ["manager", "Manager"], ["senior", "Senior"], ["entry", "Entry"]];
+const FL_SIZES = [["1,10", "1–10"], ["11,50", "11–50"], ["51,200", "51–200"], ["201,500", "201–500"], ["501,1000", "501–1k"], ["1001,5000", "1k–5k"], ["5001,10000", "5k–10k"], ["10001,1000000", "10k+"]];
+let fl = null;
+const flBlank = () => ({ titles: [], strictTitles: false, seniorities: [], locations: [], orgLocations: [], sizes: [], keywords: "", domains: [] });
+function openFind() {
+  if (!writable() || !factsReady()) return;
+  fl = fl || { ask: "", filters: flBlank(), summary: "", res: null, page: 1, picked: new Map(), enrich: true, phones: false, grade: true, busy: "" };
+  renderFind();
+  setTimeout(() => $("#fl-ask")?.focus(), 0);
+}
+function closeFind() { if (fl && fl.busy === "add") return; fl = null; $("#modal-root").innerHTML = ""; }
+const flList = v => String(v || "").split(/\s*[,;\n]\s*/).map(x => x.trim()).filter(Boolean);
+/* The typed fields into fl, before anything re-draws the window. */
+function flRead() {
+  if (!fl || !$("#fl-titles")) return;
+  fl.ask = $("#fl-ask").value;
+  Object.assign(fl.filters, { titles: flList($("#fl-titles").value), strictTitles: $("#fl-strict").checked,
+    locations: flList($("#fl-loc").value), orgLocations: flList($("#fl-orgloc").value),
+    keywords: $("#fl-kw").value.trim(), domains: flList($("#fl-domains").value) });
+}
+function renderFind() {
+  const root = $("#modal-root");
+  if (!fl) { root.innerHTML = ""; return; }
+  const f = fl.filters, busy = fl.busy, r = fl.res, j = (research && research.jobs) || {};
+  const chip = (act, v, label, on) => `<button type="button" class="fchip ${on ? "on" : ""}" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on}">${esc(label)}</button>`;
+  const ask = `<div class="sec"><h4>Who are you looking for?</h4>
+    <div class="field"><label for="fl-ask" class="sr-only">Describe the people</label><textarea id="fl-ask" rows="3" placeholder="e.g. Marketing directors and brand managers at AAA game studios, 200 to 5,000 people, in the US and UK">${esc(fl.ask)}</textarea></div>
+    <div class="fl-row"><button type="button" class="btn primary" data-act="fl-suggest" ${busy || !j.claude ? "disabled" : ""}>${busy === "suggest" ? "Claude is writing filters…" : "Suggest filters with Claude"}</button>
+    <span class="small muted">${j.claude ? "About a cent. Or fill in the filters below yourself." : "Claude isn’t set up; fill in the filters yourself."}</span></div></div>`;
+  const filt = `<div class="sec"><h4>Apollo filters</h4>${fl.summary ? `<p class="fl-sum">${esc(fl.summary)}</p>` : ""}
+    <div class="field"><label for="fl-titles">Job titles <span class="muted small">separate with commas</span></label><textarea id="fl-titles" rows="2">${esc(f.titles.join(", "))}</textarea></div>
+    <label class="small fl-tick"><input type="checkbox" id="fl-strict" ${f.strictTitles ? "checked" : ""}> Exact titles only (otherwise Apollo includes similar ones)</label>
+    <div class="field"><span class="lbl">Seniority</span><div class="fchips">${FL_SEN.map(([v, t]) => chip("fl-sen", v, t, f.seniorities.includes(v))).join("")}</div></div>
+    <div class="field"><span class="lbl">Company size (people)</span><div class="fchips">${FL_SIZES.map(([v, t]) => chip("fl-size", v, t, f.sizes.includes(v))).join("")}</div></div>
+    <div class="fl-grid"><div class="field"><label for="fl-loc">People based in</label><input id="fl-loc" value="${esc(f.locations.join(", "))}" placeholder="United States, United Kingdom"></div>
+    <div class="field"><label for="fl-orgloc">Company headquarters in</label><input id="fl-orgloc" value="${esc(f.orgLocations.join(", "))}" placeholder="optional"></div></div>
+    <div class="fl-grid"><div class="field"><label for="fl-kw">Keywords</label><input id="fl-kw" value="${esc(f.keywords)}" placeholder="e.g. video games"></div>
+    <div class="field"><label for="fl-domains">Only these companies <span class="muted small">websites, optional</span></label><input id="fl-domains" value="${esc(f.domains.join(", "))}" placeholder="2k.com, activision.com"></div></div>
+    <div class="fl-row"><button type="button" class="btn ${r ? "" : "primary"}" data-act="fl-search" ${busy || !j.apollo ? "disabled" : ""}>${busy === "search" ? "Searching Apollo…" : "Search Apollo"}</button>
+    <span class="small muted">${j.apollo ? "Free: searching uses no Apollo credits." : "Apollo isn’t set up yet: config.php needs apollo_api_key."}</span></div></div>`;
+  let res = "";
+  if (r) {
+    const rows = r.people, pickable = rows.filter(p => !p.inAnima), allOn = pickable.length && pickable.every(p => fl.picked.has(p.id));
+    res = `<div class="sec"><h4>${r.total.toLocaleString("en-US")} ${r.total === 1 ? "person" : "people"} found</h4>${rows.length ? `
+      <div class="preview fl-res"><table><thead><tr><th class="sel"><input type="checkbox" id="fl-pickall" ${allOn ? "checked" : ""} ${pickable.length ? "" : "disabled"} aria-label="Pick everyone on this page"></th><th>Name</th><th>Title</th><th>Company</th><th>Email</th></tr></thead><tbody>
+      ${rows.map(p => `<tr class="${p.inAnima ? "is-dim" : ""}"><td class="sel"><input type="checkbox" data-fl-pick="${esc(p.id)}" ${fl.picked.has(p.id) ? "checked" : ""} ${p.inAnima ? "disabled" : ""} aria-label="Pick ${esc(p.first)}"></td>
+        <td>${esc(p.first)} <span class="muted">${esc(p.last)}</span>${p.inAnima ? ` <span class="cchip">In Commercial</span>` : ""}</td><td class="small">${esc(p.title)}</td>
+        <td>${esc(p.company)}${p.companyInAnima && !p.inAnima ? ` <span class="cchip" title="This company is already in Commercial; they would be added to it">known</span>` : ""}</td>
+        <td class="small">${p.hasEmail ? `<span class="ok-mark" title="Apollo has an email for them">✓</span>` : `<span class="muted">—</span>`}</td></tr>`).join("")}</tbody></table></div>
+      <div class="fl-row fl-pager"><button type="button" class="btn sm" data-act="fl-prev" ${r.page <= 1 || busy ? "disabled" : ""}>‹ Previous</button><span class="small muted">Page ${r.page} of ${r.pages.toLocaleString("en-US")}</span><button type="button" class="btn sm" data-act="fl-next" ${r.page >= r.pages || busy ? "disabled" : ""}>Next ›</button>
+      <span class="sp"></span><span class="small muted">Surnames stay masked until Apollo fills them.</span></div>`
+      : `<p class="small muted">Nobody matches. Remove a filter (keywords narrow the most) and search again.</p>`}</div>`;
+  }
+  const n = fl.picked.size;
+  const foot = `<label class="small fl-tick" title="About 1 Apollo credit a person: their real surname, email and LinkedIn"><input type="checkbox" id="fl-enrich" ${fl.enrich ? "checked" : ""}> Fill names &amp; emails from Apollo (~1 credit each)</label>
+    <label class="small fl-tick" title="About 8 more credits a person"><input type="checkbox" id="fl-phones" ${fl.phones ? "checked" : ""} ${fl.enrich ? "" : "disabled"}> incl. mobiles</label>
+    <label class="small fl-tick"><input type="checkbox" id="fl-grade" ${fl.grade ? "checked" : ""}> Grade new companies with Claude</label>
+    <span class="sp"></span><button type="button" class="btn" data-act="fl-close">Close</button>
+    <button type="button" class="btn primary" data-act="fl-add" ${n && !busy ? "" : "disabled"}>${busy === "add" ? "Adding…" : `Add ${n || ""} to Prospects`}</button>`;
+  const scrollTop = root.querySelector(".d-body")?.scrollTop || 0;
+  root.innerHTML = `<div class="scrim" data-act="fl-close"></div><div class="crm-modal fl-modal" role="dialog" aria-modal="true" aria-labelledby="fl-title">
+    <div class="d-head"><h2 id="fl-title">Find leads in Apollo</h2><button type="button" class="x" data-act="fl-close" aria-label="Close">×</button></div>
+    <div class="d-body">${ask}${filt}${res}${fl.error ? `<p class="bad small" role="alert">${esc(fl.error)}</p>` : ""}</div><div class="d-foot">${foot}</div></div>`;
+  const nb = root.querySelector(".d-body"); if (nb) nb.scrollTop = scrollTop;
+}
+async function flRun(kind, fn) {
+  flRead(); fl.busy = kind; fl.error = ""; renderFind();
+  try { await fn(); } catch (e) { if (fl) fl.error = e.message; }
+  if (fl) { fl.busy = ""; renderFind(); }
+}
+const flSuggest = () => flRun("suggest", async () => {
+  if (!fl.ask.trim()) throw new Error("Describe the people you’re looking for first.");
+  const r = await api("find_filters", { ask: fl.ask });
+  fl.filters = Object.assign(flBlank(), r.filters); fl.summary = r.summary || ""; fl.res = null;
+});
+const flSearch = page => flRun("search", async () => {
+  const r = await api("find_search", { filters: fl.filters, page });
+  fl.res = r; fl.page = r.page;
+  setTimeout(() => $(".fl-res")?.scrollIntoView({ block: "nearest" }), 0);
+});
+const flAdd = () => flRun("add", async () => {
+  const r = await api("find_add", { people: [...fl.picked.values()], enrich: fl.enrich, phones: fl.enrich && fl.phones, grade: fl.grade });
+  fl.busy = ""; closeFind(); toast(r.message);
+  await reload();
+  pollResearch(true);
+  if (r.added && research && research.sheet && research.sheet.configured) await syncSheet(true);
+});
+
 /* ---------- helpers ---------- */
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 2800); }
 function setStatus(msg) { const s = $("#status"); s.textContent = msg || ""; s.hidden = !msg; }
@@ -422,7 +518,7 @@ function render() {
   $("#view-title").textContent = VIEW_TITLES[view];
   const w = writable();
   const docV = view === "proposals" || view === "quotes";
-  $("#new-lead").hidden = !w || docV; $("#import").hidden = !w || docV;
+  $("#new-lead").hidden = !w || docV; $("#import").hidden = !w || docV; $("#find").hidden = !w || docV || !factsReady();
   $("#new-prop").hidden = !w || view !== "proposals"; $("#new-quote").hidden = !w || view !== "quotes";
   $("#export").hidden = !leads.length || docV;
   $("#c-clients").textContent = loaded ? new Set(leads.map(l => (l.company || "").trim().toLowerCase()).filter(Boolean)).size : "";
@@ -1294,6 +1390,13 @@ ROOT.addEventListener("click", async e => {
     case "bulk-grade": case "bulk-enrich": case "bulk-jobcheck": { const ids = [...selected]; selected.clear(); bulkConfirm = false; await queueJobs(act.slice(5), ids); break; }
     case "lead-grade": case "lead-enrich": case "lead-jobcheck": t.disabled = true; await queueJobs(act.slice(5), [drawer.id]); break;
     case "sheet-sync": await syncSheet(false); break;
+    case "find": openFind(); break;
+    case "fl-close": closeFind(); break;
+    case "fl-suggest": await flSuggest(); break;
+    case "fl-search": flRead(); fl.picked.clear(); await flSearch(1); break;
+    case "fl-prev": case "fl-next": await flSearch(fl.page + (act === "fl-next" ? 1 : -1)); break;
+    case "fl-add": await flAdd(); break;
+    case "fl-sen": case "fl-size": { flRead(); const k = act === "fl-sen" ? "seniorities" : "sizes", a = fl.filters[k], v = t.dataset.v; fl.filters[k] = a.includes(v) ? a.filter(x => x !== v) : [...a, v]; renderFind(); break; }
     case "imp-close": closeImport(); break;
     case "imp-done": imp = null; renderImport(); break;
     case "imp-back": imp.step = "pick"; renderImport(); break;
@@ -1303,6 +1406,7 @@ ROOT.addEventListener("click", async e => {
 });
 $("#new-lead").addEventListener("click", () => writable() && openDrawer(null));
 $("#import").addEventListener("click", openImport);
+$("#find").addEventListener("click", openFind);
 $("#new-prop").addEventListener("click", () => writable() && openProposal(null));
 $("#new-quote").addEventListener("click", () => writable() && openQuote(null));
 $("#export").addEventListener("click", exportCsv);
@@ -1340,10 +1444,15 @@ ROOT.addEventListener("change", e => {
   if (id === "imp-follow") { imp.followDays = +el.value; renderImport(); }
   if (id === "imp-me") { imp.assignMe = el.checked; }
   if (id === "bulk-phones") { bulkPhones = el.checked; }
+  if (fl) {
+    if (el.dataset && el.dataset.flPick) { const p = fl.res && fl.res.people.find(x => x.id === el.dataset.flPick); if (p) { if (el.checked) fl.picked.set(p.id, p); else fl.picked.delete(p.id); } flRead(); renderFind(); return; }
+    if (id === "fl-pickall") { for (const p of (fl.res ? fl.res.people : [])) { if (p.inAnima) continue; if (el.checked) fl.picked.set(p.id, p); else fl.picked.delete(p.id); } flRead(); renderFind(); return; }
+    if (id === "fl-enrich" || id === "fl-phones" || id === "fl-grade") { fl[id.slice(3)] = el.checked; flRead(); renderFind(); return; }
+  }
   if (id === "imp-file" && el.files[0]) { const f = el.files[0]; readFileText(f).then(t => loadImportText(t, f.name)); }
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { if (imp) closeImport(); else if (drawer) { if (drawer.picking) { drawer.picking = false; renderOwner(); } else closeDrawer(); } }
+  if (e.key === "Escape") { if (fl) closeFind(); else if (imp) closeImport(); else if (drawer) { if (drawer.picking) { drawer.picking = false; renderOwner(); } else closeDrawer(); } }
   if (!ROOT.contains(e.target)) return;
   if (e.key === "Enter" && e.target.matches(".pcard[data-pid]")) { e.preventDefault(); openProposal(e.target.dataset.pid); return; }
   if (e.key === "Enter" && e.target.matches("tr[data-qid]")) { e.preventDefault(); openQuote(e.target.dataset.qid); return; }

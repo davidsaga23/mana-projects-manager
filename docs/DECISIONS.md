@@ -7107,3 +7107,22 @@ pending/open notes, instead of just the ones that are linked or given to that sp
 the artist's tick as well as the supervisor's, so the note is on the next upload's list again. Retake hands back the
 notes nobody confirmed. The tick lives in its own table (one row per note), with names copied beside the ids so the
 initials still read right if an account is renamed. The upload rule is checked on the server, not only in the pop-up.
+
+## 2026-12-23 — Find leads: Claude writes the Apollo filters, people pick, Apollo fills
+
+**Asked by David:** a place to "prompt a new query for claude in anima, so it goes to apollo and
+filters some options there for us", and "this will not replace the export/import from a CSV, this is
+an additional feature".
+
+**Decided:**
+- **Claude only writes the filters.** It does not search the web or pick people. The filters are
+  shown, editable and can be typed without Claude, so a search never runs on a guess nobody saw. The
+  request is small, so it uses low effort and structured output. Its cost counts towards the monthly
+  Claude cap (`studio_settings` `crm_find_usd_YYYYMM`, added in `crm_jobs_month()`).
+- **Searching is free; filling costs.** Apollo's People API Search uses no credits, but it masks
+  surnames and gives no emails or LinkedIn. People are added with Apollo's id and the masked name,
+  and "Fill from Apollo" (ticked by default) replaces the masked name with the real one. That is the
+  only time a contact's name is overwritten by Apollo.
+- **People choose who is added.** Nothing is added, filled or graded without a tick.
+- Search and filters run in the page (seconds), not the background queue. Adding, filling and
+  grading go through the queue as before.

@@ -62,6 +62,8 @@ $views = [
     <div class="crm-tools">
       <button type="button" class="btn" id="export" hidden>Export CSV</button>
       <button type="button" class="btn" id="import" hidden>Import CSV</button>
+      <?php // Find leads: search Apollo from here (includes/crm_find.php), beside the CSV import, not instead of it. ?>
+      <button type="button" class="btn" id="find" hidden>Find leads</button>
       <button type="button" class="btn primary" id="new-lead" hidden>+ New lead</button>
       <button type="button" class="btn primary" id="new-prop" hidden>+ New proposal</button>
       <button type="button" class="btn primary" id="new-quote" hidden>+ New quote</button>
