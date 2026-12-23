@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-23 — Commercial's tables keep their headings in view *(no migration)*
+
+David: "let's get a sticky header here". With 151 companies and 229 contacts in Prospects, the column headings stay pinned while scrolling: each Commercial table scrolls inside 78% of the window, the same as Spell's tables. Short tables look as before. `assets/commercial.css`.
+
 ## 2026-12-23 — The leads sheet sync reads the GAMES tab as it is *(no migration)*
 
 David's main list is the GAMES tab of the outreach sheet, with its own headings. The sync now recognises them (Company, Name, Position, Contact Linkedin, Contact Email, Type of games, Company website, Company main phone, Email status (Apollo), Employees and Annual revenue (Apollo est.), City, Country) as well as Apollo's, and leaves the studio's own columns (Priority, Outreach status, Contacted through/by, dates, notes, CLAUDE NOTES) alone. A row with only a company becomes a Prospect with no contacts (Anima ID `L…`), and a name typed into it later becomes its first contact. A Phone column is added so Apollo's numbers show in the sheet. When the sheet isn't connected, Commercial now says why on screen rather than in a tooltip. `includes/crm_sheet.php`, `assets/commercial.js`, `docs/LEADS_SETUP.md`.
