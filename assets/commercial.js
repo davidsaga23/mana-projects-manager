@@ -290,7 +290,13 @@ let fl = null;
 // Apollo's company industries (exact lowercase names; includes/crm_find.php CRM_FIND_INDUSTRIES).
 const FL_IND = [["computer games", "Computer games"], ["entertainment", "Entertainment"], ["animation", "Animation"], ["media production", "Media production"], ["motion pictures & film", "Film"], ["online media", "Online media"], ["broadcast media", "Broadcast media"], ["marketing & advertising", "Marketing & advertising"], ["publishing", "Publishing"], ["music", "Music"], ["sports", "Sports"], ["gambling & casinos", "Gambling & casinos"], ["consumer electronics", "Consumer electronics"], ["computer software", "Software"], ["internet", "Internet"]];
 const FL_EMAIL = [["verified", "Verified"], ["likely to engage", "Likely to engage"], ["unverified", "Unverified"], ["unavailable", "Unavailable"]];
-const flBlank = () => ({ titles: [], strictTitles: false, seniorities: [], locations: [], orgLocations: [], sizes: [], keywords: "", domains: [], industries: [], notTitles: [], emailStatus: ["verified"], revMin: 0, revMax: 0, companyKeywords: [] });
+const flBlank = () => ({ titles: [], strictTitles: false, seniorities: [], locations: [], orgLocations: [], sizes: [], keywords: "", domains: [], industries: [], notTitles: [], emailStatus: ["verified"], revMin: 0, revMax: 0, companyKeywords: [],
+  notLocations: [], notOrgLocations: [], notPastTitles: [], personName: "", techAny: [], techAll: [], techNone: [], hiringTitles: [], hiringLocations: [], jobsMin: 0, postedDays: 0,
+  growthMonths: 0, growthMin: null, growthMax: null, lookalikes: [], notDomains: [], skipKnown: true, naics: [], sic: [] });
+// The "More filters" fields: [id, key, kind] (list, text or number).
+const FL_MORE = [["fl-notloc", "notLocations", "list"], ["fl-notorgloc", "notOrgLocations", "list"], ["fl-notpast", "notPastTitles", "list"], ["fl-pname", "personName", "text"],
+  ["fl-techany", "techAny", "list"], ["fl-techall", "techAll", "list"], ["fl-technone", "techNone", "list"], ["fl-hiring", "hiringTitles", "list"], ["fl-hiringloc", "hiringLocations", "list"],
+  ["fl-jobsmin", "jobsMin", "num"], ["fl-look", "lookalikes", "list"], ["fl-notdom", "notDomains", "list"], ["fl-naics", "naics", "list"], ["fl-sic", "sic", "list"]];
 const flM = n => n ? String(+(n / 1e6).toFixed(2)) : "";
 function openFind() {
   if (!writable() || !factsReady()) return;
@@ -309,9 +315,43 @@ function flRead() {
     keywords: $("#fl-kw").value.trim(), domains: flList($("#fl-domains").value),
     notTitles: flList($("#fl-nottitles").value), companyKeywords: flList($("#fl-ckw").value),
     revMin: Math.round((+$("#fl-revmin").value || 0) * 1e6), revMax: Math.round((+$("#fl-revmax").value || 0) * 1e6) });
+  if ($("#fl-notloc")) {
+    for (const [id, k, kind] of FL_MORE) { const v = $("#" + id).value; fl.filters[k] = kind === "list" ? flList(v) : kind === "num" ? (+v || 0) : v.trim(); }
+    fl.filters.postedDays = +$("#fl-posted").value || 0; fl.filters.growthMonths = +$("#fl-gmonths").value || 0;
+    const gmin = $("#fl-gmin").value, gmax = $("#fl-gmax").value;
+    fl.filters.growthMin = gmin === "" ? null : +gmin; fl.filters.growthMax = gmax === "" ? null : +gmax;
+  }
+  if ($("#fl-skipknown")) fl.filters.skipKnown = $("#fl-skipknown").checked;
   // An industry typed that isn't one of the ticks (Apollo's exact name).
   const extra = flList($("#fl-ind-more").value).map(x => x.toLowerCase());
   fl.filters.industries = [...new Set([...fl.filters.industries.filter(x => FL_IND.some(i => i[0] === x)), ...extra])];
+}
+/* The rest of Apollo's People Search filters (David, 2026-12-23: "add them"), folded away. */
+function flMoreHtml(f) {
+  const n = FL_MORE.filter(([, k]) => Array.isArray(f[k]) ? f[k].length : !!f[k]).length + (f.postedDays ? 1 : 0) + (f.growthMonths ? 1 : 0);
+  const head = `<button type="button" class="btn sm link fl-moretog" data-act="fl-more" aria-expanded="${!!fl.more}">${fl.more ? "▾" : "▸"} More filters${n ? ` (${n} set)` : ""}</button>`;
+  if (!fl.more) return `<div class="fl-row">${head}</div>`;
+  const inp = (id, label, val, ph, hint) => `<div class="field"><label for="${id}">${label}${hint ? ` <span class="muted small">${hint}</span>` : ""}</label><input id="${id}" value="${esc(val)}" placeholder="${esc(ph || "")}"></div>`;
+  const L = k => (f[k] || []).join(", ");
+  const opt = (v, t, cur) => `<option value="${v}" ${+cur === v ? "selected" : ""}>${t}</option>`;
+  return `<div class="fl-row">${head}</div><div class="fl-more-box">
+    <h5>Companies hiring <span class="muted small">a sign they’re growing a team</span></h5>
+    <div class="fl-grid">${inp("fl-hiring", "Hiring for titles", L("hiringTitles"), "e.g. Marketing Manager, Brand Manager")}${inp("fl-hiringloc", "Hiring in", L("hiringLocations"), "e.g. United States")}</div>
+    <div class="fl-grid">${inp("fl-jobsmin", "At least this many open jobs", f.jobsMin || "", "e.g. 5")}
+      <div class="field"><label for="fl-posted">Jobs posted in the last</label><select id="fl-posted">${opt(0, "Any time", f.postedDays)}${opt(7, "7 days", f.postedDays)}${opt(30, "30 days", f.postedDays)}${opt(90, "90 days", f.postedDays)}${opt(180, "6 months", f.postedDays)}</select></div></div>
+    <h5>Headcount growth</h5>
+    <div class="fl-grid"><div class="field"><label for="fl-gmonths">Over the last</label><select id="fl-gmonths">${opt(0, "Off", f.growthMonths)}${opt(6, "6 months", f.growthMonths)}${opt(12, "12 months", f.growthMonths)}${opt(24, "24 months", f.growthMonths)}</select></div>
+      <div class="field"><span class="lbl">Grew by (%)</span><span class="fl-range"><input id="fl-gmin" type="number" value="${f.growthMin == null ? "" : esc(f.growthMin)}" placeholder="min, e.g. 20" aria-label="Minimum growth %"> – <input id="fl-gmax" type="number" value="${f.growthMax == null ? "" : esc(f.growthMax)}" placeholder="max" aria-label="Maximum growth %"></span></div></div>
+    <h5>Lookalikes and technologies</h5>
+    ${inp("fl-look", "Companies like these", L("lookalikes"), "websites, up to 5: e.g. riotgames.com, supercell.com", "1 Apollo credit each unless the company is in Commercial with its Apollo id")}
+    <div class="fl-grid">${inp("fl-techany", "Uses any of", L("techAny"), "e.g. Unity, Unreal Engine")}${inp("fl-techall", "Uses all of", L("techAll"), "optional")}</div>
+    ${inp("fl-technone", "Uses none of", L("techNone"), "optional")}
+    <h5>Leave out</h5>
+    <div class="fl-grid">${inp("fl-notloc", "People based in", L("notLocations"), "e.g. India")}${inp("fl-notorgloc", "Companies headquartered in", L("notOrgLocations"), "optional")}</div>
+    <div class="fl-grid">${inp("fl-notpast", "People who used to be", L("notPastTitles"), "past titles, e.g. Recruiter")}${inp("fl-notdom", "These company websites", L("notDomains"), "e.g. ea.com")}</div>
+    <h5>Other</h5>
+    <div class="fl-grid">${inp("fl-naics", "NAICS codes", L("naics"), "e.g. 5112, 7131")}${inp("fl-sic", "SIC codes", L("sic"), "e.g. 7372")}</div>
+    ${inp("fl-pname", "Person’s name", f.personName, "optional")}</div>`;
 }
 function renderFind() {
   const root = $("#modal-root");
@@ -338,6 +378,8 @@ function renderFind() {
     <div class="fl-grid"><div class="field"><label for="fl-nottitles">Leave out titles</label><input id="fl-nottitles" value="${esc(f.notTitles.join(", "))}" placeholder="e.g. Recruiter, Intern"></div>
     <div class="field"><label for="fl-domains">Only these companies <span class="muted small">websites, optional</span></label><input id="fl-domains" value="${esc(f.domains.join(", "))}" placeholder="2k.com, activision.com"></div></div>
     <div class="field"><label for="fl-kw">Words on the person’s profile <span class="muted small">narrows a lot; usually leave empty</span></label><input id="fl-kw" value="${esc(f.keywords)}" placeholder="optional"></div>
+    <label class="small fl-tick"><input type="checkbox" id="fl-skipknown" ${f.skipKnown ? "checked" : ""}> Leave out companies already in Commercial (by website)</label>
+    ${flMoreHtml(f)}
     <div class="fl-row"><button type="button" class="btn ${r ? "" : "primary"}" data-act="fl-search" ${busy || !j.apollo ? "disabled" : ""}>${busy === "search" ? "Searching Apollo…" : "Search Apollo"}</button>
     <span class="small muted">${j.apollo ? (f.companyKeywords.length ? "Company keywords: Apollo’s company search uses about 2 credits; paging through people is free." : "Free: searching uses no Apollo credits.") : "Apollo isn’t set up yet: config.php needs apollo_api_key."}</span>
     <span class="small muted fl-intent">Buying intent isn’t offered by Apollo’s API: filter by intent in Apollo, then use Import CSV.</span></div></div>`;
@@ -1646,7 +1688,8 @@ ROOT.addEventListener("click", async e => {
     case "fl-search": flRead(); fl.picked.clear(); await flSearch(1); break;
     case "fl-prev": case "fl-next": await flSearch(fl.page + (act === "fl-next" ? 1 : -1)); break;
     case "fl-add": await flAdd(); break;
-    case "fl-loosen": { flRead(); const k = t.dataset.v; if (k === "strictTitles") fl.filters.strictTitles = false; else if (k === "keywords") fl.filters.keywords = ""; else if (k === "revenue") { fl.filters.revMin = 0; fl.filters.revMax = 0; } else fl.filters[k] = []; fl.picked.clear(); await flSearch(1); break; }
+    case "fl-more": flRead(); fl.more = !fl.more; renderFind(); break;
+    case "fl-loosen": { flRead(); const k = t.dataset.v; if (k === "strictTitles") fl.filters.strictTitles = false; else if (k === "keywords") fl.filters.keywords = ""; else if (k === "revenue") { fl.filters.revMin = 0; fl.filters.revMax = 0; } else if (k === "growth") { fl.filters.growthMonths = 0; }  else fl.filters[k] = []; fl.picked.clear(); await flSearch(1); break; }
     case "fl-sen": case "fl-size": case "fl-ind": case "fl-email": { flRead(); const k = { "fl-sen": "seniorities", "fl-size": "sizes", "fl-ind": "industries", "fl-email": "emailStatus" }[act], a = fl.filters[k], v = t.dataset.v; fl.filters[k] = a.includes(v) ? a.filter(x => x !== v) : [...a, v]; renderFind(); break; }
     case "imp-close": closeImport(); break;
     case "imp-done": imp = null; renderImport(); break;

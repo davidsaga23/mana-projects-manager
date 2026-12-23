@@ -7183,4 +7183,16 @@ filter, topic or score is documented for any API search; intent shows only in Ap
   The page keeps the companies found and sends them back with the next page, so paging is free.
 - Buying intent is not built: the API has nothing to filter on. Filter by intent in Apollo, export,
   and use Import CSV (unchanged).
+- **The rest of People Search's filters** (David: "add them"), under "More filters": hiring
+  titles, open jobs and how recent; headcount growth (Apollo ignores it unless the months and a
+  range come together, so Anima sends both or neither); lookalikes; technologies; exclusions;
+  NAICS/SIC; a person's name. Hiring and growth stand in for buying intent, which the API lacks.
+- **Leaving out industries is not offered:** Apollo takes it only as its internal industry ids, not
+  names, and has no API to look them up.
+- **Lookalikes need Apollo company ids.** A company already in Commercial with its Apollo id costs
+  nothing; another is looked up by website with company enrichment (1 credit), and the page keeps
+  the ids for the next pages.
+- **The Apollo key gets read-only APIs only:** api_search, mixed_companies/search,
+  organizations/enrich, people/match, phone_enrichment_status, webhook_result/show
+  (`docs/LEADS_SETUP.md`). Nothing that creates, changes or sends.
 

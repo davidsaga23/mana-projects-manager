@@ -410,3 +410,6 @@
 .crm .fl-modal .fl-range { display: flex; align-items: center; gap: 6px; }
 .crm .fl-modal .fl-range input { width: 100%; min-width: 0; }
 .crm .fl-modal .fl-intent { flex-basis: 100%; }
+.crm .fl-modal .fl-more-box { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px 12px 12px; margin-top: 6px; }
+.crm .fl-modal .fl-more-box h5 { margin: 12px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.crm .fl-modal .fl-more-box select { width: 100%; }
