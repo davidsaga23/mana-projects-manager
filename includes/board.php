@@ -1682,6 +1682,67 @@ function board_version_length_attr(PDO $pdo, int $projectId, string $itemKey): s
     return ' data-frames="' . (int)$r['frames'] . '" data-fps="' . ((int)$r['fps'] ?: 24) . '"';
 }
 
+/**
+ * THE REVIEW VIEWER'S INFO OVERLAY (David, 2026-12-23: "Include the frame count,
+ * task and status the same way you did on the franky display"). A hidden marker
+ * in the Versions pane, read by assets/review-viewer.js like the verdict marker
+ * below: the shot (or asset), the Department, and the task's status with the date
+ * it last changed — the same rule as franky_statuses(): the newest entry in
+ * progress_log when there is one ("changed"), otherwise the task's own last
+ * update ("updated"). The status belongs to the TASK, not to a version, so the
+ * viewer shows it once, never on an older version beside it.
+ *
+ * Each read stands alone in a try: anything missing leaves its part blank and
+ * the viewer shows what it has.
+ */
+function board_viewer_info_html(PDO $pdo, int $projectId, int $stepId, string $itemKey): string {
+    $item = $dept = $status = $color = $date = '';
+    $logged = false;
+    $kind = substr($itemKey, 0, 1);
+    $itemId = (int)substr($itemKey, 1);
+    try {
+        if ($kind === 's') {
+            $q = $pdo->prepare('SELECT shot_code FROM shots WHERE id = ? AND project_id = ?');
+            $q->execute([$itemId, $projectId]);
+            $item = (string)($q->fetchColumn() ?: '');
+        } elseif ($kind === 'a') {
+            $q = $pdo->prepare('SELECT name FROM assets WHERE id = ? AND project_id = ?');
+            $q->execute([$itemId, $projectId]);
+            $item = (string)($q->fetchColumn() ?: '');
+        }
+    } catch (Throwable $e) { /* no name: the viewer shows the file's */ }
+    try {
+        $q = $pdo->prepare('SELECT name FROM pipeline_steps WHERE id = ? AND project_id = ?');
+        $q->execute([$stepId, $projectId]);
+        $dept = (string)($q->fetchColumn() ?: '');
+    } catch (Throwable $e) { /* fine */ }
+    try {
+        $q = $pdo->prepare('SELECT pr.updated_at, st.name, st.color FROM progress pr
+                              LEFT JOIN statuses st ON st.id = pr.status_id
+                             WHERE pr.project_id = ? AND pr.step_id = ? AND pr.item_key = ?');
+        $q->execute([$projectId, $stepId, $itemKey]);
+        $r = $q->fetch();
+        if ($r && $r['name'] !== null) {
+            $status = (string)$r['name'];
+            $color = (string)($r['color'] ?? '');
+            $when = $r['updated_at'] ? strtotime((string)$r['updated_at']) : false;
+            $date = $when ? date('j M Y', $when) : '';
+            try {
+                $q = $pdo->prepare('SELECT MAX(created_at) FROM progress_log
+                                     WHERE project_id = ? AND step_id = ? AND item_key = ?');
+                $q->execute([$projectId, $stepId, $itemKey]);
+                $at = $q->fetchColumn();
+                if ($at) { $date = date('j M Y', strtotime((string)$at)); $logged = true; }
+            } catch (Throwable $e) { /* no log table: the last update stands, marked as such */ }
+        }
+    } catch (Throwable $e) {
+        error_log('[Anima board] viewer info: ' . $e->getMessage());
+    }
+    return '<span class="rv-task-info" hidden data-item="' . e($item) . '" data-dept="' . e($dept)
+         . '" data-status="' . e($status) . '" data-status-color="' . e($color)
+         . '" data-status-date="' . e($date) . '" data-status-logged="' . ($logged ? '1' : '0') . '"></span>';
+}
+
 function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $itemKey,
                              bool $mayPost): string {
     if (!board_versions_available($pdo)) {
@@ -2134,6 +2195,8 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
                              JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
                . '</script>';
     }
+    // What the review viewer's info overlay says (board_viewer_info_html()).
+    if ($versions) $out .= board_viewer_info_html($pdo, $projectId, $stepId, $itemKey);
     return $form . $out;
 }
 
