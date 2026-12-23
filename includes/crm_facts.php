@@ -39,6 +39,77 @@ const CRM_CONTACT_FACTS = [
 ];
 const CRM_GRADES = ['A' => 'Approach now', 'B' => 'Worth a try', 'C' => 'Long shot', 'D' => 'Not a fit'];
 
+/**
+ * The leads sheet's own per-person columns (migration 120), one row per sheet
+ * row: the contact's id, or minus the lead's id for a company row with nobody
+ * on it. David and Tim, 2026-12-23: Priority, Outreach status, Contacted
+ * through, the two dates, Other Notes and Contacted by belong to each person,
+ * shown and editable in Prospects. Dates stay as the sheet writes them.
+ * key => [column, type, browser name].
+ */
+const CRM_ROW_FIELDS = [
+    'priority' => ['priority', 's:60', 'priority'],
+    'outreach_status' => ['outreach_status', 's:120', 'status'],
+    'contacted_through' => ['contacted_through', 's:120', 'through'],
+    'first_lead' => ['first_lead', 's:40', 'firstLead'],
+    'last_contacted' => ['last_contacted', 's:40', 'lastContacted'],
+    'notes' => ['notes', 't', 'notes'],
+    'contacted_by' => ['contacted_by', 's:120', 'contactedBy'],
+];
+
+/** Has migration 120 run? Never throws. */
+function crm_rows_available(PDO $pdo): bool {
+    static $ok = null;
+    if ($ok !== null) return $ok;
+    try { $pdo->query('SELECT 1 FROM crm_row_fields LIMIT 1'); return $ok = true; }
+    catch (Throwable $e) { return $ok = false; }
+}
+
+/** Every row's fields: row id => column => value (database names). Empty before migration 120. */
+function crm_rows_all(PDO $pdo): array {
+    if (!crm_rows_available($pdo)) return [];
+    $out = [];
+    foreach ($pdo->query('SELECT * FROM crm_row_fields')->fetchAll() as $r) $out[(int)$r['row_id']] = $r;
+    return $out;
+}
+
+/** The same, in the browser's names. */
+function crm_rows_load(PDO $pdo): array {
+    $out = [];
+    foreach (crm_rows_all($pdo) as $id => $r) {
+        $o = [];
+        foreach (CRM_ROW_FIELDS as $col => [, , $js]) $o[$js] = (string)($r[$col] ?? '');
+        $out[$id] = $o;
+    }
+    return $out;
+}
+
+/** Write some of one row's fields ($vals: column => value). Returns the columns that changed. */
+function crm_rows_put(PDO $pdo, int $rowId, array $vals): array {
+    if (!crm_rows_available($pdo) || $rowId === 0) return [];
+    $q = $pdo->prepare('SELECT * FROM crm_row_fields WHERE row_id = ?');
+    $q->execute([$rowId]);
+    $have = $q->fetch() ?: null;
+    $set = [];
+    foreach (CRM_ROW_FIELDS as $col => [, $type]) {
+        if (!array_key_exists($col, $vals)) continue;
+        $new = $type === 't' ? crm_text($vals[$col], 20000) : crm_str($vals[$col], (int)substr($type, 2));
+        if ((string)($have[$col] ?? '') === $new) continue;
+        $set[$col] = $new;
+    }
+    if (!$set) return [];
+    $now = crm_now();
+    if ($have) {
+        $sql = implode(', ', array_map(fn($c) => "{$c} = ?", array_keys($set)));
+        $pdo->prepare("UPDATE crm_row_fields SET {$sql}, updated_at = ? WHERE row_id = ?")->execute(array_merge(array_values($set), [$now, $rowId]));
+    } else {
+        $cols = array_keys($set);
+        $pdo->prepare('INSERT INTO crm_row_fields (row_id, ' . implode(', ', $cols) . ', updated_at) VALUES (?, ' . implode(', ', array_fill(0, count($cols), '?')) . ', ?)')
+            ->execute(array_merge([$rowId], array_values($set), [$now]));
+    }
+    return array_keys($set);
+}
+
 /** Have the tables arrived (migration 118)? Never throws. */
 function crm_facts_available(PDO $pdo): bool {
     static $ok = null;
@@ -207,4 +278,72 @@ function crm_facts_from_post(array $in, string $level): array {
         if (array_key_exists($k, $in) && trim((string)$in[$k]) !== '') $out[$col] = $in[$k];
     }
     return $out;
+}
+
+/**
+ * One person's detail, saved from Prospects (David and Tim, 2026-12-23: "each
+ * lead needs to have their own entries and these should be editable so that if
+ * I change or add an email by hand in anima, it should write that down in the
+ * spreadsheet too"). The sheet sync then writes the change to the person's row.
+ * $contactId 0 with $leadId: a company row with nobody on it (row fields only).
+ * A blank field clears it. Returns a sentence for the screen.
+ */
+function crm_person_save(PDO $pdo, int $contactId, int $leadId, array $in): string {
+    if ($contactId > 0) {
+        $q = $pdo->prepare('SELECT * FROM crm_contacts WHERE id = ?');
+        $q->execute([$contactId]);
+        $c = $q->fetch();
+        if (!$c) throw new RuntimeException('That person is no longer in Commercial.');
+        $leadId = (int)$c['lead_id'];
+    } else {
+        $q = $pdo->prepare('SELECT id FROM crm_leads WHERE id = ?');
+        $q->execute([$leadId]);
+        if (!$q->fetchColumn()) throw new RuntimeException('That company is no longer in Commercial.');
+        $c = null;
+    }
+    $changed = [];
+    $pdo->beginTransaction();
+    try {
+        if ($c) {
+            $p = (array)($in['contact'] ?? []);
+            $set = [];
+            foreach (['name' => 255, 'title' => 255, 'email' => 255, 'phone' => 80] as $k => $max) {
+                if (!array_key_exists($k, $p)) continue;
+                $v = $k === 'phone' ? crm_clean_phone($p[$k]) : crm_str($p[$k], $max);
+                if ($k === 'email') $v = strtolower($v);
+                if ($k === 'email' && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) throw new RuntimeException("“{$v}” doesn’t look like an email address.");
+                if ($v !== (string)$c[$k]) { $set[$k] = $v; $changed[] = $k; }
+            }
+            if (isset($set['name']) && $set['name'] === '' && ($set['email'] ?? $c['email']) === '') throw new RuntimeException('A person needs a name or an email.');
+            if ($set) {
+                $sql = implode(', ', array_map(fn($k) => "{$k} = ?", array_keys($set)));
+                $pdo->prepare("UPDATE crm_contacts SET {$sql} WHERE id = ?")->execute(array_merge(array_values($set), [$contactId]));
+            }
+            $f = (array)($in['facts'] ?? []);
+            $map = ['linkedin' => 'linkedin_url', 'emailStatus' => 'email_status', 'country' => 'country', 'city' => 'city',
+                    'mobilePhone' => 'mobile_phone', 'directPhone' => 'direct_phone', 'corporatePhone' => 'corporate_phone'];
+            $vals = [];
+            foreach ($map as $k => $col) if (array_key_exists($k, $f)) $vals[$col] = (string)$f[$k];
+            if ($vals) $changed = array_merge($changed, crm_facts_put_contact($pdo, $contactId, $vals));
+        }
+        $r = (array)($in['row'] ?? []);
+        $vals = [];
+        foreach (CRM_ROW_FIELDS as $col => [, , $js]) if (array_key_exists($js, $r)) $vals[$col] = (string)$r[$js];
+        if ($vals) {
+            if (!crm_rows_available($pdo)) throw new RuntimeException('Priority, status, dates and notes need database update 120. An administrator can apply it from Migrations.');
+            $changed = array_merge($changed, crm_rows_put($pdo, $contactId > 0 ? $contactId : -$leadId, $vals));
+        }
+        if ($changed) {
+            $who = $c ? ($c['name'] ?: $c['email']) : 'the company row';
+            $labels = ['name' => 'name', 'title' => 'position', 'email' => 'email', 'phone' => 'phone', 'linkedin_url' => 'LinkedIn',
+                       'email_status' => 'email status', 'country' => 'country', 'city' => 'city', 'mobile_phone' => 'mobile',
+                       'direct_phone' => 'direct phone', 'corporate_phone' => 'office phone', 'priority' => 'priority',
+                       'outreach_status' => 'outreach status', 'contacted_through' => 'contacted through', 'first_lead' => 'date of first lead',
+                       'last_contacted' => 'date last contacted', 'notes' => 'notes', 'contacted_by' => 'contacted by'];
+            crm_add_activity($pdo, $leadId, 'Note', "Edited {$who}: " . implode(', ', array_unique(array_map(fn($k) => $labels[$k] ?? $k, $changed))), $c ? $contactId : null);
+            crm_touch($pdo, $leadId);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    return $changed ? 'Saved' : 'Nothing changed';
 }

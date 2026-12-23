@@ -113,7 +113,7 @@ function crm_find_filters(PDO $pdo, string $ask): array {
         . "- locations: where the PEOPLE are (countries, US states or cities, in English, e.g. \"United States\", \"California, US\", \"London\").\n"
         . "- orgLocations: where the COMPANIES are headquartered, only when asked for.\n"
         . "- sizes: company headcount ranges from the list, covering what was asked (\"200 to 5,000\" = 201,500 + 501,1000 + 1001,5000).\n"
-        . "- keywords: at most a few words that must appear on the person's or company's Apollo profile, for the industry or niche (\"video games\", \"mobile games\"). Keep it short: every word narrows the search. Empty when titles and sizes say enough.\n"
+        . "- keywords: usually EMPTY. Apollo matches them as one phrase against each person's profile, so \"AAA video games\" or \"video game publisher\" can match nobody. Only when the request names a niche that titles and sizes cannot capture, and then one or two plain words (\"games\", \"esports\"). Never an adjective like AAA, indie or leading.\n"
         . "- summary: one plain sentence saying what will be searched, for the team to check.\n"
         . "Leave a list empty rather than guessing. Never invent company names.";
     $payload = [
@@ -147,16 +147,32 @@ function crm_find_search(PDO $pdo, array $filters, int $page): array {
     if (!$f['titles'] && !$f['seniorities'] && $f['keywords'] === '' && !$f['domains']) {
         throw new RuntimeException('Add at least some job titles, a seniority, keywords or company websites: without them Apollo would list everybody.');
     }
-    $q = ['page' => max(1, min(500, $page)), 'per_page' => CRM_FIND_PER_PAGE];
-    if ($f['titles']) { $q['person_titles'] = $f['titles']; $q['include_similar_titles'] = $f['strictTitles'] ? 'false' : 'true'; }
-    if ($f['seniorities']) $q['person_seniorities'] = $f['seniorities'];
-    if ($f['locations']) $q['person_locations'] = $f['locations'];
-    if ($f['orgLocations']) $q['organization_locations'] = $f['orgLocations'];
-    if ($f['sizes']) $q['organization_num_employees_ranges'] = $f['sizes'];
-    if ($f['keywords'] !== '') $q['q_keywords'] = $f['keywords'];
-    if ($f['domains']) $q['q_organization_domains_list'] = $f['domains'];
+    $q = crm_find_query($f, max(1, min(500, $page)), CRM_FIND_PER_PAGE);
     $a = apollo_call('POST', 'mixed_people/api_search', $q);
     if (!empty($a['_not_found'])) throw new RuntimeException("Apollo's search is not available to this API key (HTTP 404).");
+    $total = (int)($a['total_entries'] ?? $a['pagination']['total_entries'] ?? count((array)($a['people'] ?? [])));
+    // ⚠ NOBODY FOUND (David and Tim, 2026-12-23: "marketing director and brand
+    // managers at AAA games" found no one, and they couldn't tell why). Search
+    // again leaving out one filter at a time, one result each (free, like every
+    // search here), and say which filter to drop and how many that would find.
+    $loosen = [];
+    if ($total === 0 && $q['page'] === 1) {
+        $tries = ['keywords' => 'the keywords', 'strictTitles' => 'exact titles only', 'sizes' => 'the company sizes',
+                  'seniorities' => 'the seniority', 'locations' => 'where people are', 'orgLocations' => 'where companies are',
+                  'domains' => 'the company websites', 'titles' => 'the job titles'];
+        foreach ($tries as $k => $label) {
+            $g = $f;
+            if ($k === 'strictTitles') { if (!$f['strictTitles']) continue; $g['strictTitles'] = false; }
+            elseif ($k === 'keywords') { if ($f['keywords'] === '') continue; $g['keywords'] = ''; }
+            else { if (!$f[$k]) continue; $g[$k] = []; }
+            if (!$g['titles'] && !$g['seniorities'] && $g['keywords'] === '' && !$g['domains']) continue;
+            try {
+                $b = apollo_call('POST', 'mixed_people/api_search', crm_find_query($g, 1, 1));
+                $n = (int)($b['total_entries'] ?? $b['pagination']['total_entries'] ?? 0);
+                if ($n > 0) $loosen[] = ['key' => $k, 'label' => 'Without ' . $label, 'total' => $n];
+            } catch (Throwable $e) { break; }   // a rate limit or an error: what was found so far is enough
+        }
+    }
 
     $have = [];
     foreach ($pdo->query("SELECT f.apollo_person_id, c.lead_id FROM crm_contact_facts f JOIN crm_contacts c ON c.id = f.contact_id WHERE f.apollo_person_id <> ''")->fetchAll() as $r) {
@@ -183,8 +199,20 @@ function crm_find_search(PDO $pdo, array $filters, int $page): array {
             'companyInAnima' => $co !== '' && isset($companies[mb_strtolower($co)]),
         ];
     }
-    $total = (int)($a['total_entries'] ?? $a['pagination']['total_entries'] ?? count($people));
-    return ['total' => $total, 'page' => $q['page'], 'pages' => (int)min(500, max(1, ceil($total / CRM_FIND_PER_PAGE))), 'people' => $people];
+    return ['total' => $total, 'page' => $q['page'], 'pages' => (int)min(500, max(1, ceil($total / CRM_FIND_PER_PAGE))), 'people' => $people, 'loosen' => $loosen];
+}
+
+/** Apollo's query for cleaned filters $f. */
+function crm_find_query(array $f, int $page, int $perPage): array {
+    $q = ['page' => $page, 'per_page' => $perPage];
+    if ($f['titles']) { $q['person_titles'] = $f['titles']; $q['include_similar_titles'] = $f['strictTitles'] ? 'false' : 'true'; }
+    if ($f['seniorities']) $q['person_seniorities'] = $f['seniorities'];
+    if ($f['locations']) $q['person_locations'] = $f['locations'];
+    if ($f['orgLocations']) $q['organization_locations'] = $f['orgLocations'];
+    if ($f['sizes']) $q['organization_num_employees_ranges'] = $f['sizes'];
+    if ($f['keywords'] !== '') $q['q_keywords'] = $f['keywords'];
+    if ($f['domains']) $q['q_organization_domains_list'] = $f['domains'];
+    return $q;
 }
 
 /**

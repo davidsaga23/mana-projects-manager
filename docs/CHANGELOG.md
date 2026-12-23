@@ -14,6 +14,19 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-23 — Prospects v2: one row per person, the sheet's columns, filters *(migration 120)*
+
+From David and Tim's review of the leads tool, 2026-12-23 (David ticked which items to build). Also David: "each lead needs to have their own entries and these should be editable so that if I change or add an email by hand in anima, it should write that down in the spreadsheet too".
+- **One row per person, under a thin company line.** The company line shows the type of games, Apollo's revenue estimate, the grade and a link to the website. Each person has their own row and their own tick box: Fill from Apollo, Check jobs, Grade their companies, Copy emails and **Set outreach status** work on just the people ticked.
+- **The GAMES tab's columns:** Name, Position, **LinkedIn and email as icons** (coloured when there is one; LinkedIn opens the profile, email copies the address), Priority, **Outreach status in colour** (grey Ready to contact, blue Contacted/Connected, yellow Interested, orange Meeting booked/Opportunity, green Closed deal, red Closed/no fit), Contacted through, **Date of First Lead and Date Last Contacted** (sortable, replacing Last touch and Follow-up, which said "today" for every imported row), Revenue. The phone column is gone from the table.
+- **Click a person** to open their detail: name, position, email, LinkedIn, phones, country, city, email status, and the outreach fields with **Other notes** and **Contacted by**. Everything is editable. Saving writes it to their row of the sheet at once.
+- **Closed/no fit people are hidden** unless the Outreach status filter asks for them. With them shown, **"Check where these N are now"** asks Apollo whether they moved to another company (about 1 credit each).
+- **New filters on Prospects:** Outreach status, Priority, Country, Revenue (bands) and Website.
+- **Find leads** now says which filter to drop when nobody matches ("Without the keywords → 1,240 people", click to apply), and Claude leaves keywords empty unless they are really needed. The AAA marketing-director search found nobody because of the keyword.
+- The sheet sync carries Priority, Outreach status, Contacted through, the two dates, Other Notes and Contacted by both ways.
+
+Migration 120 (`crm_row_fields`). `includes/crm_facts.php`, `includes/crm_sheet.php`, `includes/crm_find.php`, `includes/crm.php`, `commercial_api.php`, `commercial.php`, `assets/commercial.js`, `assets/commercial.css`.
+
 ## 2026-12-23 — Reviews cards: "All notes on this shot" *(no migration)*
 
 David: "let's just add it to the one below and put a text before it like All notes on this shot". The 💬 count on the

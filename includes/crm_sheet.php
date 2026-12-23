@@ -100,6 +100,16 @@ function crm_sheet_cols(): array {
         ['h' => 'Primary Intent Score', 'lvl' => $L, 'src' => 'lf', 'f' => 'intent_score', 't' => 's:20'],
         ['h' => 'Apollo Person Id', 'lvl' => $C, 'src' => 'cf', 'f' => 'apollo_person_id', 't' => 's:40'],
         ['h' => 'Apollo Account Id', 'lvl' => $L, 'src' => 'lf', 'f' => 'apollo_account_id', 't' => 's:40'],
+        // The sheet's own per-person columns (migration 120; David and Tim,
+        // 2026-12-23). lvl row: one value per sheet row, a contact's row or a
+        // company row with nobody on it yet. Never added to a sheet without them.
+        ['h' => 'Priority', 'lvl' => 'row', 'src' => 'rf', 'f' => 'priority', 't' => 's:60', 'opt' => true],
+        ['h' => 'Outreach status', 'lvl' => 'row', 'src' => 'rf', 'f' => 'outreach_status', 't' => 's:120', 'opt' => true],
+        ['h' => 'Contacted through', 'lvl' => 'row', 'src' => 'rf', 'f' => 'contacted_through', 't' => 's:120', 'opt' => true],
+        ['h' => 'Date of First Lead', 'lvl' => 'row', 'src' => 'rf', 'f' => 'first_lead', 't' => 's:40', 'opt' => true, 'a' => ['First Lead', 'Date First Lead']],
+        ['h' => 'Date Last Contacted', 'lvl' => 'row', 'src' => 'rf', 'f' => 'last_contacted', 't' => 's:40', 'opt' => true, 'a' => ['Last Contacted']],
+        ['h' => 'Other Notes', 'lvl' => 'row', 'src' => 'rf', 'f' => 'notes', 't' => 't', 'opt' => true, 'a' => ['Notes']],
+        ['h' => 'Contacted by', 'lvl' => 'row', 'src' => 'rf', 'f' => 'contacted_by', 't' => 's:120', 'opt' => true],
         ['h' => 'Anima Status', 'lvl' => $L, 'src' => 'stage', 'f' => 'stage', 't' => 's', 'add' => true],
         ['h' => 'Anima Grade', 'lvl' => $L, 'src' => 'calc', 'f' => 'grade', 't' => 's', 'out' => true, 'add' => true],
         ['h' => 'Anima Grade Reason', 'lvl' => $L, 'src' => 'calc', 'f' => 'grade_summary', 't' => 's', 'out' => true, 'add' => true],
@@ -156,9 +166,10 @@ function crm_sheet_letter(int $i): string {
     return $s;
 }
 
-/** Anima's value for one column of one contact's row. */
-function crm_sheet_anima(array $col, array $lead, array $lf, array $c, array $cf): string {
+/** Anima's value for one column of one contact's row. $rf: the row's own fields (migration 120). */
+function crm_sheet_anima(array $col, array $lead, array $lf, array $c, array $cf, array $rf = []): string {
     switch ($col['src']) {
+        case 'rf': return crm_sheet_norm($col['t'], $rf[$col['f']] ?? '');
         case 'lead': return (string)($lead[$col['f']] ?? '');
         case 'lf': return crm_sheet_norm($col['t'], $lf[$col['f']] ?? '');
         case 'c': return (string)($c[$col['f']] ?? '');
@@ -249,6 +260,8 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
 
     // ---- headings -----------------------------------------------------------------
     $cols = crm_sheet_cols();
+    // Before migration 120 the sheet's own per-person columns are left alone.
+    if (!crm_rows_available($pdo)) $cols = array_values(array_filter($cols, fn($c) => $c['src'] !== 'rf'));
     $header = array_map(fn($h) => trim((string)$h), $values[0] ?? []);
     $norm = fn($h) => strtolower(preg_replace('/[^a-z0-9#]+/i', ' ', trim($h)));
     $at = [];
@@ -291,6 +304,7 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
     foreach ($pdo->query('SELECT * FROM crm_contacts ORDER BY lead_id, position, id')->fetchAll() as $c) $contacts[(int)$c['id']] = $c;
     $cfs = [];
     foreach ($pdo->query('SELECT * FROM crm_contact_facts')->fetchAll() as $f) $cfs[(int)$f['contact_id']] = $f;
+    $rfs = crm_rows_all($pdo);   // row id => the row's own fields
     $snap = [];
     foreach ($pdo->query('SELECT * FROM crm_sheet_rows')->fetchAll() as $r) {
         $snap[(int)$r['contact_id']] = ['vals' => json_decode((string)$r['vals'], true) ?: [], 'gone' => (int)$r['gone'] === 1];
@@ -330,6 +344,7 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
     $writes = [];    // [row, col, value]
     $applyLead = []; // lead id => [col => sheet value]
     $applyContact = [];
+    $applyRow = [];  // row id => [field => sheet value]
     $newSnap = [];
     $clashes = [];   // lead id => [sentences]
     $edited = [];    // lead id => [headings taken from the sheet]
@@ -341,6 +356,32 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
 
     foreach ($cols as $col) {
         if ($col['src'] === 'key') continue;
+        // The row's own columns: one value per row, a contact's or a company row's.
+        if ($col['lvl'] === 'row') {
+            $members = $rows;
+            foreach ($lrows as $lid => $r) $members[-$lid] = $r;
+            foreach ($members as $rid => $r) {
+                $lid = $rid > 0 ? (int)$contacts[$rid]['lead_id'] : -$rid;
+                $A = crm_sheet_norm($col['t'], $rfs[$rid][$col['f']] ?? '');
+                $S = crm_sheet_norm($col['t'], $cell($values[$r], $col['i']));
+                $base = $snap[$rid]['vals'][$col['h']] ?? null;
+                $changed = $base === null ? ($S !== '' && $S !== $A) : $S !== (string)$base;
+                $final = $changed ? $S : $A;
+                if ($changed && $S !== $A) {
+                    $applyRow[$rid][$col['f']] = $S;
+                    // The first sync after migration 120 copies every row's
+                    // values in: not an edit worth a line in each activity.
+                    if ($base !== null) $edited[$lid][] = $col['h'];
+                    if ($base !== null && $A !== (string)$base) {
+                        $who = $rid > 0 ? ($contacts[$rid]['name'] ?: $contacts[$rid]['email']) : 'the company row';
+                        $clashes[$lid][] = "{$col['h']} of {$who}: the sheet's \"{$S}\" replaced Anima's \"{$A}\"";
+                    }
+                }
+                $newSnap[$rid][$col['h']] = $final;
+                if ($S !== $final) $writes[] = [$r, $col['i'], $final];
+            }
+            continue;
+        }
         if ($col['lvl'] === 'lead') {
             foreach ($rowsByLead as $lid => $members) {
                 $lead = $leads[$lid]; $lf = $lfs[$lid] ?? [];
@@ -408,6 +449,10 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
                 crm_sheet_apply($pdo, (int)$contacts[$cid]['lead_id'], $cid, $sets);
                 $report['fromSheet'] += count($sets);
             }
+            foreach ($applyRow as $rid => $vals) {
+                crm_rows_put($pdo, $rid, $vals);
+                $report['fromSheet'] += count($vals);
+            }
             foreach ($edited as $lid => $heads) {
                 $heads = array_values(array_unique($heads));
                 crm_add_activity($pdo, $lid, 'Note', 'Updated from the Google Sheet: ' . implode(', ', $heads));
@@ -422,6 +467,7 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
     } else {
         foreach ($applyLead as $s) $report['fromSheet'] += count($s);
         foreach ($applyContact as $s) $report['fromSheet'] += count($s);
+        foreach ($applyRow as $s) $report['fromSheet'] += count($s);
     }
 
     // ---- rows typed into the sheet: new leads and contacts in Anima -----------------------
@@ -439,7 +485,7 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
             $lrows[$lid] = $r;
             $writes[] = [$r, $keyCol, 'L' . $lid];
             $report['added']++;
-            foreach ($cols as $c) if ($c['lvl'] === 'lead' && empty($c['out'])) $newSnap[-$lid][$c['h']] = crm_sheet_norm($c['t'], $cell($row, $c['i']));
+            foreach ($cols as $c) if (($c['lvl'] === 'lead' || $c['lvl'] === 'row') && empty($c['out'])) $newSnap[-$lid][$c['h']] = crm_sheet_norm($c['t'], $cell($row, $c['i']));
             continue;
         }
         $cid = crm_sheet_add_row($pdo, $cols, $row, $company, $name, $email, $lid);
@@ -465,8 +511,11 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
         if (isset($lrows[$lid])) {
             $r = $lrows[$lid];
             unset($lrows[$lid]);
+            $moved = [];
             foreach ($cols as $col) {
-                $v = crm_sheet_norm($col['t'], crm_sheet_anima($col, $leads[$lid], $lfs[$lid] ?? [], $c, $cfs[$cid] ?? []));
+                $v = crm_sheet_norm($col['t'], crm_sheet_anima($col, $leads[$lid], $lfs[$lid] ?? [], $c, $cfs[$cid] ?? [], $rfs[$cid] ?? []));
+                // The row's own columns stay on the row: they become this person's.
+                if ($col['lvl'] === 'row' && isset($newSnap[-$lid][$col['h']])) { $v = $newSnap[-$lid][$col['h']]; $moved[$col['f']] = $v; }
                 if ($col['lvl'] === 'contact' || $col['src'] === 'key') {
                     if ($cell($values[$r] ?? [], $col['i']) !== $v) $writes[] = [$r, $col['i'], $v];
                 }
@@ -474,11 +523,12 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
                 if ($col['lvl'] === 'lead' && isset($newSnap[-$lid][$col['h']])) $v = $newSnap[-$lid][$col['h']];
                 if (empty($col['out']) && $col['src'] !== 'key') $newSnap[$cid][$col['h']] = $v;
             }
+            if ($moved && !$dry) crm_rows_put($pdo, $cid, $moved);
             continue;
         }
         $line = array_fill(0, $width, '');
         foreach ($cols as $col) {
-            $v = crm_sheet_norm($col['t'], crm_sheet_anima($col, $leads[$lid], $lfs[$lid] ?? [], $c, $cfs[$cid] ?? []));
+            $v = crm_sheet_norm($col['t'], crm_sheet_anima($col, $leads[$lid], $lfs[$lid] ?? [], $c, $cfs[$cid] ?? [], $rfs[$cid] ?? []));
             $line[$col['i']] = $v;
             if (empty($col['out']) && $col['src'] !== 'key') $newSnap[$cid][$col['h']] = $v;
         }
@@ -500,8 +550,8 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
         }
         $line = array_fill(0, $width, '');
         foreach ($cols as $col) {
-            if ($col['lvl'] !== 'lead' && $col['src'] !== 'key') continue;
-            $v = crm_sheet_norm($col['t'], crm_sheet_anima($col, $l, $lfs[$lid] ?? [], [], []));
+            if ($col['lvl'] === 'contact') continue;
+            $v = crm_sheet_norm($col['t'], crm_sheet_anima($col, $l, $lfs[$lid] ?? [], [], [], $rfs[-$lid] ?? []));
             $line[$col['i']] = $v;
             if (empty($col['out']) && $col['src'] !== 'key') $newSnap[-$lid][$col['h']] = $v;
         }
@@ -548,7 +598,7 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
 
 /** The sheet's values into one lead (and one of its contacts). $sets: heading => [column, value]. */
 function crm_sheet_apply(PDO $pdo, int $leadId, ?int $contactId, array $sets): void {
-    $leadCols = []; $lf = []; $c = []; $cf = []; $name = null;
+    $leadCols = []; $lf = []; $c = []; $cf = []; $rf = []; $name = null;
     foreach ($sets as [$col, $v]) {
         switch ($col['src']) {
             case 'lead':
@@ -558,6 +608,7 @@ function crm_sheet_apply(PDO $pdo, int $leadId, ?int $contactId, array $sets): v
             case 'lf': $lf[$col['f']] = $v; break;
             case 'c': $c[$col['f']] = crm_str($v, $col['f'] === 'phone' ? 80 : 255); break;
             case 'cf': $cf[$col['f']] = $v; break;
+            case 'rf': $rf[$col['f']] = $v; break;
             case 'name': $name = $name ?? []; $name[$col['f']] = $v; break;
             case 'stage':
                 foreach (CRM_STAGES as $k => $s) {
@@ -587,6 +638,9 @@ function crm_sheet_apply(PDO $pdo, int $leadId, ?int $contactId, array $sets): v
             $pdo->prepare("UPDATE crm_contacts SET {$sql} WHERE id = ?")->execute(array_merge(array_values($c), [$contactId]));
         }
         if ($cf) crm_facts_put_contact($pdo, $contactId, $cf);
+        if ($rf) crm_rows_put($pdo, $contactId, $rf);
+    } elseif ($rf) {
+        crm_rows_put($pdo, -$leadId, $rf);   // a company row with nobody on it
     }
 }
 
@@ -610,7 +664,7 @@ function crm_sheet_add_company(PDO $pdo, array $cols, array $row, string $compan
         $leadId = crm_sheet_lead_for($pdo, $company);
         $sets = [];
         foreach ($cols as $c) {
-            if ($c['lvl'] !== 'lead' || !empty($c['out']) || ($c['src'] === 'lead' && $c['f'] === 'company')) continue;
+            if ($c['lvl'] === 'contact' || $c['src'] === 'key' || !empty($c['out']) || ($c['src'] === 'lead' && $c['f'] === 'company')) continue;
             $v = trim((string)($row[$c['i']] ?? ''));
             if ($v !== '' && crm_sheet_takes($c, $v)) $sets[$c['h']] = [$c, $v];
         }

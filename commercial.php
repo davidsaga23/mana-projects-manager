@@ -94,6 +94,14 @@ $views = [
     </select>
     <?php // Claude's grade (migration 118), shown once the update has run. ?>
     <select id="flt-grade" aria-label="Grade" data-multi data-multi-label="Grade" hidden></select>
+    <?php // Prospects only, one value per person (David and Tim, 2026-12-23):
+          // the sheet's Outreach status and Priority, the person's country, and
+          // the company's Apollo revenue estimate and website. ?>
+    <select id="flt-ostat" aria-label="Outreach status" data-multi data-multi-label="Outreach status" hidden></select>
+    <select id="flt-prio" aria-label="Priority" data-multi data-multi-label="Priority" hidden></select>
+    <select id="flt-country" aria-label="Country" data-multi data-multi-label="Country" hidden></select>
+    <select id="flt-rev" aria-label="Revenue" data-multi data-multi-label="Revenue" hidden></select>
+    <select id="flt-site" aria-label="Website" data-multi data-multi-label="Website" hidden></select>
     <button type="button" class="btn link" id="flt-clear" hidden>Clear filters</button>
   </section>
   <?php // The leads sheet and the background queue (Claude grading, Apollo):

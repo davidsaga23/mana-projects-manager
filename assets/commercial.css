@@ -373,3 +373,34 @@
 .crm .fl-res table { min-width: 0; }
 .crm .fl-res tr.is-dim td { opacity: .55; }
 .crm .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Prospects, one row per person (David and Tim, 2026-12-23) ---------- */
+.crm table.people .co-row td { background: var(--surface-2); }
+.crm table.people .co-row .co-site { color: var(--muted); }
+.crm table.people .p-row { cursor: pointer; }
+.crm table.people .p-row:hover td { background: var(--surface-3); }
+.crm table.people .p-row.is-closed td { opacity: .6; }
+.crm table.people .pname { font-weight: 500; }
+.crm table.people th.ic, .crm table.people td.ic { text-align: center; width: 1%; padding-left: 6px; padding-right: 6px; }
+/* LinkedIn and email: coloured when there is one, grey when not (David). */
+.crm .pico { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: var(--muted); opacity: .35; background: none; border: 0; padding: 0; }
+.crm .pico.on { opacity: 1; cursor: pointer; }
+.crm .pico.li.on { color: #0a66c2; background: #fff; }
+.crm .pico.mail.on { color: var(--warn); }
+.crm .pico.on:hover { filter: brightness(1.2); }
+/* Outreach status in colour (Tim: red bad, green best, yellow-orange between, grey not started). */
+.crm .ost { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
+.crm .ost.t-grey { background: var(--chip-grey-bg); color: var(--chip-grey-ink); }
+.crm .ost.t-blue { background: var(--chip-indigo-bg); color: var(--chip-indigo-ink); }
+.crm .ost.t-yellow { background: var(--warn-tint); color: var(--warn); border-color: var(--warn-border); }
+.crm .ost.t-orange { background: var(--chip-orange-bg); color: var(--chip-orange-ink); }
+.crm .ost.t-green { background: var(--ok-tint); color: var(--ok); border-color: var(--ok-border); font-weight: 600; }
+.crm .ost.t-red { background: var(--danger-tint); color: var(--danger); border-color: var(--danger-border); }
+/* One person's detail */
+.crm .pd-modal { width: min(820px, calc(100% - 24px)); }
+.crm .pd-modal .d-body { gap: 14px; }
+.crm .pd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+@media (max-width: 640px) { .crm .pd-grid { grid-template-columns: 1fr; } }
+.crm .pd-modal textarea { width: 100%; resize: vertical; }
+.crm .pd-modal .field { margin-top: 0; }
+.crm .pd-modal .sec > .field { margin-top: 10px; }

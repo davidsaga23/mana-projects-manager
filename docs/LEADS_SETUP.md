@@ -70,8 +70,11 @@ The slow work (Claude, Apollo) runs in the background, never in the page. Prospe
   GAMES tab's own (Company, Name, Position, Contact Linkedin, Contact Email, Type of games, Company
   website, Company main phone, Email status (Apollo), Employees / Annual revenue (Apollo est.), City,
   Country) both work. The sync adds what it needs (Phone, Anima ID, Anima Status, Anima Grade, Anima
-  Grade Reason, Anima Job Check) and never touches any other column: Priority, Outreach status,
-  Contacted through/by, the dates, notes and CLAUDE NOTES stay the sheet's own.
+  Grade Reason, Anima Job Check). After database update 120 it also syncs, both ways, Priority (H),
+  Outreach status (I), Contacted through (J), Date of First Lead (K), Date Last Contacted (L), Other
+  Notes (M) and Contacted by (N): each person's own values, editable in Prospects. Other columns
+  (2nd Cntct by, CLAUDE NOTES, In current role since, What the company does) stay the sheet's own.
+  Dates are kept exactly as typed in the sheet.
 - **A row with only a company** (no name, no email) becomes a Prospect with no contacts. Its Anima ID
   is `L` and a number. When a name is typed into that row later, the person becomes its first contact.
 - **A new row typed into the sheet** becomes a Prospect, or a contact on the company already in

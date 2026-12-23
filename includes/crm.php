@@ -184,6 +184,9 @@ function crm_load(PDO $pdo): array {
     // Apollo facts and Claude's grade (migration 118), when they have arrived.
     // includes/crm_facts.php; empty before the update, so nothing below changes.
     $facts = function_exists('crm_facts_load') ? crm_facts_load($pdo) : ['leads' => [], 'contacts' => []];
+    // The sheet's per-person columns (migration 120): a contact's under its id,
+    // a company row's (nobody on it yet) under minus the lead's id.
+    $rowf = function_exists('crm_rows_load') ? crm_rows_load($pdo) : [];
     $contacts = [];
     foreach ($pdo->query('SELECT * FROM crm_contacts ORDER BY lead_id, position, id')->fetchAll() as $c) {
         $contacts[(int)$c['lead_id']][] = [
@@ -191,6 +194,7 @@ function crm_load(PDO $pdo): array {
             'email' => (string)$c['email'], 'phone' => (string)$c['phone'], 'channel' => (string)$c['channel'],
             'contactedAt' => (string)($c['contacted_at'] ?? ''), 'lastContactAt' => crm_iso($c['last_contact_at']),
             'facts' => $facts['contacts'][(int)$c['id']] ?? null,
+            'row' => $rowf[(int)$c['id']] ?? null,
         ];
     }
     $acts = [];
@@ -219,6 +223,7 @@ function crm_load(PDO $pdo): array {
             'closedAt' => crm_iso($l['closed_at']), 'createdAt' => crm_iso($l['created_at']),
             'updatedAt' => crm_iso($l['updated_at']), 'createdBy' => $l['created_by'] ? (string)$l['created_by'] : null,
             'facts' => $facts['leads'][$id] ?? null,
+            'row' => $rowf[-$id] ?? null,
         ];
     }
     $proposals = [];

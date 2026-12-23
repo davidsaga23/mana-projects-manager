@@ -65,11 +65,17 @@ const KEY = k => `anima.crm.${me.id || "anon"}.${k}`;
 const store = { get(k, d) { try { const v = localStorage.getItem(KEY(k)); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(KEY(k), JSON.stringify(v)); } catch {} } };
 
 let leads = [], proposals = [], quotes = [], people = {}, owners = [], loaded = false, loadError = "", view = "pipeline";
-let sorts = { pipeline: { key: "value", dir: "desc" }, prospects: { key: "createdAt", dir: "desc" } };
-const EMPTY_FILTERS = { q: "", stage: "", type: "", source: "", owner: "", min: "", max: "", due: "", grade: "" };
+let sorts = { pipeline: { key: "value", dir: "desc" }, prospects: { key: "company", dir: "asc" } };
+const EMPTY_FILTERS = { q: "", stage: "", type: "", source: "", owner: "", min: "", max: "", due: "", grade: "", ostat: "", prio: "", country: "", rev: "", site: "" };
+// Prospects only, one value per PERSON (David and Tim, 2026-12-23): outreach
+// status, priority, country, the company's revenue and website.
+const PROSPECT_F = ["ostat", "prio", "country", "rev", "site"];
 let filters = Object.assign({}, EMPTY_FILTERS, store.get("filters", {}));
 let collapsed = new Set(store.get("collapsed", ["won", "lost"]));
 let selected = new Set(), bulkConfirm = false;
+// Prospects: one row per person, ticked one by one ("c" + contact id, or "l" +
+// lead id for a company row with nobody on it). pShown: the rows on screen.
+let psel = new Set(), pShown = [], pd = null, pBulkStatus = "";
 let drawer = null, imp = null, toastTimer = null, busy = false;
 let outreachDays = store.get("outreach", 30);
 // Apollo facts, Claude grades, the background queue and the leads sheet
@@ -324,7 +330,8 @@ function renderFind() {
         <td class="small">${p.hasEmail ? `<span class="ok-mark" title="Apollo has an email for them">✓</span>` : `<span class="muted">—</span>`}</td></tr>`).join("")}</tbody></table></div>
       <div class="fl-row fl-pager"><button type="button" class="btn sm" data-act="fl-prev" ${r.page <= 1 || busy ? "disabled" : ""}>‹ Previous</button><span class="small muted">Page ${r.page} of ${r.pages.toLocaleString("en-US")}</span><button type="button" class="btn sm" data-act="fl-next" ${r.page >= r.pages || busy ? "disabled" : ""}>Next ›</button>
       <span class="sp"></span><span class="small muted">Surnames stay masked until Apollo fills them.</span></div>`
-      : `<p class="small muted">Nobody matches. Remove a filter (keywords narrow the most) and search again.</p>`}</div>`;
+      : (r.loosen && r.loosen.length ? `<p class="small">Nobody matches all of these filters. Apollo would find people if you drop one:</p><div class="fchips">${r.loosen.map(x => `<button type="button" class="fchip" data-act="fl-loosen" data-v="${esc(x.key)}">${esc(x.label)} → ${x.total.toLocaleString("en-US")} ${x.total === 1 ? "person" : "people"}</button>`).join("")}</div>`
+        : `<p class="small muted">Nobody matches, and dropping any one filter doesn’t help either. Try fewer job titles, or no keywords.</p>`)}</div>`;
   }
   const n = fl.picked.size;
   const foot = `<label class="small fl-tick" title="About 1 Apollo credit a person: their real surname, email and LinkedIn"><input type="checkbox" id="fl-enrich" ${fl.enrich ? "checked" : ""}> Fill names &amp; emails from Apollo (~1 credit each)</label>
@@ -424,7 +431,7 @@ function renderContactsEd() {
 // ⚠ TYPE, SOURCE, OWNER AND FOLLOW-UP PICK SEVERAL, with Include / Exclude
 // (David, 2026-11-20). Kept in `filters` as { v: [ticked], x: excluding }; an
 // entry remembered before then is one string, read as "only this one".
-const MULTI_F = ["type", "source", "owner", "due", "grade"];
+const MULTI_F = ["type", "source", "owner", "due", "grade", "ostat", "prio", "country", "rev", "site"];
 const fPick = k => {
   const v = filters[k];
   if (!v) return { v: [], x: false };
@@ -454,6 +461,7 @@ function applyFilters(list, ignoreStage) {
   });
 }
 const activeFilterCount = () => Object.keys(EMPTY_FILTERS)
+  .filter(k => !(PROSPECT_F.includes(k) && view !== "prospects"))
   .filter(k => MULTI_F.includes(k) ? fPick(k).v.length > 0 : filters[k] !== "").length;
 function stageOptionsFor(v) {
   if (v === "pipeline") return [["", "All pipeline stages"], ["open", "Open deals only"], ...PIPE.map(k => [k, STAGE[k].label])];
@@ -492,6 +500,19 @@ function renderFilters() {
   fPick("owner").v.forEach(o => { if (!oo.some(x => x[0] === o)) oo.push([o, personName(o)]); });
   fillSelect($("#flt-owner"), oo, filters.owner);
   fillSelect($("#flt-grade"), [["", "Any grade"], ...Object.entries(GRADE).map(([k, t]) => [k, `${k} · ${t}`]), ["none", "Not graded"]], filters.grade);
+  const pv = view === "prospects";
+  PROSPECT_F.forEach(k => { $("#flt-" + k).hidden = !pv; });
+  // Filled on every tab: the pick-several chip copies its select's hidden state when redrawn.
+  {
+    const rows = pv ? allPersons(leads.filter(l => l.stage === "contacted")) : [];
+    const vals = f => [...new Set(rows.map(f).map(x => (x || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const keep = (k, list) => { fPick(k).v.forEach(v => { if (v !== "none" && !list.includes(v)) list.push(v); }); return list; };
+    fillSelect($("#flt-ostat"), [["", "Any outreach status"], ...keep("ostat", vals(p => p.row.status)).map(v => [v, v]), ["none", "No status"]], filters.ostat);
+    fillSelect($("#flt-prio"), [["", "Any priority"], ...keep("prio", vals(p => p.row.priority)).map(v => [v, v]), ["none", "No priority"]], filters.prio);
+    fillSelect($("#flt-country"), [["", "Any country"], ...keep("country", vals(p => p.country)).map(v => [v, v]), ["none", "Country unknown"]], filters.country);
+    fillSelect($("#flt-rev"), [["", "Any revenue"], ...REV_BANDS.map(b => [b[0], b[1]]), ["none", "Revenue unknown"]], filters.rev);
+    fillSelect($("#flt-site"), [["", "Website: any"], ["has", "Has a website"], ["none", "No website"]], filters.site);
+  }
   const fd = $("#flt-due");
   fillSelect(fd, Array.from(fd.options).map(o => [o.value, o.text]), filters.due);
   const q = $("#flt-q"); if (document.activeElement !== q) q.value = filters.q; q.classList.toggle("is-on", !!filters.q);
@@ -636,35 +657,229 @@ function renderPipeline() {
   const groups = PIPE.filter(k => !filters.stage || filters.stage === k || (filters.stage === "open" && PIPE_OPEN.has(k))).map(k => ({ k, items: sorted.filter(l => l.stage === k) }));
   $("#view").innerHTML = funnel + tableHtml(sorted, "pipeline", groups);
 }
+/* ---------- Prospects: one row per person ----------
+   David and Tim, 2026-12-23 (review of the leads tool): every person is a lead
+   of their own (ticked, filled from Apollo, given a status one by one), under a
+   thin company line with the type of games and Apollo's revenue estimate. The
+   columns are the GAMES tab's: Name, Position, LinkedIn and email (as icons,
+   coloured when there is one), Priority (H), Outreach status (I, in colour),
+   Contacted through (J), Date of First Lead (K), Date Last Contacted (L). They
+   replace Last touch and Follow-up, which said "today" for every imported row.
+   Closed/no fit people are hidden unless the status filter asks for them.
+   Clicking a person opens their detail: notes (M), Contacted by (N), phones…,
+   all editable and written back to their row of the sheet. */
+const OSTAT_DEFAULTS = ["Ready to contact", "Contacted", "Connected", "Interested", "Meeting booked", "Opportunity", "Closed deal", "Needs new contact", "Closed/no fit"];
+const THROUGH_DEFAULTS = ["LinkedIn", "Email", "LinkedIn & Email", "Sales Navigator", "Networking"];
+const PRIO_DEFAULTS = ["High", "Medium", "Low"];
+const REV_BANDS = [["lt10", "Under $10M", 0, 1e7], ["10-50", "$10M–$50M", 1e7, 5e7], ["50-250", "$50M–$250M", 5e7, 2.5e8], ["250+", "$250M and up", 2.5e8, Infinity]];
+// Tim: red bad, green best, yellow-orange in between, grey not started.
+function statusTone(s) {
+  const t = (s || "").toLowerCase().trim();
+  if (!t) return "";
+  if (/no\s*fit|\blost\b|\bdead\b|not interested|unsubscribed/.test(t)) return "red";
+  if (/closed\s*(deal|won)|\bwon\b|signed|\bclient\b/.test(t)) return "green";
+  if (/opportunit|meeting|proposal|call booked/.test(t)) return "orange";
+  if (/interest|replied|needs? new/.test(t)) return "yellow";
+  if (/ready|to contact|not contacted/.test(t)) return "grey";
+  if (/contact|connect|sent|follow/.test(t)) return "blue";
+  return "grey";
+}
+const isClosedFit = s => statusTone(s) === "red";
+const prioRank = s => { const t = (s || "").toLowerCase(); return !t ? 9 : /high|urgent|top|^1/.test(t) ? 0 : /med|^2/.test(t) ? 1 : /low|^3/.test(t) ? 2 : 5; };
+function sheetDate(s) {
+  s = (s || "").trim(); if (!s) return null;
+  const m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
+  if (m) { let y = +m[3]; if (y < 100) y += 2000; const d = new Date(y, +m[1] - 1, +m[2]); return isNaN(d) ? null : d.getTime(); }
+  const t = Date.parse(s); return isNaN(t) ? null : t;
+}
+/** Every sheet row of these leads, as people (a company with nobody on it is one row of its own). */
+function allPersons(list) {
+  const out = [];
+  for (const l of list) {
+    const lc = (l.facts && l.facts.country) || "";
+    if (l.contacts.length) l.contacts.forEach((c, i) => out.push({ key: "c" + c.id, c, l, i, row: c.row || {}, country: (c.facts && c.facts.country) || lc }));
+    else out.push({ key: "l" + l.id, c: null, l, i: 0, row: l.row || {}, country: lc });
+  }
+  return out;
+}
+const PCOL = {
+  company: { label: "Company", v: p => (p.l.company || "").toLowerCase() },
+  type: { label: "Type of games", v: p => (p.l.projectType || "").toLowerCase() || null },
+  name: { label: "Name", v: p => ((p.c && p.c.name) || "").toLowerCase() || null },
+  title: { label: "Position", v: p => ((p.c && p.c.title) || "").toLowerCase() || null },
+  priority: { label: "Priority", v: p => { const r = prioRank(p.row.priority); return r === 9 ? null : r; }, flip: true },
+  status: { label: "Outreach status", v: p => (p.row.status || "").toLowerCase() || null },
+  through: { label: "Contacted through", v: p => (p.row.through || "").toLowerCase() || null },
+  firstLead: { label: "First lead", v: p => sheetDate(p.row.firstLead) },
+  lastContacted: { label: "Last contacted", v: p => sheetDate(p.row.lastContacted) },
+  revenue: { label: "Revenue", v: p => (p.l.facts && p.l.facts.revenue) ? +p.l.facts.revenue : null },
+};
+function personPasses(p, q, coHit) {
+  const r = p.row, ost = fPick("ostat");
+  // Closed/no fit stays in the sheet and out of sight, unless asked for (Tim).
+  if (isClosedFit(r.status) && !(ost.v.some(v => isClosedFit(v)) && !ost.x)) return false;
+  const eq = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+  if (!fPass("ostat", v => v === "none" ? !r.status : eq(r.status, v))) return false;
+  if (!fPass("prio", v => v === "none" ? !r.priority : eq(r.priority, v))) return false;
+  if (!fPass("country", v => v === "none" ? !p.country : eq(p.country, v))) return false;
+  const rev = p.l.facts && p.l.facts.revenue ? +p.l.facts.revenue : null;
+  if (!fPass("rev", v => { if (v === "none") return rev == null; const b = REV_BANDS.find(x => x[0] === v); return b && rev != null && rev >= b[2] && rev < b[3]; })) return false;
+  if (!fPass("site", v => v === "has" ? !!(p.l.website || "").trim() : !(p.l.website || "").trim())) return false;
+  if (q && !coHit && p.c && ![p.c.name, p.c.title, p.c.email].join(" ").toLowerCase().includes(q)) return false;
+  return true;
+}
+const LI_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg>`;
+const MAIL_SVG = `<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2.4V17h16V7.4l-8 5.2-8-5.2zM5.3 7l6.7 4.35L18.7 7H5.3z"/></svg>`;
+function liIcon(url, who) {
+  const h = safeUrl(url);
+  return h ? `<a class="pico li on" href="${esc(h)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(who)}’s LinkedIn">${LI_SVG}</a>` : `<span class="pico li" title="No LinkedIn yet">${LI_SVG}</span>`;
+}
+function mailIcon(c) {
+  if (!c || !c.email) return `<span class="pico mail" title="No email yet">${MAIL_SVG}</span>`;
+  const st = (c.facts && c.facts.emailStatus) || "";
+  return `<button type="button" class="pico mail on" data-copy="${esc(c.email)}" title="${esc(c.email)}${st ? " · " + esc(st) : ""} (click to copy)" aria-label="Copy ${esc(c.email)}">${MAIL_SVG}</button>`;
+}
+const statusPill = s => s ? `<span class="ost t-${statusTone(s)}">${esc(s)}</span>` : `<span class="muted">—</span>`;
+const cellTxt = v => v ? esc(v) : `<span class="muted">—</span>`;
+
 function renderProspects() {
-  const list = sortList(applyFilters(leads).filter(l => l.stage === "contacted"), "prospects");
-  if (!list.length) {
-    $("#view").innerHTML = activeFilterCount() ? outreachHtml() + noMatch("prospects")
-      : outreachHtml() + `<div class="empty"><h2>No prospects waiting</h2><p>Every company you reach out to starts here as Contacted, with all the people you emailed listed under it. Import an outreach list or add one by hand.</p>${writable() ? `<div class="crm-actions"><button type="button" class="btn primary" data-act="import">Import CSV</button><button type="button" class="btn" data-act="new">+ Add a lead</button></div>` : ""}</div>`;
+  const leadsP = sortCompanies(applyFilters(leads).filter(l => l.stage === "contacted"));
+  if (!leads.some(l => l.stage === "contacted")) {
+    $("#view").innerHTML = outreachHtml() + `<div class="empty"><h2>No prospects waiting</h2><p>Every company you reach out to starts here as Contacted, with all the people you emailed listed under it. Import an outreach list or add one by hand.</p>${writable() ? `<div class="crm-actions"><button type="button" class="btn primary" data-act="import">Import CSV</button><button type="button" class="btn" data-act="new">+ Add a lead</button></div>` : ""}</div>`;
+    pShown = [];
     return;
   }
-  const w = writable(), s = sorts.prospects, emails = emailsOf(list), nC = list.reduce((n, l) => n + l.contacts.length, 0);
-  const th = (k, label) => COL[k] ? `<th aria-sort="${s.key === k ? (s.dir === "asc" ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${label}${s.key === k ? (s.dir === "asc" ? " ↑" : " ↓") : ""}</button></th>` : `<th>${label}</th>`;
-  const allSel = list.every(l => selected.has(l.id));
-  const head = `<tr>${w ? `<th class="sel"><input type="checkbox" data-sel-all="prospects" ${allSel ? "checked" : ""} aria-label="Select all shown"></th>` : ""}${th("grade", "Grade")}${th("company", "Client / contact")}${th("_r", "Role")}${th("_e", "Email")}${th("_p", "Phone")}${th("touch", "Last touch")}${th("followUp", "Follow-up")}${th("type", "Project type")}${th("owner", "Owner")}${th("stage", "Status")}</tr>`;
-  const selCell = l => w ? `<td class="sel"><input type="checkbox" data-sel="${esc(l.id)}" ${selected.has(l.id) ? "checked" : ""} aria-label="Select ${esc(l.company)}"></td>` : "";
-  const body = list.map(l => {
-    const f = l.facts;
-    const co = `<tr class="co-row ${selected.has(l.id) ? "is-sel" : ""}" data-id="${esc(l.id)}" tabindex="0">${selCell(l)}
-      <td class="gcell">${gradeChip(f)}</td>
-      <td colspan="4"><span class="co">${esc(l.company || "Untitled lead")}</span> <span class="small muted">· ${l.contacts.length} contact${l.contacts.length === 1 ? "" : "s"}</span>${f && f.linkedin ? " " + liLink(f.linkedin) : ""} ${busyChip(leadJobs(l.id).filter(j => !j.contactId))}
-        ${f ? `<div class="facts">${factChips(f)}</div>` : ""}${f && f.gradeSummary ? `<div class="gline small">${esc(f.gradeSummary)}</div>` : ""}</td>
-      <td>${COL.touch.cell(l)}</td><td>${COL.followUp.cell(l)}</td><td>${COL.type.cell(l)}</td><td>${COL.owner.cell(l)}</td><td>${stageCell(l)}</td></tr>`;
-    const cs = l.contacts.length ? l.contacts.map((c, i) => { const cf = c.facts || {}, ph = bestPhone(c), more = [cf.mobilePhone && cf.mobilePhone !== ph ? "Mobile " + cf.mobilePhone : "", cf.directPhone && cf.directPhone !== ph ? "Direct " + cf.directPhone : "", cf.corporatePhone && cf.corporatePhone !== ph ? "Office " + cf.corporatePhone : ""].filter(Boolean);
-      return `<tr class="ct-row" data-id="${esc(l.id)}">${w ? `<td class="sel"></td>` : ""}<td></td>
-      <td class="ct-name">${esc(c.name || "—")} ${cf.linkedin ? liLink(cf.linkedin) : ""} <span class="cchip">${esc(c.channel)}</span>${i === 0 && l.contacts.length > 1 ? ` <span class="cchip">Primary</span>` : ""} ${jobChip(c)} ${busyChip(contactJobs(c.id))}</td><td class="small">${esc(c.title || "—")}${cf.seniority ? `<div class="muted">${esc(cf.seniority)}</div>` : ""}</td>
-      <td class="nowrap">${c.email ? `<span class="copyable">${esc(c.email)}</span>${/^verified$/i.test(cf.emailStatus || "") ? `<span class="ok-mark" title="Verified by Apollo">✓</span>` : ""}<button type="button" class="btn sm link" data-copy="${esc(c.email)}" aria-label="Copy ${esc(c.email)}">Copy</button>` : `<span class="muted">—</span>`}</td>
-      <td class="small nowrap"${more.length ? ` title="${esc(more.join("\n"))}"` : ""}>${esc(ph || "—")}${more.length ? ` <span class="muted">+${more.length}</span>` : ""}</td><td class="small muted">${esc(c.lastContactAt ? ago(c.lastContactAt) : "—")}</td><td colspan="4"></td></tr>`; }).join("")
-      : `<tr class="ct-row" data-id="${esc(l.id)}">${w ? `<td class="sel"></td>` : ""}<td colspan="10" class="ct-name small muted">No contacts yet. Open the lead to add people.</td></tr>`;
-    return `<tbody class="co-group">${co}${cs}</tbody>`;
+  const w = writable(), s = sorts.prospects, q = filters.q.trim().toLowerCase();
+  let hiddenClosed = 0;
+  const groups = [];
+  for (const l of leadsP) {
+    const coHit = !q || [l.company, l.projectType, (l.tags || []).join(" ")].join(" ").toLowerCase().includes(q);
+    const ps = allPersons([l]).filter(p => {
+      const ok = personPasses(p, q, coHit);
+      if (!ok && isClosedFit(p.row.status) && personPasses(Object.assign({}, p, { row: Object.assign({}, p.row, { status: "" }) }), q, coHit) && !fPick("ostat").v.length) hiddenClosed++;
+      return ok;
+    });
+    if (ps.length) groups.push({ l, ps: sortPersons(ps) });
+  }
+  pShown = groups.flatMap(g => g.ps);
+  if (!pShown.length) { pShown = []; $("#view").innerHTML = outreachHtml() + noMatch("prospects"); return; }
+  const th = (k, cls) => `<th class="${cls || ""}" aria-sort="${s.key === k ? (s.dir === "asc" ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${PCOL[k].label}${s.key === k ? (s.dir === "asc" ? " ↑" : " ↓") : ""}</button></th>`;
+  const allSel = pShown.every(p => psel.has(p.key));
+  const head = `<tr>${w ? `<th class="sel"><input type="checkbox" data-psel-all="1" ${allSel ? "checked" : ""} aria-label="Select everyone shown"></th>` : ""}${th("company")}${th("type")}${th("name")}${th("title")}<th class="ic">LinkedIn</th><th class="ic">Email</th>${th("priority")}${th("status")}${th("through")}${th("firstLead")}${th("lastContacted")}${th("revenue", "r")}</tr>`;
+  const body = groups.map(({ l, ps }) => {
+    const f = l.facts, n = l.contacts.length, coSel = ps.every(p => psel.has(p.key));
+    const co = `<tr class="co-row" data-id="${esc(l.id)}" tabindex="0">${w ? `<td class="sel"><input type="checkbox" data-psel-co="${esc(l.id)}" ${coSel ? "checked" : ""} aria-label="Select everyone at ${esc(l.company)}"></td>` : ""}
+      <td class="co-cell"><span class="co">${esc(l.company || "Untitled lead")}</span> ${f && f.grade ? gradeChip(f) : ""} <span class="small muted">${n ? `${n} ${n === 1 ? "person" : "people"}` : "nobody yet"}</span>${l.website ? ` <a class="small co-site" href="${esc(safeUrl(/^https?:/i.test(l.website) ? l.website : "https://" + l.website) || "#")}" target="_blank" rel="noopener noreferrer" title="${esc(l.website)}">site ↗</a>` : ""} ${busyChip(leadJobs(l.id).filter(j => !j.contactId))}</td>
+      <td class="small">${cellTxt(l.projectType)}</td><td colspan="9"></td><td class="r small nowrap">${f && f.revenue ? esc(compactUsd(f.revenue)) : `<span class="muted">—</span>`}</td></tr>`;
+    const rows = ps.map(p => {
+      const c = p.c, r = p.row, nm = c ? (c.name || c.email || "—") : "Nobody yet";
+      return `<tr class="ct-row p-row ${psel.has(p.key) ? "is-sel" : ""} ${isClosedFit(r.status) ? "is-closed" : ""}" data-person="${esc(p.key)}" tabindex="0">${w ? `<td class="sel"><input type="checkbox" data-psel="${esc(p.key)}" ${psel.has(p.key) ? "checked" : ""} aria-label="Select ${esc(nm)}"></td>` : ""}
+        <td></td><td></td>
+        <td class="ct-name"><span class="pname">${esc(nm)}</span>${c && p.i === 0 && n > 1 ? ` <span class="cchip">Primary</span>` : ""} ${c ? jobChip(c) : ""} ${c ? busyChip(contactJobs(c.id)) : ""}</td>
+        <td class="small">${cellTxt(c && c.title)}</td>
+        <td class="ic">${c ? liIcon(c.facts && c.facts.linkedin, nm) : ""}</td><td class="ic">${c ? mailIcon(c) : ""}</td>
+        <td class="small">${cellTxt(r.priority)}</td><td>${statusPill(r.status)}</td><td class="small">${cellTxt(r.through)}</td>
+        <td class="small nowrap">${cellTxt(r.firstLead)}</td><td class="small nowrap">${cellTxt(r.lastContacted)}</td><td></td></tr>`;
+    }).join("");
+    return `<tbody class="co-group">${co}${rows}</tbody>`;
   }).join("");
-  $("#view").innerHTML = outreachHtml() + bulkHtml() + `<div class="tbl-tools"><span class="small muted">${list.length} compan${list.length === 1 ? "y" : "ies"} · ${nC} contact${nC === 1 ? "" : "s"}</span>${emails.length ? `<button type="button" class="btn sm" data-act="copy-shown">Copy ${emails.length} email${emails.length === 1 ? "" : "s"}</button>` : ""}</div><div class="crm-scroll"><table class="grouped"><thead>${head}</thead>${body}</table></div>`;
+  const emails = [...new Set(pShown.map(p => p.c && p.c.email).filter(Boolean))];
+  const ost = fPick("ostat"), closedShown = pShown.filter(p => p.c && isClosedFit(p.row.status));
+  const tools = `<div class="tbl-tools"><span class="small muted">${pShown.length} ${pShown.length === 1 ? "person" : "people"} at ${groups.length} compan${groups.length === 1 ? "y" : "ies"}</span>
+    ${emails.length ? `<button type="button" class="btn sm" data-act="copy-shown-p">Copy ${emails.length} email${emails.length === 1 ? "" : "s"}</button>` : ""}
+    ${hiddenClosed && !ost.v.length ? `<span class="small muted">${hiddenClosed} Closed/no fit hidden</span><button type="button" class="btn sm link" data-act="show-closed">Show them</button>` : ""}
+    ${closedShown.length && w && factsReady() ? `<button type="button" class="btn sm ai" data-act="closed-jobcheck" title="Tim, 2026-12-23: have they moved to another company? Apollo, about 1 credit a person">Check where these ${closedShown.length} are now</button>` : ""}</div>`;
+  $("#view").innerHTML = outreachHtml() + pBulkHtml() + tools + `<div class="crm-scroll"><table class="grouped people"><thead>${head}</thead>${body}</table></div>`;
 }
+/** People in a company, by the chosen column (blanks last). */
+function sortPersons(ps) {
+  const s = sorts.prospects, c = PCOL[s.key] || PCOL.company, dir = (s.dir === "asc" ? 1 : -1) * (c.flip ? -1 : 1);
+  if (!PCOL[s.key] || s.key === "company" || s.key === "type" || s.key === "revenue") return ps;
+  return ps.slice().sort((a, b) => { const x = c.v(a), y = c.v(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
+}
+/** Companies by the chosen column: a person column ranks a company by its best person. */
+function sortCompanies(list) {
+  const s = sorts.prospects, c = PCOL[s.key] || PCOL.company, dir = (s.dir === "asc" ? 1 : -1) * (c.flip ? -1 : 1);
+  const key = l => { const vs = allPersons([l]).map(c.v).filter(v => v != null); if (!vs.length) return null; return vs.reduce((a, b) => (dir > 0 ? (b < a ? b : a) : (b > a ? b : a))); };
+  const k = new Map(list.map(l => [l.id, key(l)]));
+  return list.slice().sort((a, b) => { const x = k.get(a.id), y = k.get(b.id); if (x == null && y == null) return (a.company || "").localeCompare(b.company || ""); if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
+}
+function pBulkHtml() {
+  if (!writable() || !psel.size) return "";
+  const n = psel.size, sel = pSelected(), nc = sel.filter(p => p.c).length;
+  const opts = [...new Set([...OSTAT_DEFAULTS, ...allPersons(leads).map(p => p.row.status).filter(Boolean)])];
+  return `<div class="bulk"><strong>${n} selected</strong>
+    <label class="small">Outreach status <input id="pbulk-status" list="dl-ostat" value="${esc(pBulkStatus)}" placeholder="e.g. Contacted" size="16"></label><button type="button" class="btn sm" data-act="pbulk-status">Set</button>
+    <datalist id="dl-ostat">${opts.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
+    ${nc ? `<button type="button" class="btn sm" data-act="pbulk-copy">Copy emails</button>` : ""}
+    ${factsReady() ? `<span class="bulk-ai">${nc ? `<button type="button" class="btn sm ai" data-act="pbulk-enrich" title="Apollo fills their email, LinkedIn and real name (about 1 credit a person)">Fill ${nc} from Apollo</button><label class="small" title="Mobile numbers cost about 8 more Apollo credits each"><input type="checkbox" id="bulk-phones" ${bulkPhones ? "checked" : ""}> incl. mobiles</label><button type="button" class="btn sm ai" data-act="pbulk-jobcheck" title="Apollo says whether each person still works there (about 1 credit a person)">Check jobs</button>` : ""}<button type="button" class="btn sm ai" data-act="pbulk-grade" title="Claude searches the web for each of their companies and grades it">Grade their companies</button></span>` : ""}
+    <span class="sp"></span><button type="button" class="btn sm link" data-act="pbulk-clear">Clear selection</button></div>`;
+}
+const pSelected = () => allPersons(leads).filter(p => psel.has(p.key));
+const findPerson = key => allPersons(leads).find(p => p.key === key) || null;
+
+/* ---------- one person's detail (Tim: "we should have a notes section… if you click on someone's name") ---------- */
+function openPerson(key) { const p = findPerson(key); if (!p) return; pd = { key }; renderPerson(); setTimeout(() => $("#pd-first")?.focus(), 0); }
+function closePerson() { if (pd && pd.busy) return; pd = null; $("#modal-root").innerHTML = ""; }
+function renderPerson() {
+  const root = $("#modal-root");
+  if (!pd) { root.innerHTML = ""; return; }
+  const p = findPerson(pd.key);
+  if (!p) { closePerson(); return; }
+  const c = p.c, l = p.l, r = p.row, cf = (c && c.facts) || {}, w = writable(), ro = w ? "" : "readonly", rowsOk = !!(research && research.rows);
+  const list = (id, vals) => `<datalist id="${id}">${[...new Set(vals.filter(Boolean))].map(v => `<option value="${esc(v)}">`).join("")}</datalist>`;
+  const all = allPersons(leads);
+  const fld = (id, label, val, attrs) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" value="${esc(val || "")}" ${ro} ${attrs || ""}></div>`;
+  const team = Object.values(people).map(x => x && x.name).filter(Boolean);
+  const contact = c ? `<div class="sec"><h4>Contact</h4><div class="pd-grid">
+      ${fld("pd-first", "Name", c.name)}${fld("pd-title", "Position", c.title)}
+      ${fld("pd-email", "Email", c.email, 'type="email" autocomplete="off"')}${fld("pd-li", "LinkedIn", cf.linkedin, 'placeholder="https://www.linkedin.com/in/…"')}
+      ${fld("pd-phone", "Phone", c.phone)}${fld("pd-mobile", "Mobile", cf.mobilePhone)}
+      ${fld("pd-direct", "Direct phone", cf.directPhone)}${fld("pd-office", "Office phone", cf.corporatePhone)}
+      ${fld("pd-country", "Country", cf.country)}${fld("pd-city", "City", cf.city)}
+      ${fld("pd-estatus", "Email status", cf.emailStatus, 'list="dl-estatus"')}</div>${list("dl-estatus", ["verified", "unverified", "likely to engage", "unavailable", ...all.map(x => x.c && x.c.facts && x.c.facts.emailStatus)])}
+      ${cf.seniority || cf.department || cf.enrichedAt ? `<p class="small muted">${esc([cf.seniority, cf.department, cf.enrichedAt ? "filled from Apollo " + ago(cf.enrichedAt) : ""].filter(Boolean).join(" · "))}</p>` : ""}
+      ${jobChip(c) ? `<p>${jobChip(c)}</p>` : ""}</div>` : `<p class="small muted">Nobody at ${esc(l.company)} yet: these are the company row's own columns in the sheet.</p>`;
+  const outreach = `<div class="sec"><h4>Outreach</h4>${rowsOk ? "" : `<p class="small bad">Priority, status, dates and notes need database update 120. An administrator can apply it from Migrations.</p>`}<div class="pd-grid">
+      ${fld("pd-prio", "Priority", r.priority, 'list="dl-prio"')}${fld("pd-status", "Outreach status", r.status, 'list="dl-ostat2"')}
+      ${fld("pd-through", "Contacted through", r.through, 'list="dl-through"')}${fld("pd-by", "Contacted by (owner)", r.contactedBy, 'list="dl-by"')}
+      ${fld("pd-firstlead", "Date of first lead", r.firstLead, 'placeholder="3/14/2025"')}${fld("pd-lastc", "Date last contacted", r.lastContacted, 'placeholder="3/14/2025"')}</div>
+      <div class="field"><label for="pd-notes">Other notes</label><textarea id="pd-notes" rows="5" ${ro}>${esc(r.notes || "")}</textarea></div>
+      ${list("dl-prio", [...PRIO_DEFAULTS, ...all.map(x => x.row.priority)])}${list("dl-ostat2", [...OSTAT_DEFAULTS, ...all.map(x => x.row.status)])}
+      ${list("dl-through", [...THROUGH_DEFAULTS, ...all.map(x => x.row.through)])}${list("dl-by", [...team, ...all.map(x => x.row.contactedBy)])}</div>`;
+  const scroll = root.querySelector(".d-body")?.scrollTop || 0;
+  root.innerHTML = `<div class="scrim" data-act="pd-close"></div><div class="crm-modal pd-modal" role="dialog" aria-modal="true" aria-labelledby="pd-h">
+    <div class="d-head"><div><h2 id="pd-h">${esc(c ? (c.name || c.email || "Unnamed") : l.company)}</h2><div class="small muted">${esc([c && c.title, l.company, l.projectType].filter(Boolean).join(" · "))}</div></div><button type="button" class="x" data-act="pd-close" aria-label="Close">×</button></div>
+    <div class="d-body">${contact}${outreach}${pd.error ? `<p class="bad small" role="alert">${esc(pd.error)}</p>` : ""}</div>
+    <div class="d-foot"><button type="button" class="btn" data-act="pd-company">Open ${esc(l.company || "company")}</button><span class="sp"></span><span class="small muted">${research && research.sheet && research.sheet.configured ? "Saving also updates their row in the sheet." : ""}</span>
+      <button type="button" class="btn" data-act="pd-close">${w ? "Cancel" : "Close"}</button>${w ? `<button type="button" class="btn primary" data-act="pd-save" ${pd.busy ? "disabled" : ""}>${pd.busy ? "Saving…" : "Save"}</button>` : ""}</div></div>`;
+  const b = root.querySelector(".d-body"); if (b) b.scrollTop = scroll;
+}
+async function savePerson() {
+  const p = pd && findPerson(pd.key); if (!p || !writable()) return;
+  const v = id => ($("#" + id) ? $("#" + id).value : undefined);
+  const person = { row: { priority: v("pd-prio"), status: v("pd-status"), through: v("pd-through"), contactedBy: v("pd-by"), firstLead: v("pd-firstlead"), lastContacted: v("pd-lastc"), notes: v("pd-notes") } };
+  if (!(research && research.rows)) delete person.row;
+  if (p.c) {
+    person.contact = { name: v("pd-first"), title: v("pd-title"), email: v("pd-email"), phone: v("pd-phone") };
+    person.facts = { linkedin: v("pd-li"), mobilePhone: v("pd-mobile"), directPhone: v("pd-direct"), corporatePhone: v("pd-office"), country: v("pd-country"), city: v("pd-city"), emailStatus: v("pd-estatus") };
+  }
+  pd.busy = true; pd.error = ""; renderPerson();
+  try {
+    const r = await api("person_save", { contactId: p.c ? p.c.id : 0, leadId: p.l.id, person });
+    pd = null; $("#modal-root").innerHTML = ""; toast(r.message);
+    await reload();
+    if (r.message === "Saved" && research && research.sheet && research.sheet.configured) await syncSheet(true);
+  } catch (e) { if (pd) { pd.busy = false; pd.error = e.message; renderPerson(); } }
+}
+async function pBulkStatusSet() {
+  const st = ($("#pbulk-status")?.value || "").trim(); pBulkStatus = st;
+  if (!st) { toast("Type the outreach status to set."); return; }
+  const keys = [...psel];
+  const r = await save("people_status", { keys, status: st });
+  if (r) { psel.clear(); render(); if (research && research.sheet && research.sheet.configured) await syncSheet(true); }
+}
+
 function renderFollowups() {
   const open = applyFilters(leads).filter(l => OPEN.has(l.stage));
   const groups = [
@@ -1332,6 +1547,7 @@ ROOT.addEventListener("click", async e => {
   if (!t) {
     const card = e.target.closest(".pcard[data-pid]"); if (card && !e.target.closest(INTERACTIVE)) { openProposal(card.dataset.pid); return; }
     const qtr = e.target.closest("tr[data-qid]"); if (qtr && !e.target.closest(INTERACTIVE)) { openQuote(qtr.dataset.qid); return; }
+    const pr = e.target.closest("tr[data-person]"); if (pr && !e.target.closest(INTERACTIVE)) { openPerson(pr.dataset.person); return; }
     const tr = e.target.closest("tbody tr[data-id],tbody tr[data-client]");
     if (tr && !e.target.closest(INTERACTIVE) && !tr.closest(".preview")) tr.dataset.client ? openClient(tr.dataset.client) : openDrawer(tr.dataset.id);
     return;
@@ -1392,10 +1608,22 @@ ROOT.addEventListener("click", async e => {
     case "sheet-sync": await syncSheet(false); break;
     case "find": openFind(); break;
     case "fl-close": closeFind(); break;
+    case "pd-close": closePerson(); break;
+    case "pd-save": await savePerson(); break;
+    case "pd-company": { const p = pd && findPerson(pd.key); closePerson(); if (p) openDrawer(p.l.id); break; }
+    case "pbulk-clear": psel.clear(); render(); break;
+    case "pbulk-copy": { const em = [...new Set(pSelected().map(p => p.c && p.c.email).filter(Boolean))]; if (!em.length) { toast("The selected people have no emails saved."); break; } copyText(em.join(", "), `Copied ${em.length} email${em.length === 1 ? "" : "s"}`); break; }
+    case "copy-shown-p": { const em = [...new Set(pShown.map(p => p.c && p.c.email).filter(Boolean))]; copyText(em.join(", "), `Copied ${em.length} email${em.length === 1 ? "" : "s"}`); break; }
+    case "pbulk-enrich": case "pbulk-jobcheck": { const ids = pSelected().filter(p => p.c).map(p => p.c.id); psel.clear(); await queueJobs(act.slice(6), [], ids); break; }
+    case "pbulk-grade": { const ids = [...new Set(pSelected().map(p => p.l.id))]; psel.clear(); await queueJobs("grade", ids); break; }
+    case "pbulk-status": await pBulkStatusSet(); break;
+    case "show-closed": { const vals = [...new Set(allPersons(leads).map(p => p.row.status).filter(isClosedFit))]; setFilter("ostat", { v: vals.length ? vals : ["Closed/no fit"], x: false }); break; }
+    case "closed-jobcheck": { const ids = pShown.filter(p => p.c && isClosedFit(p.row.status)).map(p => p.c.id); await queueJobs("jobcheck", [], ids); break; }
     case "fl-suggest": await flSuggest(); break;
     case "fl-search": flRead(); fl.picked.clear(); await flSearch(1); break;
     case "fl-prev": case "fl-next": await flSearch(fl.page + (act === "fl-next" ? 1 : -1)); break;
     case "fl-add": await flAdd(); break;
+    case "fl-loosen": { flRead(); const k = t.dataset.v; if (k === "strictTitles") fl.filters.strictTitles = false; else if (k === "keywords") fl.filters.keywords = ""; else fl.filters[k] = []; fl.picked.clear(); await flSearch(1); break; }
     case "fl-sen": case "fl-size": { flRead(); const k = act === "fl-sen" ? "seniorities" : "sizes", a = fl.filters[k], v = t.dataset.v; fl.filters[k] = a.includes(v) ? a.filter(x => x !== v) : [...a, v]; renderFind(); break; }
     case "imp-close": closeImport(); break;
     case "imp-done": imp = null; renderImport(); break;
@@ -1426,10 +1654,13 @@ ROOT.addEventListener("change", e => {
     setFilter(id.slice(4), s.values.length || s.exclude ? { v: s.values, x: s.exclude } : "");
     return;
   }
-  if (["flt-stage", "flt-type", "flt-source", "flt-owner", "flt-due", "flt-grade"].includes(id)) { setFilter(id.slice(4), el.value); return; }
+  if (["flt-stage", "flt-type", "flt-source", "flt-owner", "flt-due", "flt-grade", "flt-ostat", "flt-prio", "flt-country", "flt-rev", "flt-site"].includes(id)) { setFilter(id.slice(4), el.value); return; }
   if (id === "f-stage") updateWeighted();
   if (el.dataset.stageFor) { moveStage(el.dataset.stageFor, el.value); return; }
   if (el.dataset.sel) { el.checked ? selected.add(el.dataset.sel) : selected.delete(el.dataset.sel); bulkConfirm = false; render(); return; }
+  if (el.dataset.psel) { el.checked ? psel.add(el.dataset.psel) : psel.delete(el.dataset.psel); render(); return; }
+  if (el.dataset.pselCo) { pShown.filter(p => p.l.id === el.dataset.pselCo).forEach(p => el.checked ? psel.add(p.key) : psel.delete(p.key)); render(); return; }
+  if (el.dataset.pselAll) { pShown.forEach(p => el.checked ? psel.add(p.key) : psel.delete(p.key)); render(); return; }
   if (el.dataset.selAll) {
     const v = el.dataset.selAll, shown = applyFilters(leads).filter(l => v === "prospects" ? l.stage === "contacted" : l.stage !== "contacted" && (v !== "pipeline" || !collapsed.has(l.stage)));
     shown.forEach(l => el.checked ? selected.add(l.id) : selected.delete(l.id)); bulkConfirm = false; render(); return;
@@ -1452,11 +1683,12 @@ ROOT.addEventListener("change", e => {
   if (id === "imp-file" && el.files[0]) { const f = el.files[0]; readFileText(f).then(t => loadImportText(t, f.name)); }
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { if (fl) closeFind(); else if (imp) closeImport(); else if (drawer) { if (drawer.picking) { drawer.picking = false; renderOwner(); } else closeDrawer(); } }
+  if (e.key === "Escape") { if (pd) closePerson(); else if (fl) closeFind(); else if (imp) closeImport(); else if (drawer) { if (drawer.picking) { drawer.picking = false; renderOwner(); } else closeDrawer(); } }
   if (!ROOT.contains(e.target)) return;
   if (e.key === "Enter" && e.target.matches(".pcard[data-pid]")) { e.preventDefault(); openProposal(e.target.dataset.pid); return; }
   if (e.key === "Enter" && e.target.matches("tr[data-qid]")) { e.preventDefault(); openQuote(e.target.dataset.qid); return; }
   if (e.key === "Enter" && e.target.matches("[data-open-p],[data-open-q]")) { e.preventDefault(); e.target.dataset.openP ? openProposal(e.target.dataset.openP) : openQuote(e.target.dataset.openQ); return; }
+  if (e.key === "Enter" && e.target.matches("tr[data-person]")) { e.preventDefault(); openPerson(e.target.dataset.person); return; }
   if (e.key === "Enter" && e.target.matches("tbody tr[data-client]")) { e.preventDefault(); openClient(e.target.dataset.client); return; }
   if (e.key === "Enter" && e.target.matches("tbody tr[data-id],[data-open]")) { e.preventDefault(); openDrawer(e.target.dataset.id || e.target.dataset.open); }
   if (e.key === "Enter" && e.target.id === "a-text" && (e.metaKey || e.ctrlKey)) logActivity();
