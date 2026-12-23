@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-23 — The leads sheet sync reads the GAMES tab as it is *(no migration)*
+
+David's main list is the GAMES tab of the outreach sheet, with its own headings. The sync now recognises them (Company, Name, Position, Contact Linkedin, Contact Email, Type of games, Company website, Company main phone, Email status (Apollo), Employees and Annual revenue (Apollo est.), City, Country) as well as Apollo's, and leaves the studio's own columns (Priority, Outreach status, Contacted through/by, dates, notes, CLAUDE NOTES) alone. A row with only a company becomes a Prospect with no contacts (Anima ID `L…`), and a name typed into it later becomes its first contact. A Phone column is added so Apollo's numbers show in the sheet. When the sheet isn't connected, Commercial now says why on screen rather than in a tooltip. `includes/crm_sheet.php`, `assets/commercial.js`, `docs/LEADS_SETUP.md`.
+
 ## 2026-12-22 — Commercial: Apollo leads, the leads sheet both ways, Claude grading, Apollo fill-in and job checks *(migration 118)*
 
 David: "We go to apollo, create a list or filters, export and get a CSV ... It appends it to the spreadsheet but it also displays all the same leads in commercial ... We can either modify the spreadsheet or the data from the Commercial tab, they should sync", then grade the leads with Claude, fill missing phones and emails from Apollo, and check who has changed company.

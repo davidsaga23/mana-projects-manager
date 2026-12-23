@@ -55,30 +55,40 @@ require_once __DIR__ . '/google_sheets.php';
  * The columns the sync knows. h: the heading (Apollo's own wording), lvl:
  * lead or contact, src: where the value lives, t: type for comparing, out:
  * Anima writes it and never reads it back. 'Name' is First Name + Last Name.
+ *
+ * a: other headings that mean the same column. The studio's own sheet (the
+ * GAMES tab, kept by hand before Apollo) says Company, Name, Position, Contact
+ * Linkedin, Contact Email… (David, 2026-12-23: "main list is in GAMES tab").
+ * The sheet's own heading is used wherever it has one; h is the name the
+ * snapshot is kept under, and the heading a column gets when the sync adds it.
+ * opt: never added to a sheet that lacks it. add: added to any sheet that
+ * lacks it (on an empty tab every column without opt is added).
  */
 function crm_sheet_cols(): array {
     $L = 'lead'; $C = 'contact';
     return [
+        ['h' => 'Name', 'lvl' => $C, 'src' => 'name', 'f' => 'full', 't' => 's', 'opt' => true, 'a' => ['Full Name', 'Contact Name', 'Contact']],
         ['h' => 'First Name', 'lvl' => $C, 'src' => 'name', 'f' => 'first', 't' => 's'],
         ['h' => 'Last Name', 'lvl' => $C, 'src' => 'name', 'f' => 'last', 't' => 's'],
-        ['h' => 'Title', 'lvl' => $C, 'src' => 'c', 'f' => 'title', 't' => 's:255'],
-        ['h' => 'Company Name', 'lvl' => $L, 'src' => 'lead', 'f' => 'company', 't' => 's:255'],
-        ['h' => 'Email', 'lvl' => $C, 'src' => 'c', 'f' => 'email', 't' => 's:255'],
-        ['h' => 'Email Status', 'lvl' => $C, 'src' => 'cf', 'f' => 'email_status', 't' => 's:30'],
-        ['h' => 'Phone', 'lvl' => $C, 'src' => 'c', 'f' => 'phone', 't' => 's:80', 'opt' => true],
+        ['h' => 'Title', 'lvl' => $C, 'src' => 'c', 'f' => 'title', 't' => 's:255', 'a' => ['Position', 'Job Title', 'Role']],
+        ['h' => 'Company Name', 'lvl' => $L, 'src' => 'lead', 'f' => 'company', 't' => 's:255', 'a' => ['Company', 'Client']],
+        ['h' => 'Type of games', 'lvl' => $L, 'src' => 'lead', 'f' => 'project_type', 't' => 's:255', 'opt' => true, 'a' => ['Project type', 'Type']],
+        ['h' => 'Email', 'lvl' => $C, 'src' => 'c', 'f' => 'email', 't' => 's:255', 'a' => ['Contact Email', 'Email Address']],
+        ['h' => 'Email Status', 'lvl' => $C, 'src' => 'cf', 'f' => 'email_status', 't' => 's:30', 'a' => ['Email status (Apollo)']],
+        ['h' => 'Phone', 'lvl' => $C, 'src' => 'c', 'f' => 'phone', 't' => 's:80', 'opt' => true, 'add' => true, 'a' => ['Contact Phone']],
         ['h' => 'Work Direct Phone', 'lvl' => $C, 'src' => 'cf', 'f' => 'direct_phone', 't' => 's:80'],
         ['h' => 'Mobile Phone', 'lvl' => $C, 'src' => 'cf', 'f' => 'mobile_phone', 't' => 's:80'],
-        ['h' => 'Corporate Phone', 'lvl' => $C, 'src' => 'cf', 'f' => 'corporate_phone', 't' => 's:80'],
+        ['h' => 'Corporate Phone', 'lvl' => $C, 'src' => 'cf', 'f' => 'corporate_phone', 't' => 's:80', 'a' => ['Company main phone', 'Company Phone']],
         ['h' => 'Seniority', 'lvl' => $C, 'src' => 'cf', 'f' => 'seniority', 't' => 's:60'],
         ['h' => 'Departments', 'lvl' => $C, 'src' => 'cf', 'f' => 'department', 't' => 's:160'],
-        ['h' => 'Person Linkedin Url', 'lvl' => $C, 'src' => 'cf', 'f' => 'linkedin_url', 't' => 's:255'],
+        ['h' => 'Person Linkedin Url', 'lvl' => $C, 'src' => 'cf', 'f' => 'linkedin_url', 't' => 's:255', 'a' => ['Contact Linkedin', 'LinkedIn', 'Linkedin Url']],
         ['h' => 'City', 'lvl' => $C, 'src' => 'cf', 'f' => 'city', 't' => 's:120'],
         ['h' => 'Country', 'lvl' => $C, 'src' => 'cf', 'f' => 'country', 't' => 's:80'],
-        ['h' => 'Website', 'lvl' => $L, 'src' => 'lead', 'f' => 'website', 't' => 's:255'],
+        ['h' => 'Website', 'lvl' => $L, 'src' => 'lead', 'f' => 'website', 't' => 's:255', 'a' => ['Company website']],
         ['h' => 'Company Linkedin Url', 'lvl' => $L, 'src' => 'lf', 'f' => 'linkedin_url', 't' => 's:255'],
-        ['h' => '# Employees', 'lvl' => $L, 'src' => 'lf', 'f' => 'employees', 't' => 'i'],
+        ['h' => '# Employees', 'lvl' => $L, 'src' => 'lf', 'f' => 'employees', 't' => 'i', 'a' => ['Employees (Apollo est.)', 'Employees']],
         ['h' => 'Industry', 'lvl' => $L, 'src' => 'lf', 'f' => 'industry', 't' => 's:120'],
-        ['h' => 'Annual Revenue', 'lvl' => $L, 'src' => 'lf', 'f' => 'annual_revenue', 't' => 'i'],
+        ['h' => 'Annual Revenue', 'lvl' => $L, 'src' => 'lf', 'f' => 'annual_revenue', 't' => 'i', 'a' => ['Annual revenue (Apollo est.)', 'Revenue']],
         ['h' => 'Total Funding', 'lvl' => $L, 'src' => 'lf', 'f' => 'total_funding', 't' => 'i'],
         ['h' => 'Latest Funding', 'lvl' => $L, 'src' => 'lf', 'f' => 'latest_funding', 't' => 's:60'],
         ['h' => 'Latest Funding Amount', 'lvl' => $L, 'src' => 'lf', 'f' => 'latest_funding_amount', 't' => 'i'],
@@ -154,9 +164,10 @@ function crm_sheet_anima(array $col, array $lead, array $lf, array $c, array $cf
         case 'c': return (string)($c[$col['f']] ?? '');
         case 'cf': return crm_sheet_norm($col['t'], $cf[$col['f']] ?? '');
         case 'stage': return crm_stage_label(crm_stage($lead['stage']));
-        case 'key': return (string)$c['id'];
+        case 'key': return isset($c['id']) ? (string)$c['id'] : 'L' . $lead['id'];
         case 'name':
-            $parts = preg_split('/\s+/', trim((string)$c['name']), 2);
+            if ($col['f'] === 'full') return trim((string)($c['name'] ?? ''));
+            $parts = preg_split('/\s+/', trim((string)($c['name'] ?? '')), 2);
             return $col['f'] === 'first' ? ($parts[0] ?? '') : ($parts[1] ?? '');
         case 'calc':
             if ($col['f'] === 'grade') return ($lf['grade'] ?? '') !== '' && $lf['grade'] !== null ? $lf['grade'] . ' · ' . (int)$lf['grade_score'] . '/100' : '';
@@ -244,8 +255,16 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
     foreach ($header as $i => $h) if ($h !== '' && !isset($at[$norm($h)])) $at[$norm($h)] = $i;
     $fresh = !array_filter($header, fn($h) => $h !== '');
     $newHeads = [];
+    $taken = [];
     foreach ($cols as $k => $col) {
-        $i = $at[$norm($col['h'])] ?? null;
+        $i = null;
+        foreach (array_merge([$col['h']], $col['a'] ?? []) as $h) {
+            $j = $at[$norm($h)] ?? null;
+            if ($j !== null && !isset($taken[$j])) { $i = $j; break; }
+        }
+        if ($i !== null) $taken[$i] = true;
+        // A sheet with a single Name column needs no First/Last Name columns added.
+        if ($i === null && !$fresh && $col['src'] === 'name') { $cols[$k]['i'] = null; continue; }
         if ($i === null && ($fresh ? empty($col['opt']) : !empty($col['add']))) {
             $i = count($header) + count($newHeads);
             $newHeads[$i] = $col['h'];
@@ -255,7 +274,12 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
     $cols = array_values(array_filter($cols, fn($c) => $c['i'] !== null));
     $keyCol = null;
     foreach ($cols as $c) if ($c['src'] === 'key') $keyCol = $c['i'];
-    $hasName = (bool)array_filter($cols, fn($c) => $c['src'] === 'name');
+    // A row's value for a column, by the column's canonical heading.
+    $get = function (array $row, string $h) use ($cols): string {
+        foreach ($cols as $c) if ($c['h'] === $h) return trim((string)($row[$c['i']] ?? ''));
+        return '';
+    };
+    $rowName = fn(array $row) => $get($row, 'Name') !== '' ? $get($row, 'Name') : trim($get($row, 'First Name') . ' ' . $get($row, 'Last Name'));
     $width = max(count($header) + count($newHeads), 1);
 
     // ---- Anima's side -------------------------------------------------------------
@@ -274,7 +298,9 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
 
     // ---- the sheet's rows ----------------------------------------------------------
     $rows = [];      // contact id => sheet row index (0-based, 0 = headings)
+    $lrows = [];     // lead id => sheet row index, for a company row with nobody on it yet
     $unkeyed = [];   // sheet row index => cells, rows someone added in the sheet
+    $promote = [];   // sheet row index => lead id: a company row someone has since typed a person into
     $report = ['fromSheet' => 0, 'toSheet' => 0, 'clash' => 0, 'added' => 0, 'appended' => 0, 'goneSheet' => 0, 'goneAnima' => 0, 'twice' => 0, 'skipped' => 0];
     $cell = fn(array $row, int $i) => (string)($row[$i] ?? '');
     for ($r = 1, $n = count($values); $r < $n; $r++) {
@@ -282,6 +308,18 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
         if (!array_filter($row, fn($v) => trim((string)$v) !== '')) continue;
         $id = $keyCol !== null ? trim($cell($row, $keyCol)) : '';
         if ($id === '') { $unkeyed[$r] = $row; continue; }
+        // ⚠ A COMPANY ROW, nobody on it yet (David, 2026-12-23: rows such as
+        // "10:10 games" list only the company). Its Anima ID is L and the
+        // lead's id, and its snapshot is kept under minus the lead's id (a
+        // contact's is under its own id; ids are never negative).
+        if (preg_match('/^L(\d+)$/i', $id, $m)) {
+            $lid = (int)$m[1];
+            if (!isset($leads[$lid])) { $report['goneAnima']++; continue; }
+            if (isset($lrows[$lid]) || in_array($lid, $promote, true)) { $report['twice']++; continue; }
+            if ($rowName($row) !== '' || $get($row, 'Email') !== '') { $unkeyed[$r] = $row; $promote[$r] = $lid; continue; }
+            $lrows[$lid] = $r;
+            continue;
+        }
         if (!ctype_digit($id)) { $report['skipped']++; continue; }
         $cid = (int)$id;
         if (isset($rows[$cid])) { $report['twice']++; continue; }
@@ -299,6 +337,7 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
     // Company columns: decided once per lead over all its rows.
     $rowsByLead = [];
     foreach ($rows as $cid => $r) $rowsByLead[(int)$contacts[$cid]['lead_id']][$cid] = $r;
+    foreach ($lrows as $lid => $r) $rowsByLead[$lid][-$lid] = $r;
 
     foreach ($cols as $col) {
         if ($col['src'] === 'key') continue;
@@ -306,7 +345,7 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
             foreach ($rowsByLead as $lid => $members) {
                 $lead = $leads[$lid]; $lf = $lfs[$lid] ?? [];
                 $first = array_key_first($members);
-                $A = crm_sheet_norm($col['t'], crm_sheet_anima($col, $lead, $lf, $contacts[$first], $cfs[$first] ?? []));
+                $A = crm_sheet_norm($col['t'], crm_sheet_anima($col, $lead, $lf, $first > 0 ? $contacts[$first] : [], $first > 0 ? ($cfs[$first] ?? []) : []));
                 $final = $A; $fromSheet = null; $baseSeen = null;
                 if (empty($col['out'])) {
                     foreach ($members as $cid => $r) {
@@ -387,16 +426,23 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
 
     // ---- rows typed into the sheet: new leads and contacts in Anima -----------------------
     foreach ($unkeyed as $r => $row) {
-        $get = function (string $h) use ($cols, $row, $cell) {
-            foreach ($cols as $c) if ($c['h'] === $h) return trim($cell($row, $c['i']));
-            return '';
-        };
-        $company = $get('Company Name');
-        $name = trim($get('First Name') . ' ' . $get('Last Name'));
-        $email = $get('Email');
-        if ($company === '' || ($name === '' && $email === '') || $keyCol === null) { $report['skipped']++; continue; }
+        $company = $get($row, 'Company Name');
+        $name = $rowName($row);
+        $email = $get($row, 'Email');
+        $lid = $promote[$r] ?? null;
+        if (($company === '' && !$lid) || $keyCol === null) { $report['skipped']++; continue; }
         if ($dry) { $report['added']++; continue; }
-        $cid = crm_sheet_add_row($pdo, $cols, $row, $company, $name, $email);
+        if ($name === '' && $email === '') {
+            // A company and nobody yet: a Prospect with no contacts.
+            $lid = crm_sheet_add_company($pdo, $cols, $row, $company);
+            if (isset($rowsByLead[$lid]) || isset($lrows[$lid]) || isset($newSnap[-$lid])) { $report['twice']++; continue; }
+            $lrows[$lid] = $r;
+            $writes[] = [$r, $keyCol, 'L' . $lid];
+            $report['added']++;
+            foreach ($cols as $c) if ($c['lvl'] === 'lead' && empty($c['out'])) $newSnap[-$lid][$c['h']] = crm_sheet_norm($c['t'], $cell($row, $c['i']));
+            continue;
+        }
+        $cid = crm_sheet_add_row($pdo, $cols, $row, $company, $name, $email, $lid);
         // Already on a row of its own: this one is a copy; left without an id.
         if (isset($rows[$cid]) || isset($newSnap[$cid])) { $report['twice']++; continue; }
         $writes[] = [$r, $keyCol, (string)$cid];
@@ -415,6 +461,21 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
         }
         if ($keyCol === null) continue;
         $lid = (int)$c['lead_id'];
+        // The company's row with nobody on it: this person goes on that row.
+        if (isset($lrows[$lid])) {
+            $r = $lrows[$lid];
+            unset($lrows[$lid]);
+            foreach ($cols as $col) {
+                $v = crm_sheet_norm($col['t'], crm_sheet_anima($col, $leads[$lid], $lfs[$lid] ?? [], $c, $cfs[$cid] ?? []));
+                if ($col['lvl'] === 'contact' || $col['src'] === 'key') {
+                    if ($cell($values[$r] ?? [], $col['i']) !== $v) $writes[] = [$r, $col['i'], $v];
+                }
+                // Company columns: what this sync settled for the company row.
+                if ($col['lvl'] === 'lead' && isset($newSnap[-$lid][$col['h']])) $v = $newSnap[-$lid][$col['h']];
+                if (empty($col['out']) && $col['src'] !== 'key') $newSnap[$cid][$col['h']] = $v;
+            }
+            continue;
+        }
         $line = array_fill(0, $width, '');
         foreach ($cols as $col) {
             $v = crm_sheet_norm($col['t'], crm_sheet_anima($col, $leads[$lid], $lfs[$lid] ?? [], $c, $cfs[$cid] ?? []));
@@ -423,6 +484,27 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
         }
         // Keep the columns the sync does not know as blanks, so the row lines up.
         foreach ($header as $i => $h) if (!isset($line[$i])) $line[$i] = '';
+        ksort($line);
+        $append[] = $line;
+    }
+    // Companies with nobody on them yet, which only Anima has: a company row.
+    foreach ($leads as $lid => $l) {
+        // (A company row someone typed a person into this time has a contact now.)
+        if ($keyCol === null || isset($rowsByLead[$lid]) || isset($lrows[$lid]) || isset($newSnap[-$lid]) || in_array($lid, $promote, true)) continue;
+        $has = false;
+        foreach ($contacts as $c) if ((int)$c['lead_id'] === $lid) { $has = true; break; }
+        if ($has) continue;
+        if (isset($snap[-$lid])) {
+            if (!$snap[-$lid]['gone']) { $report['goneSheet']++; if (!$dry) $pdo->prepare('UPDATE crm_sheet_rows SET gone = 1 WHERE contact_id = ?')->execute([-$lid]); }
+            continue;
+        }
+        $line = array_fill(0, $width, '');
+        foreach ($cols as $col) {
+            if ($col['lvl'] !== 'lead' && $col['src'] !== 'key') continue;
+            $v = crm_sheet_norm($col['t'], crm_sheet_anima($col, $l, $lfs[$lid] ?? [], [], []));
+            $line[$col['i']] = $v;
+            if (empty($col['out']) && $col['src'] !== 'key') $newSnap[-$lid][$col['h']] = $v;
+        }
         ksort($line);
         $append[] = $line;
     }
@@ -459,7 +541,7 @@ function crm_sheet_sync_locked(PDO $pdo, bool $dry): array {
     if ($report['goneSheet']) $lines[] = "{$report['goneSheet']} contact(s) were deleted from the sheet. They stay in Commercial; delete them there if they should go.";
     if ($report['goneAnima']) $lines[] = "{$report['goneAnima']} row(s) belong to contacts deleted in Commercial. Their rows were left in the sheet.";
     if ($report['twice']) $lines[] = "{$report['twice']} row(s) repeat another row's Anima ID (a copied row?) and were skipped.";
-    if ($report['skipped']) $lines[] = "{$report['skipped']} row(s) were skipped: a new row needs a Company Name and a name or email; the Anima ID column must hold only Anima's numbers.";
+    if ($report['skipped']) $lines[] = "{$report['skipped']} row(s) were skipped: a new row needs a company name; the Anima ID column must hold only what Anima wrote there.";
     $status = ($dry ? 'Dry run: ' : 'Synced: ') . ($parts ? implode(', ', $parts) : 'nothing to change') . '.';
     return ['ok' => true, 'status' => $status, 'lines' => $lines, 'report' => $report];
 }
@@ -496,7 +578,8 @@ function crm_sheet_apply(PDO $pdo, int $leadId, ?int $contactId, array $sets): v
             $q = $pdo->prepare('SELECT name FROM crm_contacts WHERE id = ?');
             $q->execute([$contactId]);
             $parts = preg_split('/\s+/', trim((string)$q->fetchColumn()), 2);
-            $full = trim(($name['first'] ?? ($parts[0] ?? '')) . ' ' . ($name['last'] ?? ($parts[1] ?? '')));
+            $full = isset($name['full']) ? trim($name['full'])
+                : trim(($name['first'] ?? ($parts[0] ?? '')) . ' ' . ($name['last'] ?? ($parts[1] ?? '')));
             if ($full !== '') $c['name'] = crm_str($full, 255);
         }
         if ($c) {
@@ -507,21 +590,42 @@ function crm_sheet_apply(PDO $pdo, int $leadId, ?int $contactId, array $sets): v
     }
 }
 
-/** A row typed into the sheet: its company (found by name, or new in Prospects) and its contact. Returns the contact id. */
-function crm_sheet_add_row(PDO $pdo, array $cols, array $row, string $company, string $name, string $email): int {
-    $cell = fn(int $i) => trim((string)($row[$i] ?? ''));
+/** The lead called $company (any case), or a new Prospect by that name. Inside the caller's transaction. */
+function crm_sheet_lead_for(PDO $pdo, string $company): int {
     $find = $pdo->prepare('SELECT id FROM crm_leads WHERE LOWER(TRIM(company)) = ? ORDER BY updated_at DESC, id DESC LIMIT 1');
-    $find->execute([mb_strtolower($company)]);
+    $find->execute([mb_strtolower(trim($company))]);
+    if ($id = (int)$find->fetchColumn()) return $id;
+    $now = crm_now();
+    $pdo->prepare("INSERT INTO crm_leads (company, website, stage, source, tags, created_at, updated_at) VALUES (?, '', 'contacted', 'Google Sheet', '[]', ?, ?)")
+        ->execute([crm_str($company, 255), $now, $now]);
+    $id = (int)$pdo->lastInsertId();
+    crm_add_activity($pdo, $id, 'Stage', 'Added from the Google Sheet as Contacted', null, $now);
+    return $id;
+}
+
+/** A company row typed into the sheet, nobody on it: its lead (found by name, or new in Prospects), with the row's company columns. */
+function crm_sheet_add_company(PDO $pdo, array $cols, array $row, string $company): int {
     $pdo->beginTransaction();
     try {
-        $leadId = (int)$find->fetchColumn();
-        if (!$leadId) {
-            $now = crm_now();
-            $pdo->prepare("INSERT INTO crm_leads (company, website, stage, source, tags, created_at, updated_at) VALUES (?, '', 'contacted', 'Google Sheet', '[]', ?, ?)")
-                ->execute([crm_str($company, 255), $now, $now]);
-            $leadId = (int)$pdo->lastInsertId();
-            crm_add_activity($pdo, $leadId, 'Stage', 'Added from the Google Sheet as Contacted', null, $now);
+        $leadId = crm_sheet_lead_for($pdo, $company);
+        $sets = [];
+        foreach ($cols as $c) {
+            if ($c['lvl'] !== 'lead' || !empty($c['out']) || ($c['src'] === 'lead' && $c['f'] === 'company')) continue;
+            $v = trim((string)($row[$c['i']] ?? ''));
+            if ($v !== '' && crm_sheet_takes($c, $v)) $sets[$c['h']] = [$c, $v];
         }
+        crm_sheet_apply($pdo, $leadId, null, $sets);
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    return $leadId;
+}
+
+/** A row typed into the sheet: its company (found by name, or new in Prospects) and its contact. Returns the contact id. */
+function crm_sheet_add_row(PDO $pdo, array $cols, array $row, string $company, string $name, string $email, ?int $leadId = null): int {
+    $cell = fn(int $i) => trim((string)($row[$i] ?? ''));
+    $pdo->beginTransaction();
+    try {
+        $leadId = $leadId ?: crm_sheet_lead_for($pdo, $company);
         // The same person already on the lead (same email, or same name without one) is linked, not added twice.
         $key = crm_contact_key(['email' => $email, 'name' => $name]);
         $have = $pdo->prepare('SELECT id, name, email FROM crm_contacts WHERE lead_id = ?');
