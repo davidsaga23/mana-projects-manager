@@ -30,7 +30,7 @@ require_login_json();
 function crm_research_status(PDO $pdo): ?array {
     if (!crm_facts_available($pdo)) return null;
     try {
-        return ['jobs' => crm_jobs_summary($pdo), 'sheet' => crm_sheet_last($pdo)];
+        return ['jobs' => crm_jobs_summary($pdo), 'sheet' => crm_sheet_last($pdo), 'rows' => crm_rows_available($pdo)];
     } catch (Throwable $e) {
         return ['error' => $e->getMessage()];
     }
@@ -141,6 +141,22 @@ try {
             crm_out(['ok' => true] + crm_find_search($pdo, (array)($in['filters'] ?? []), (int)($in['page'] ?? 1)));
         case 'find_add':
             crm_out(['ok' => true] + crm_find_add($pdo, (array)($in['people'] ?? []), !empty($in['enrich']), !empty($in['phones']), !empty($in['grade'])));
+        // ---- one person's detail (Prospects, 2026-12-23) ----
+        case 'person_save':
+            crm_out(['ok' => true, 'message' => crm_person_save($pdo, (int)($in['contactId'] ?? 0), (int)($in['leadId'] ?? 0), (array)($in['person'] ?? []))]);
+        case 'people_status': {
+            // Several people's Outreach status at once (Prospects' tick boxes).
+            $st = (string)($in['status'] ?? '');
+            if (trim($st) === '') throw new RuntimeException('Type the outreach status to set.');
+            $n = 0;
+            foreach (array_slice((array)($in['keys'] ?? []), 0, 2000) as $k) {
+                if (!preg_match('/^([cl])(\d+)$/', (string)$k, $m)) continue;
+                $r = $m[1] === 'c' ? crm_person_save($pdo, (int)$m[2], 0, ['row' => ['status' => $st]])
+                                   : crm_person_save($pdo, 0, (int)$m[2], ['row' => ['status' => $st]]);
+                if ($r === 'Saved') $n++;
+            }
+            crm_out(['ok' => true, 'message' => $n ? "Outreach status set to “" . crm_str($st, 120) . "” for {$n} " . ($n === 1 ? 'person' : 'people') : 'Nothing changed']);
+        }
         case 'moved_add':
             crm_out(['ok' => true] + crm_moved_add($pdo, (int)($in['contactId'] ?? 0), !empty($in['enrich'])));
     }

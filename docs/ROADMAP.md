@@ -1478,6 +1478,8 @@ both ways, Claude grading, Apollo fill-in and job checks (`docs/LEADS_SETUP.md`)
 - ~~Apollo search from Anima~~: built 2026-12-23 as **Find leads** (beside the CSV import).
   Next, if wanted: saved searches, a "people at this company" search from a lead's drawer, and
   Apollo's company search for companies with no one picked yet.
+- ~~Prospects v2~~ (one row per person, the sheet's columns, filters): built 2026-12-23 from David
+  and Tim's review. Not picked that day: removing the outreach banner from Prospects.
 - The 2026-12-21 `mana-leads` repo docs describe the separate app this replaced; archive or
   update them.
 

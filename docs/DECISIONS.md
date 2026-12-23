@@ -7126,3 +7126,38 @@ an additional feature".
 - **People choose who is added.** Nothing is added, filled or graded without a tick.
 - Search and filters run in the page (seconds), not the background queue. Adding, filling and
   grading go through the queue as before.
+
+## 2026-12-23 — Prospects v2: each person is a lead, the sheet's columns are Anima's too
+
+**Asked by:** David and Tim, reviewing the leads tool (Gemini notes, 2026-12-23). David picked the
+items to build from a list. He chose a thin company line with the people under it, rather than no
+company line at all.
+
+**Decided:**
+- **One row per person.** Ticks, Fill from Apollo, job checks and the outreach status work per
+  person. The company line keeps what is the company's: type of games, Apollo's revenue estimate,
+  the grade, the website.
+- **The sheet's own per-person columns are stored in Anima** (migration 120, `crm_row_fields`) and
+  synced both ways like the others: Priority (H), Outreach status (I), Contacted through (J), Date
+  of First Lead (K), Date Last Contacted (L), Other Notes (M), Contacted by (N; David: "this is the
+  owner"). Until 2026-12-23 the sync left them alone. They are kept per SHEET ROW (a contact, or a
+  company row with nobody on it), because that is where the sheet keeps them.
+- **Dates stay text, as typed in the sheet.** Anima reads them only to sort. Converting them would
+  make the sync rewrite every date cell in the sheet's format.
+- **K and L replace Last touch and Follow-up** in Prospects (Tim: everything said "today" after the
+  import, and "I don't know what follow-up means").
+- **Outreach status colours** follow Tim: red bad (Closed/no fit), green best (Closed deal),
+  yellow-orange between, grey not started. They are read from the words, so a new status in the
+  sheet still gets a colour.
+- **Closed/no fit is hidden, not deleted.** It stays in the sheet, the source of truth. It shows
+  only when the status filter asks for it, with a button to ask Apollo whether those people moved
+  (Tim's idea; the existing job check, about 1 credit each).
+- **Contacted by is not filled from the lead's owner.** Doing so would write a name into every
+  blank cell of the sheet at the first sync.
+- **The first sync after migration 120 copies the sheet's values in quietly.** No activity line per
+  company, because nobody edited anything.
+- **Find leads explains an empty result.** When nobody matches, Anima searches again without each
+  filter in turn (free) and offers the ones that would find people. Claude is told to leave
+  keywords empty unless really needed: Apollo matches them as one phrase, and "AAA video games"
+  matched nobody.
+
