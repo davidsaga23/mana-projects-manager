@@ -245,6 +245,10 @@ foreach ($queue as $t) {
         $noRetake[$pid] = $shows[$pid]['code'];
     }
 }
+// Followed notes not confirmed yet, per card (David, 2026-12-23, note_checks.php):
+// Approve at Pending review warns that it will mark them all done.
+$nfUnconfirmed = note_checks_unconfirmed_counts($pdo, array_map(fn($t) => (int)$t['id'],
+    array_filter($queue, fn($t) => ($t['stage'] ?? '') === 'supervisor')));
 // The statuses as they read on screen since David's rename (2026-11-20, migration 107).
 $statusWord = ['ready for review' => 'Ready for approval', 'complete' => 'Approved', 'pending review' => 'Pending review'];
 
@@ -629,6 +633,7 @@ foreach ($warnings as [$missing, $named, $button]):
         <?php if ($canAct): ?>
         <div class="rq-buttons">
           <button type="submit" name="action" value="approve"
+                  <?php if (!empty($nfUnconfirmed[(int)$t['id']])): ?>data-nf-warn="<?= (int)$nfUnconfirmed[(int)$t['id']] ?>"<?php endif; ?>
                   title="<?= $offApprove ? e($t['project_code'] . ' has no ' . $to . ' status') : 'Moves it to ' . e($to) ?>"
                   <?= $offApprove ? 'disabled' : '' ?>>Approve</button>
           <button type="submit" name="action" value="retake" class="secondary danger"
@@ -703,8 +708,10 @@ document.addEventListener('click', function (e) {
       var actions = [];
       if (card) card.querySelectorAll('.rq-buttons button').forEach(function (b) {
         if (b.disabled) return;
+        // nfOk: the viewer has already warned about notes not confirmed (below), so
+        // the card's own warning stays quiet for this one click.
         actions.push({ label: b.textContent.trim(), cls: b.className, title: b.title,
-                       run: function () { b.click(); } });
+                       verdict: b.value, run: function () { b.setAttribute('data-nf-ok', '1'); b.click(); } });
       });
       // A note chip names its version by label ("v02"); the picture names it by id.
       var vid = t.getAttribute('data-rq-open');

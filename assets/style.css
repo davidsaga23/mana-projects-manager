@@ -5529,6 +5529,52 @@ html.rq-app { touch-action: pan-x pan-y; }
   .rv-comparing .rv-stage { padding: 4px; }
 }
 
+/* FOLLOWING REVIEW NOTES (David, 2026-12-23; includes/note_checks.php). The list of
+   every open note, from every version, in the Versions tab and beside the picture
+   in the viewer: version tag, the note, the artist's ✓ and the supervisor's ✓ with
+   initials, Confirm / Reopen for reviewers. And the upload's pop-up of notes to tick. */
+.note-follow { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2); }
+.nf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; margin-bottom: 4px; }
+.nf-list, .nf-check-list { list-style: none; margin: 0; padding: 0; }
+.nf-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 4px;
+  border-top: 1px solid var(--border-soft); font-size: 13px; }
+.nf-note:first-child { border-top: 0; }
+.rv-notes .nf-note { cursor: pointer; border-radius: 5px; }
+.rv-notes .nf-note:hover { background: var(--surface-3); }
+.nf-note.is-confirmed .nf-text { color: var(--text-2); }
+.nf-no { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
+.nf-ver { padding: 1px 6px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--border);
+  font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nf-text { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.nf-ticks { display: inline-flex; gap: 4px; }
+.nf-tick { padding: 1px 6px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap;
+  color: var(--ok-strong); background: var(--ok-tint); border: 1px solid var(--ok-border); }
+.nf-tick-sup { color: var(--on-primary, #fff); background: var(--ok); border-color: var(--ok); }
+.nf-actions { display: inline-flex; gap: 4px; margin-left: auto; }
+.nf-btn { margin: 0; min-height: 26px; padding: 2px 10px; font-size: 12px; font-weight: 600; border-radius: 6px;
+  background: var(--surface-3); color: var(--text); border: 1px solid var(--border); }
+.nf-btn:hover { border-color: var(--border-strong); }
+.nf-confirm { color: var(--ok-strong); border-color: var(--ok-border); }
+.nf-dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); padding: 16px 18px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+.nf-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.nf-dialog h3 { margin: 0 0 4px; font-size: 16px; }
+.nf-check-list { margin: 10px 0; max-height: 55vh; overflow-y: auto; }
+.nf-dialog .nf-check { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 6px; border-top: 1px solid var(--border-soft);
+  font-size: 13.5px; font-weight: 400; cursor: pointer; }
+.nf-dialog .nf-check input { width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--ok); }
+.nf-check:has(input:checked) { background: var(--ok-tint); border-radius: 6px; }
+.nf-done-word { font-size: 12px; font-weight: 700; color: var(--muted); }
+.nf-check:has(input:checked) .nf-done-word { color: var(--ok-strong); }
+.nf-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nf-dialog-actions button { margin: 0; }
+.nf-left { margin-left: auto; }
+@media (max-width: 700px) {
+  .nf-btn { min-height: 36px; padding: 4px 12px; }
+  .nf-check { min-height: 44px; }
+}
+
 /* Several notes at once, and numbered pins (David, 2026-11-19, "like Frame.io").
    A note's #number on the Versions tab and in the viewer; the pins over the
    picture; the marks over the scrubber; the list of notes not published yet. */

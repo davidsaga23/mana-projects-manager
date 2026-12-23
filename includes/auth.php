@@ -595,8 +595,13 @@ function artist_may_post(): bool {
         // deleted is the asker's own unless they are an admin.
         // edit_review / delete_review (2026-12-03): a review note the asker wrote;
         // board_version.php checks it is theirs (delete: or an admin's).
+        // note_check (2026-12-23, migration 119): Confirm or Reopen a followed
+        // review note. Allowed here so a SUPERVISOR can post it, exactly like
+        // add_review; board_version.php refuses it from anybody board_is_reviewer()
+        // says no to, and only touches a note followed on the task posted. An
+        // artist's ticks ride on add_version (notes_done[]), nothing new.
         'board_version.php' => ['add_version', 'delete_version', 'add_review', 'add_reply', 'delete_reply',
-                                'edit_review', 'delete_review'],
+                                'edit_review', 'delete_review', 'note_check'],
         // report_bug: the Bug button on every screen (migration 062, 2026-10-22).
         // About the APPLICATION, not anyone's work, so it writes nothing an
         // artist could not otherwise touch: one new row in bug_reports, filed

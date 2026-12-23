@@ -264,6 +264,20 @@ function review_apply(PDO $pdo, int $progressId, string $verdict, string $note =
     $pdo->prepare('UPDATE progress SET status_id = ?, is_delivered = ?, is_approved = ? WHERE id = ?')
         ->execute([(int)$target['id'], $flags['is_delivered'], $flags['is_approved'], $progressId]);
 
+    // THE FOLLOWED NOTES MOVE WITH THE VERDICT (David, 2026-12-23,
+    // includes/note_checks.php). Approve at Pending review confirms every note
+    // not confirmed yet ("if you click continue (approve) all of those notes will
+    // be marked as done": the browser warns before it sends). The final approval
+    // closes them all, so they show on no later version. Retake hands the
+    // unconfirmed ones back to the artist for the next upload.
+    if ($verdict === 'approve' && $stage === 'supervisor') {
+        note_checks_confirm_all($pdo, $progressId, (int)($_SESSION['user_id'] ?? 0), current_user_display());
+    } elseif ($verdict === 'approve') {
+        note_checks_close_all($pdo, $progressId, current_user_display());
+    } else {
+        note_checks_retake($pdo, $progressId);
+    }
+
     $taskName = $detail['item']['name'] !== ''
         ? $detail['step']['name'] . ' on ' . $detail['item']['name'] : (string)$detail['step']['name'];
     notify_add($pdo, notify_subscribers($pdo, $progressId), [

@@ -7089,3 +7089,21 @@ alone. "Outreach status" is not mapped to Anima's Status, because their values d
 sits beside it. A row with only a company is a lead with no contacts (key `L<lead id>`, snapshot kept
 under the negative lead id), so those rows are not skipped.
 
+## 2026-12-23 — Review notes are followed until they are addressed
+
+**Asked by David:** the artist cannot send a new version until every open note is ticked done; the supervisor
+checks each tick; the director's approval closes them. "In the most current version, we'll be able to see all the
+pending/open notes, instead of just the ones that are linked or given to that specific version."
+
+**Decided with David (same day):**
+- **Only new notes are followed.** Notes written before migration 119 have no row in `review_note_checks` and never
+  block an upload.
+- **Supervisor approves with notes unconfirmed:** a warning, then continuing marks them all confirmed (his words:
+  "if you click continue (approve) all of those notes will be marked as done").
+- **Director approves:** every note is closed, and "they won't show anymore in any new version".
+- **Same rule for staff uploading on an artist's behalf.**
+
+**Also decided:** a followed note is a review note published on a version (not a reply, not a comment). Reopen clears
+the artist's tick as well as the supervisor's, so the note is on the next upload's list again. Retake hands back the
+notes nobody confirmed. The tick lives in its own table (one row per note), with names copied beside the ids so the
+initials still read right if an account is renamed. The upload rule is checked on the server, not only in the pop-up.

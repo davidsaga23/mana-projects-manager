@@ -1141,6 +1141,26 @@
     return ' · about ' + Math.floor(left / 3600) + ' h ' + Math.round((left % 3600) / 60) + ' min left';
   }
 
+  /** The upload's notes pop-up: how many are left, and Send for review only when none are. */
+  function nfCount(dlg) {
+    var boxes = dlg.querySelectorAll('input[name="notes_done[]"]');
+    var left = Array.prototype.filter.call(boxes, function (b) { return !b.checked; }).length;
+    var send = dlg.querySelector('.nf-send');
+    var say = dlg.querySelector('.nf-left');
+    if (send) send.disabled = left > 0;
+    if (say) say.textContent = left ? left + (left === 1 ? ' note' : ' notes') + ' still to tick' : 'All ticked';
+  }
+  document.addEventListener('change', function (e) {
+    var dlg = e.target.closest && e.target.closest('dialog.nf-dialog');
+    if (dlg) nfCount(dlg);
+  });
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest && e.target.closest('dialog.nf-dialog .nf-cancel');
+    if (!c) return;
+    var dlg = c.closest('dialog');
+    if (dlg.close) dlg.close(); else dlg.removeAttribute('open');
+  });
+
   document.addEventListener('submit', function (e) {
     var form = e.target.closest
       ? e.target.closest('.board-comment-form, .board-version-form') : null;
@@ -1169,6 +1189,24 @@
     } else if (!picker || !picker.files || !picker.files.length) {
       picker.focus();
       return;
+    } else {
+      // THE OPEN NOTES FIRST (David, 2026-12-23: "when he hit Send for review, a
+      // pop up ... showing all the current open notes ... If even one of the notes
+      // is not selected as done, he can't upload his version"). The list is a
+      // <dialog> inside this form (includes/note_checks.php), so its ticks go with
+      // the upload; until all are ticked, Send for review opens it instead.
+      // board_version.php refuses an upload with a note left unticked anyway.
+      var dlg = form.querySelector('dialog.nf-dialog');
+      if (dlg) {
+        var boxes = dlg.querySelectorAll('input[name="notes_done[]"]');
+        var left = Array.prototype.filter.call(boxes, function (b) { return !b.checked; }).length;
+        if (left) {
+          nfCount(dlg);
+          if (dlg.showModal) { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+          return;
+        }
+        if (dlg.open && dlg.close) dlg.close();
+      }
     }
 
     // ⚠ LOCKED WHILE IT IS IN FLIGHT. Naming somebody opens SMTP inline and a
