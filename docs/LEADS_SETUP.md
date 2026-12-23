@@ -34,7 +34,7 @@ The slow work (Claude, Apollo) runs in the background, never in the page. Prospe
 4. **config.php** on the server (see `config.example.php` for the comments):
 
    ```php
-   'crm_leads_sheet' => 'https://docs.google.com/spreadsheets/d/…/edit#gid=…',  // the tab's link
+   'crm_leads_sheet' => 'https://docs.google.com/spreadsheets/d/…/edit#gid=…',  // the GAMES tab's link
    'apollo_api_key' => '…',          // apollo.io → Settings → Integrations → API
    'crm_ai_monthly_usd' => 40,       // Claude spend cap per month
    'apollo_monthly_credits' => 300,  // Apollo credit cap per month
@@ -58,11 +58,16 @@ The slow work (Claude, Apollo) runs in the background, never in the page. Prospe
 - **One row per person**, like Apollo's export. Company columns repeat on each row of the company.
 - **Rows are matched by the "Anima ID" column**, which the sync adds. Sorting, filtering and
   inserting rows are safe. Don't type in that column, and don't copy a row with its id.
-- **Columns are matched by heading**, using Apollo's own wording (Company Name, Email, # Employees…).
-  The sync adds what it needs (Anima ID, Anima Status, Anima Grade, Anima Grade Reason, Anima Job
-  Check) and never touches any other column.
-- **A new row typed into the sheet** (Company Name plus a name or an email) becomes a Prospect, or
-  a contact on the company already in Commercial, and gets its Anima ID.
+- **Columns are matched by heading.** Apollo's wording (Company Name, Email, # Employees…) and the
+  GAMES tab's own (Company, Name, Position, Contact Linkedin, Contact Email, Type of games, Company
+  website, Company main phone, Email status (Apollo), Employees / Annual revenue (Apollo est.), City,
+  Country) both work. The sync adds what it needs (Phone, Anima ID, Anima Status, Anima Grade, Anima
+  Grade Reason, Anima Job Check) and never touches any other column: Priority, Outreach status,
+  Contacted through/by, the dates, notes and CLAUDE NOTES stay the sheet's own.
+- **A row with only a company** (no name, no email) becomes a Prospect with no contacts. Its Anima ID
+  is `L` and a number. When a name is typed into that row later, the person becomes its first contact.
+- **A new row typed into the sheet** becomes a Prospect, or a contact on the company already in
+  Commercial, and gets its Anima ID.
 - **Deleting a row in the sheet does not delete anything in Commercial.** The sync reports it and
   does not add the row back. Delete in Commercial if the lead should go.
 - **Anima Status** can be changed in the sheet, to one of Commercial's statuses. Anything else is

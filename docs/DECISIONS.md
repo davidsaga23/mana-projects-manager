@@ -7077,3 +7077,15 @@ Prospects" (as Contacted), not into a separate Leads list.
   there" adds them at the new company. Their old email and phone are not copied, and Apollo fills
   the new ones.
 
+## 2026-12-23 — The leads sheet keeps its own headings
+
+**Asked by David:** "main list is in GAMES tab". That tab was kept by hand before Apollo, with its
+own headings (Company, Name, Position, Contact Linkedin…).
+
+**Decided:** the sheet is not reshaped to Apollo's layout. The sync knows each column by Apollo's
+heading and by the GAMES tab's, and writes into whichever the sheet has. Columns Anima has no field
+for (Priority, Outreach status, Contacted through/by, dates, notes, CLAUDE NOTES) stay the sheet's
+alone. "Outreach status" is not mapped to Anima's Status, because their values differ; Anima Status
+sits beside it. A row with only a company is a lead with no contacts (key `L<lead id>`, snapshot kept
+under the negative lead id), so those rows are not skipped.
+
