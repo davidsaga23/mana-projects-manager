@@ -605,6 +605,16 @@
       S.verdict = verdict;
       S.actions.forEach(function (a) {
         verdict.appendChild(btn('rv-verdict-btn ' + (a.cls || ''), a.label, a.title || '', function () {
+          // APPROVE CONFIRMS EVERY NOTE NOT CONFIRMED YET (David, 2026-12-23: "if
+          // he hit approve, a warning should appear saying something like no
+          // notes are marked as done, if you click continue (approve) all of those
+          // notes will be marked as done"). Only at Pending review: the pane's
+          // list says how many (data-warn), and review_apply() does the marking.
+          var fl = S.pane.querySelector('.note-follow');
+          var nw = fl ? parseInt(fl.getAttribute('data-warn'), 10) || 0 : 0;
+          if (nw && a.verdict === 'approve' && !window.confirm(nw + (nw === 1 ? ' note is' : ' notes are')
+              + ' not marked as done by you yet. If you continue and approve, '
+              + (nw === 1 ? 'it' : 'all of them') + ' will be marked as done.')) return;
           var n = draftList().length;
           if (n && !window.confirm(n + (n === 1 ? ' note is' : ' notes are') + ' not published yet, so the artist '
               + 'will not see ' + (n === 1 ? 'it' : 'them') + '. ' + a.label + ' anyway? (They stay saved in '
@@ -1032,6 +1042,12 @@
     var v = S.versions[S.idx];
     var src = S.pane.querySelector('#vr' + v.id);
     S.notes.innerHTML = '';
+    // EVERY OPEN NOTE, FROM EVERY VERSION, first (David, 2026-12-23): the list
+    // includes/note_checks.php draws in the pane, with the artist's and the
+    // supervisor's ticks and, for a reviewer, Confirm and Reopen. Below it, the
+    // notes on the version on screen, as before.
+    var follow = S.pane.querySelector('.note-follow');
+    if (follow) S.notes.appendChild(follow.cloneNode(true));
     if (!src) {
       S.notes.appendChild(el('p', 'muted small', 'No review notes on ' + v.label + ' yet.'));
       readPublished();   // none: the last version's pins and marks go
@@ -2575,11 +2591,85 @@
     var to = mark.getAttribute('data-to');
     var retake = mark.getAttribute('data-retake');
     if (to) out.push({ label: 'Approve', cls: 'primary', title: 'Approve: moves the task to ' + to,
-                       run: function () { give('approve'); } });
+                       verdict: 'approve', run: function () { give('approve'); } });
     if (retake) out.push({ label: 'Retake', cls: 'secondary danger', title: 'Send it to ' + retake,
                            run: function () { give('retake'); } });
     return out;
   }
+
+  // --- followed notes: Confirm, Reopen, and a click to go to one (David, 2026-12-23) ---
+  //
+  // The list is in the Versions pane and, with the viewer open, copied beside
+  // the picture (showNotes()). Delegated from the document for that reason, like
+  // the replies above. Confirm and Reopen post to board_version.php, which checks
+  // the account reviews and the note is this task's, and answers with the pane
+  // redrawn, which goes back in place (and through applyPane() in the viewer).
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.nf-btn');
+    var li = e.target.closest && e.target.closest('.nf-note');
+    if (!b && !li) return;
+    var box = (b || li).closest('.note-follow');
+    if (!box) return;
+    var inViewer = !!(S && S.notes && S.notes.contains(box));
+    if (!b) {
+      // Only in the viewer: go to the note's version and frame.
+      if (!inViewer) return;
+      var i = versionIndex(li.getAttribute('data-version'));
+      var fa = li.getAttribute('data-frame');
+      var f = fa !== null && fa !== '' ? parseInt(fa, 10) : null;
+      if (i === -1) return;
+      if (i !== S.idx) { S.pendingFrame = f; go(i); }
+      else if (f !== null && clk()) { pause(); seekFrame(f); }
+      return;
+    }
+    var pane = inViewer ? S.pane : box.closest('[data-pane]');
+    if (!pane || b.disabled) return;
+    b.disabled = true;
+    var data = new FormData();
+    data.append('note_check', b.getAttribute('data-nf'));
+    data.append('note_id', b.getAttribute('data-note'));
+    data.append('project_id', box.getAttribute('data-project'));
+    data.append('step_id', box.getAttribute('data-step'));
+    data.append('item_key', box.getAttribute('data-item'));
+    fetch('board_version.php', { method: 'POST', body: data, credentials: 'same-origin' })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var probe = document.createElement('div');
+        probe.innerHTML = html;
+        var bad = probe.querySelector(':scope > p.err');
+        if (bad) { b.disabled = false; window.alert(bad.textContent); return; }
+        if (inViewer && S) {
+          var keep = S.notes.scrollTop;
+          applyPane(html);
+          S.notes.scrollTop = keep;
+        } else {
+          pane.innerHTML = html;
+          if (window.animaBoard) {
+            window.animaBoard.paneReady('versions');
+            window.animaBoard.timelineRefresh();
+          }
+        }
+      })
+      .catch(function () { b.disabled = false; window.alert('Could not reach the server.'); });
+  });
+
+  // The same warning on the Reviews cards' own Approve (review.php marks the
+  // button with how many notes are not confirmed). Not again when the viewer
+  // has just asked (data-nf-ok, set by review.php's viewer actions).
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.classList || !form.classList.contains('rq-verdict')) return;
+    var sb = e.submitter;
+    if (!sb || sb.value !== 'approve') return;
+    var nw = parseInt(sb.getAttribute('data-nf-warn'), 10) || 0;
+    var ok = sb.getAttribute('data-nf-ok') === '1';
+    sb.removeAttribute('data-nf-ok');
+    if (!nw || ok) return;
+    if (!window.confirm(nw + (nw === 1 ? ' note is' : ' notes are') + ' not marked as done by you yet. '
+        + 'If you continue and approve, ' + (nw === 1 ? 'it' : 'all of them') + ' will be marked as done.')) {
+      e.preventDefault();
+    }
+  }, true);
 
   window.animaReviewViewer = { open: open, close: close };
 }());

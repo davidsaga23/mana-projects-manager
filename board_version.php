@@ -480,6 +480,35 @@ if (isset($_POST['add_review'])) {
 // quoted at each other ("looks good on v03"), so removing one from the middle
 // would leave a hole in a sequence people are using as a shared reference. The
 // top one is the only one nobody has had time to refer to yet.
+// --- confirm or reopen a followed note -----------------------------------------
+//
+// David, 2026-12-23: the supervisor "still needs to see if those were properly
+// addressed. If they are, the supervisor also mark them as done. If they're not
+// he can reopen the note". Reviewers only (supervisors, Production, admins); the
+// note must be one followed on THIS task, which the request already proved is
+// on a show this account can see. Reopen clears both ticks, so the note is on
+// the artist's next upload again.
+} elseif (isset($_POST['note_check'])) {
+    $act = (string)$_POST['note_check'];
+    $nid = (int)($_POST['note_id'] ?? 0);
+    $pid = (int)board_task_progress_id($pdo, $projectId, $stepId, $itemKey);
+    if (!board_is_reviewer()) {
+        $bad = 'Notes are confirmed or reopened by supervisors, Production and admins.';
+    } elseif (!note_checks_available($pdo)) {
+        $bad = 'Following notes needs database update 119.';
+    } elseif (!in_array($act, ['confirm', 'reopen'], true) || !$pid || !$nid) {
+        $bad = 'Confirm or Reopen, on a note of this task.';
+    } else {
+        try {
+            $ok = $act === 'confirm'
+                ? note_checks_confirm($pdo, $pid, $nid, $userId, current_user_display())
+                : note_checks_reopen($pdo, $pid, $nid);
+            if (!$ok) $bad = 'That note is not open on this task any more.';
+            else $said = $act === 'confirm' ? 'Note confirmed.' : 'Note reopened: it goes back to the artist.';
+        } catch (Throwable $e) {
+            $bad = 'That did not save. Try again.';
+        }
+    }
 } elseif (isset($_POST['delete_version'])) {
     $vid = (int)$_POST['delete_version'];
     $pid = (int)board_task_progress_id($pdo, $projectId, $stepId, $itemKey);
@@ -566,6 +595,14 @@ if (isset($_POST['add_review'])) {
         $bad = 'Nothing was uploaded. ' . implode(' ', $namingBad);
     } elseif ($lengthBad) {
         $bad = 'Nothing was uploaded. ' . implode(' ', $lengthBad);
+    } elseif ($notesLeft = note_checks_missing($pdo, (int)board_task_progress_id($pdo, $projectId, $stepId, $itemKey),
+                                               (array)($_POST['notes_done'] ?? []))) {
+        // EVERY OPEN NOTE TICKED, OR NO NEW VERSION (David, 2026-12-23: "If even
+        // one of the notes is not selected as done, he can't upload his version
+        // because that means he didn't implemented all the notes"). The form's
+        // pop-up asks first; this is the lock behind it, for whoever uploads.
+        $bad = 'Nothing was uploaded: tick every open note as done first (still open: '
+             . implode(', ', $notesLeft) . ').';
     } else {
         // The progress row is created if the importer never made one, exactly
         // as a comment or a first status does.
@@ -582,6 +619,8 @@ if (isset($_POST['add_review'])) {
             }
         }
         if ($res['saved'] > 0) {
+            // The uploader's ✓ and initials on each note they ticked (note_checks.php).
+            note_checks_artist_done($pdo, $pid, (array)($_POST['notes_done'] ?? []), $userId, current_user_display());
             $label = version_label($res['latest']);
             $said = $res['saved'] === 1
                 ? ($label . ' sent for review.')

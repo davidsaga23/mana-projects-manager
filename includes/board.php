@@ -37,6 +37,7 @@ require_once __DIR__ . '/statuses.php';
 require_once __DIR__ . '/pipeline.php';
 require_once __DIR__ . '/studio.php';      // studio_exclude_sql(): nobody works on the Studio
 require_once __DIR__ . '/grid.php';        // step_covers_item(), the one scope rule
+require_once __DIR__ . '/note_checks.php'; // following review notes until they are addressed (119)
 // ⚠ THE COMMENTS ON A BOARD TASK ARE TICKET COMMENTS (migration 059). Not a
 // copy of them — the same rows, the same mentions table, the same threading.
 // David, 2026-10-22: "those comments are the ones that currently live under my
@@ -1315,6 +1316,9 @@ function board_comment_add(PDO $pdo, int $projectId, int $stepId, string $itemKe
     if ($version !== null) { $cols .= ', version_id'; $marks .= ', ?'; $args[] = (int)$version; }
     $pdo->prepare('INSERT INTO ticket_comments (' . $cols . ') VALUES (' . $marks . ')')->execute($args);
     $commentId = (int)$pdo->lastInsertId();
+    // A REVIEW NOTE IS FOLLOWED UNTIL IT IS ADDRESSED (David, 2026-12-23,
+    // includes/note_checks.php): a note on a version, not a reply under one.
+    if ($version !== null && $parent === null) note_checks_track($pdo, $commentId, (int)$progressId);
 
     // Resolved against this show's people and stored as ids, never left in the
     // text: the rule migration 039 wrote down.
@@ -1835,7 +1839,13 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
         }
     }
 
-    $out = '';
+    // EVERY OPEN NOTE, FROM EVERY VERSION (David, 2026-12-23: "in the most
+    // current version, we'll be able to see all the pending/open notes, instead
+    // of just the ones that are linked or given to that specific version"), with
+    // the artist's and the supervisor's ticks. Above the versions; the review
+    // viewer shows the same list beside the picture.
+    $out = $progressId ? note_checks_html($pdo, $projectId, $stepId, $itemKey, (int)$progressId,
+                                          $mayPost && $reviewer) : '';
     if (!$versions) {
         $out .= '<p class="muted small">No versions yet. The first file put up here is '
               . '<strong>v01</strong>, and every one after it counts on from there — nobody '
@@ -2130,6 +2140,9 @@ function board_versions_html(PDO $pdo, int $projectId, int $stepId, string $item
               . e(version_label($nextNo)) . ', ' . e(version_label($nextNo + 1)) . '...). '
               . 'Type @ and a name to notify someone (bell).</p>'
               . '<button type="submit" class="primary board-version-post">Send for review</button>'
+              // The open notes to tick first (David, 2026-12-23): a pop-up
+              // assets/board-screen.js opens on Send for review.
+              . ($progressId ? note_checks_checklist_html($pdo, (int)$progressId) : '')
               . '</form>';
 
         if ($uploadFolded) {
