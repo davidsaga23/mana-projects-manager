@@ -19,7 +19,9 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 David: "let's just add it to the one below and put a text before it like All notes on this shot". The 💬 count on the
 card's picture is gone; the line under the title now lists the notes of every version, the one shown included, and
 each still opens the viewer on that version. The version tag on the picture now sits on a dark, solid
-capsule so it reads on light frames ("can we obscure the capsule BG?"). `review.php`, `assets/style.css`.
+capsule so it reads on light frames ("can we obscure the capsule BG?"). And the review viewer shows the uploader's
+**What changed** for the version on screen at the top of its side panel ("so it's easier for the supervisors and
+director"). `review.php`, `assets/review-viewer.js`, `assets/style.css`.
 
 ## 2026-12-23 — Find leads: search Apollo from Commercial *(no migration)*
 

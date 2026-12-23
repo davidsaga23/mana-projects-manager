@@ -1042,7 +1042,20 @@
     var v = S.versions[S.idx];
     var src = S.pane.querySelector('#vr' + v.id);
     S.notes.innerHTML = '';
-    // EVERY OPEN NOTE, FROM EVERY VERSION, first (David, 2026-12-23): the list
+    // WHAT CHANGED, the uploader's words for this version, on top (David,
+    // 2026-12-23: "the what changed section should appear in the review screen
+    // somewhere so it's easier for the supervisors and director"). Copied from the
+    // version's row in the pane, @names already drawn as they are there.
+    var said = S.pane.querySelector('#v' + v.id + ' .version-note');
+    if (said && said.textContent.trim() !== '') {
+      var box = el('div', 'rv-changed');
+      box.appendChild(el('div', 'rv-changed-head', 'What changed in ' + v.label));
+      var body = said.cloneNode(true);
+      body.className = 'rv-changed-text';
+      box.appendChild(body);
+      S.notes.appendChild(box);
+    }
+    // EVERY OPEN NOTE, FROM EVERY VERSION, next (David, 2026-12-23): the list
     // includes/note_checks.php draws in the pane, with the artist's and the
     // supervisor's ticks and, for a reviewer, Confirm and Reopen. Below it, the
     // notes on the version on screen, as before.
