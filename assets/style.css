@@ -5470,6 +5470,65 @@ html.rq-app { touch-action: pan-x pan-y; }
   .rv-bottom .rv-verdict button { height: 40px; font-size: 15px; }
 }
 
+/* FRANKY'S OVERLAY, also the review viewer's (moved here from franky.css, David,
+   2026-12-23): shot and version, frame, status. Small, on a dark plate, so it
+   covers as little of the picture as it can. */
+.fk-label { position: absolute; z-index: 3; top: 10px; left: 10px; max-width: calc(100% - 20px);
+            padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, .62); color: #fff;
+            font-size: 13px; line-height: 1.35; pointer-events: none; }
+.fk-label[hidden], .fk-ov-status[hidden] { display: none; }
+.fk-label > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fk-ov-shot { font-weight: 600; }
+.fk-ov-frame { font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, .85); }
+.fk-ov-status { color: rgba(255, 255, 255, .85); }
+.fk-ov-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px;
+             background: #999; vertical-align: 1px; }
+@media (max-width: 640px) { .fk-label { font-size: 11.5px; padding: 4px 8px; top: 6px; left: 6px; } }
+
+/* COMPARE TWO VERSIONS in the review viewer (David, 2026-12-23: "a way to see and
+   compare side by side versions"). review-viewer.js builds two columns, each a
+   heading over a stage; normally the second column and both headings are hidden
+   and the viewer is exactly as before. Side by side, or stacked on a phone held
+   upright. The left heading is the version being reviewed, marked in the accent. */
+/* min-height 0: the columns are not scroll boxes, so without it a tall picture
+   pushed the transport over the review box on a phone. */
+.rv-center { min-height: 0; }
+.rv-split { flex: 1; min-height: 0; display: flex; }
+.rv-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.rv-col[hidden], .rv-col-head[hidden], .rv-compare-btn[hidden] { display: none; }
+.rv-col > .rv-stage { min-height: 0; }
+.rv-col-b { border-left: 1px solid var(--border); }
+.rv-col-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+  border-bottom: 1px solid var(--border); background: var(--surface); }
+.rv-col-role { white-space: nowrap; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.rv-col-head.is-review { box-shadow: inset 0 -2px 0 var(--primary); }
+.rv-col-head.is-review .rv-col-role { color: var(--primary); }
+.rv .rv-col-pick { height: 28px; }
+.rv-comparing .rv-stage { padding: 8px; }
+.rv-compare-btn { flex-shrink: 0; display: inline-flex; align-items: center; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.rv-compare-ico { font-size: 15px; }
+.rv-info-btn { font-size: 16px; }
+/* The info overlay is Franky's (.fk-label, below): under the pins, which stay clickable. */
+.rv .rv-info { z-index: 1; }
+.rv-frame > .rv-pins { z-index: 2; }
+.rv-info-off .rv-info, .rv .rv-info.is-small { display: none; }
+/* Full screen: clear of the round ✕ in the top-right corner. */
+.rv.rv-full .rv-col-head { padding-right: 64px; }
+@media (max-width: 700px) {
+  .rv-compare-word { display: none; }
+  .rv-comparing .rv-split { flex-direction: column; }
+  .rv-comparing .rv-col-b { border-left: 0; border-top: 1px solid var(--border); }
+  .rv-col-head { padding: 4px 8px; }
+  .rv .rv-col-pick { height: 32px; font-size: 16px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .rv-compare-word { display: none; }
+  .rv-comparing .rv-split { flex-direction: row; }
+  .rv-comparing .rv-col-b { border-top: 0; border-left: 1px solid var(--border); }
+  .rv-col-head { padding: 2px 8px; }
+  .rv-comparing .rv-stage { padding: 4px; }
+}
+
 /* Several notes at once, and numbered pins (David, 2026-11-19, "like Frame.io").
    A note's #number on the Versions tab and in the viewer; the pins over the
    picture; the marks over the scrubber; the list of notes not published yet. */

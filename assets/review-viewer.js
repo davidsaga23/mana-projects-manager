@@ -107,6 +107,24 @@
     return 24;
   }
 
+  /**
+   * What the info overlay says about the task (board_viewer_info_html() draws
+   * it into the pane): the shot, the Department, the status and its date. All
+   * blank when the pane has no marker: the overlay then shows what it has.
+   */
+  function readTask(pane) {
+    var m = pane.querySelector('.rv-task-info');
+    var g = function (k) { return m ? (m.getAttribute('data-' + k) || '') : ''; };
+    return { item: g('item'), dept: g('dept'), status: g('status'), color: g('status-color'),
+             date: g('status-date'), logged: g('status-logged') === '1' };
+  }
+
+  // The overlay is on unless it was turned off, in this browser, like Franky's.
+  var INFO_KEY = 'anima.reviewInfo';
+  function savedInfo() {
+    try { return window.localStorage.getItem(INFO_KEY) !== '0'; } catch (err) { return true; }
+  }
+
   /** The pictures and videos in the pane, newest first, as the pane lists them. */
   function readVersions(pane) {
     var out = [];
@@ -160,7 +178,10 @@
       color: COLORS[0], size: SIZES[1].px, tool: (reviewForm && !isTouch()) ? 'pen' : null,
       touches: {}, pinch: null, swipe: null,
       fps: savedRate(), speed: 1, loop: true,
-      actions: (opts && opts.actions) || []
+      actions: (opts && opts.actions) || [],
+      // Compare (David, 2026-12-23): null, or the version beside this one. See setCompare().
+      cmp: null, loopGen: 0, scrollLock: null,
+      task: readTask(pane), infoOn: savedInfo()
     };
     S.restored = restoreDrafts();
     build();
@@ -182,6 +203,7 @@
         + 'Close the viewer? They stay saved in this browser and come back when you open this task again.')) return;
     saveDrafts(true);
     stopMedia();
+    cmpStop();
     if (S.full) setFull(false);
     if (S.stageWatch) S.stageWatch.disconnect();
     S.root.remove();
@@ -374,7 +396,7 @@
    */
   function bindBox() {
     if (!S || !S.box || S.busy) return;
-    if (isVideo() && !S.media.paused) return;
+    if (running()) return;
     var k = curVid() + '|' + curKey();
     if (k === S.boxKey) return;
     S.boxKey = k;
@@ -526,6 +548,16 @@
     S.pick.addEventListener('change', function () { go(parseInt(S.pick.value, 10)); });
     nav.appendChild(S.pick);
     nav.appendChild(btn('rv-btn', '›', 'Newer version (])', function () { go(S.idx - 1); }));
+    // COMPARE (David, 2026-12-23: "a way to see and compare side by side versions
+    // by picking them in a selector and putting them side by side"). Only when
+    // there is something to compare with.
+    S.cmpBtn = btn('rv-btn rv-compare-btn', undefined, 'Compare two versions side by side (C)',
+                   function () { setCompare(!S.cmp); });
+    S.cmpBtn.appendChild(el('span', 'rv-compare-ico', '⇆'));
+    S.cmpBtn.appendChild(el('span', 'rv-compare-word', ' Compare'));
+    S.cmpBtn.setAttribute('aria-pressed', 'false');
+    S.cmpBtn.hidden = S.versions.length < 2;
+    nav.appendChild(S.cmpBtn);
     top.appendChild(nav);
 
     var zoom = el('div', 'rv-zoom');
@@ -560,6 +592,13 @@
     S.fullBtn.setAttribute('aria-label', 'Full screen');
     top.appendChild(S.fullBtn);
 
+    // THE INFO OVERLAY (David, 2026-12-23: "Include the frame count, task and
+    // status the same way you did on the franky display"): ⓘ or I, as in Franky.
+    S.infoBtn = btn('rv-btn rv-info-btn', 'ⓘ', 'Shot, frame and status over the picture (I)',
+                    function () { setInfo(!S.infoOn); });
+    S.infoBtn.setAttribute('aria-label', 'Info over the picture');
+    top.appendChild(S.infoBtn);
+
     S.verdict = null;
     if (S.actions.length) {
       var verdict = el('div', 'rv-verdict');
@@ -586,10 +625,24 @@
     if (S.canDraw) body.appendChild(buildTools());
 
     var center = el('div', 'rv-center');
+    // Two columns, each a heading over a stage. Normally only the first is
+    // there, with no heading, exactly as before; Compare shows both
+    // (setCompare()). The first is always the version being reviewed: the
+    // drawing, the pins, the notes and the verdicts are about it.
+    var split = el('div', 'rv-split');
+    var colA = el('div', 'rv-col rv-col-a');
+    S.headA = buildColHead(true);
+    S.headA.hidden = true;
+    colA.appendChild(S.headA);
     S.stage = el('div', 'rv-stage');
     S.frame = el('div', 'rv-frame');
     S.canvas = el('canvas', 'rv-canvas');
     S.frame.appendChild(S.canvas);
+    // The overlay: DOM over the canvas, never drawn into it, and it lets every
+    // click through, so it can neither end up in a note's picture nor get in
+    // the way of the pen or a pin.
+    S.info = infoBox();
+    S.frame.appendChild(S.info);
     // The numbered pins, over the drawing: DOM, not canvas, so each one can be
     // hovered and clicked to find its note.
     S.pinLayer = el('div', 'rv-pins');
@@ -597,7 +650,25 @@
     S.stage.appendChild(S.frame);
     S.status = el('p', 'rv-loading muted', 'Loading…');
     S.stage.appendChild(S.status);
-    center.appendChild(S.stage);
+    colA.appendChild(S.stage);
+    split.appendChild(colA);
+
+    // The other side, for looking only: a picture and its overlay, nothing to draw on.
+    S.colB = el('div', 'rv-col rv-col-b');
+    S.colB.hidden = true;
+    S.headB = buildColHead(false);
+    S.colB.appendChild(S.headB);
+    S.stageB = el('div', 'rv-stage rv-stage-b');
+    S.frameB = el('div', 'rv-frame');
+    S.infoB = infoBox();
+    S.frameB.appendChild(S.infoB);
+    S.frameB.hidden = true;
+    S.stageB.appendChild(S.frameB);
+    S.statusB = el('p', 'rv-loading muted', '');
+    S.stageB.appendChild(S.statusB);
+    S.colB.appendChild(S.stageB);
+    split.appendChild(S.colB);
+    center.appendChild(split);
     S.transport = buildTransport();
     center.appendChild(S.transport);
     body.appendChild(center);
@@ -633,18 +704,27 @@
     // second finger is known before the canvas's penDown would start a line.
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(function (ev) {
       S.stage.addEventListener(ev, onTouch, true);
+      S.stageB.addEventListener(ev, onTouch, true);
     });
+    // Compare: the two sides pan together, whichever one is moved.
+    S.stage.addEventListener('scroll', function () { syncScroll(S.stage, S.stageB); });
+    S.stageB.addEventListener('scroll', function () { syncScroll(S.stageB, S.stage); });
 
     S.canvas.addEventListener('pointerdown', penDown);
     S.canvas.addEventListener('pointermove', penMove);
     S.canvas.addEventListener('pointerup', penUp);
     S.canvas.addEventListener('pointercancel', penUp);
     // Ctrl + wheel zooms, plain wheel scrolls the picture as any page would.
-    S.stage.addEventListener('wheel', function (e) {
+    var wheel = function (e) {
       if (!e.ctrlKey) return;
       e.preventDefault();
       zoomStep(e.deltaY < 0 ? 1 : -1);
-    }, { passive: false });
+    };
+    S.stage.addEventListener('wheel', wheel, { passive: false });
+    S.stageB.addEventListener('wheel', wheel, { passive: false });
+    S.root.classList.toggle('rv-info-off', !S.infoOn);
+    S.infoBtn.classList.toggle('is-on', S.infoOn);
+    S.infoBtn.setAttribute('aria-pressed', S.infoOn ? 'true' : 'false');
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onTurn);
@@ -655,6 +735,7 @@
     if (window.ResizeObserver) {
       S.stageWatch = new ResizeObserver(function () { onResize(); });
       S.stageWatch.observe(S.stage);
+      S.stageWatch.observe(S.stageB);
     }
   }
 
@@ -737,7 +818,7 @@
     S.playBtn = btn('rv-btn rv-play', '▶', 'Play / pause (Space)', togglePlay);
     row.appendChild(S.playBtn);
     row.appendChild(btn('rv-btn', '|▶︎', 'One frame forward (→ or .)', function () { stepFrame(1); }));
-    row.appendChild(btn('rv-btn', '⏭', 'Last frame (End)', function () { pause(); seekFrame(lastFrame()); }));
+    row.appendChild(btn('rv-btn', '⏭', 'Last frame (End)', function () { pause(); seekFrame(clkLast()); }));
 
     S.counter = el('span', 'rv-counter', '');
     row.appendChild(S.counter);
@@ -831,7 +912,7 @@
 
     f.addEventListener('submit', function (e) { e.preventDefault(); post(); });
     // Writing stops the video on the frame the note is about.
-    S.box.addEventListener('focus', function () { if (isVideo() && !S.media.paused) pause(); });
+    S.box.addEventListener('focus', function () { if (running()) pause(); });
     var typed = function () {
       if (S.busy) return;
       var was = draftList().length;
@@ -873,7 +954,8 @@
     S.status.hidden = false;
     S.status.textContent = 'Loading ' + v.label + '…';
     S.frame.hidden = true;
-    S.transport.hidden = !v.video;
+    transportShown();
+    syncPicks();
 
     var m;
     var ready = function (w, h) {
@@ -886,6 +968,8 @@
       S.status.hidden = true;
       layout();
       paint();
+      roles();
+      info();
       if (v.video) {
         frameMeta();
         // Opened from a note in the list: go to its frame.
@@ -1024,7 +1108,7 @@
   function pins() {
     if (!S || !S.pinLayer) return;
     var list = [];
-    var playing = isVideo() && !S.media.paused;
+    var playing = running();
     if (!playing && S.w) {
       var f = isVideo() ? curFrame() : null;
       S.published.forEach(function (p) {
@@ -1070,7 +1154,7 @@
     if (!S || !S.marks) return;
     S.marks.innerHTML = '';
     if (!isVideo()) return;
-    var last = lastFrame();
+    var last = clkLast();
     if (!last) return;
     var add = function (frame, cls, label, title, fn) {
       var m = btn('rv-mark ' + cls, label, title, fn);
@@ -1097,6 +1181,8 @@
     // A note belongs to the version it was made on, and waits there: nothing
     // is lost by looking at another one.
     syncBox();
+    // Compare: the other side stops with it and waits on the same frame.
+    if (S.cmp) pause();
     S.live = null;
     S.liveDraft = null;
     S.idx = i;
@@ -1113,90 +1199,181 @@
   // previous frame as often as not once the float rounding is done.
 
   function frameAt(t) { return Math.max(0, Math.floor(t * S.fps + 0.001)); }
+  /** The frame of the version under review: what a note, a drawing and a pin are kept by. */
   function curFrame() { return isVideo() ? frameAt(S.media.currentTime) : 0; }
-  function lastFrame() {
-    var d = isVideo() ? S.media.duration : 0;
+  function lastOf(m) {
+    var d = m ? m.duration : 0;
     return isFinite(d) && d > 0 ? Math.max(0, Math.ceil(d * S.fps) - 1) : 0;
+  }
+  function lastFrame() { return isVideo() ? lastOf(S.media) : 0; }
+
+  // THE CLOCK. One transport drives everything (David, 2026-12-23, Compare: one
+  // set of controls for both films, frame-locked). Normally that is simply the
+  // film under review. In Compare it is the LONGER of the two films, so the
+  // scrubber reaches the end of both; the other one follows it (follow()) and
+  // holds its last frame once it runs out. A still beside a film: the film.
+  // Both start at 0, so frame N is the same moment on either side.
+  function clk() {
+    var a = isVideo() ? S.media : null;
+    var c = S.cmp;
+    var b = (c && c.ready && c.media && c.media.tagName === 'VIDEO') ? c.media : null;
+    if (!b) return a;
+    if (!a) return b;
+    return lastOf(b) > lastOf(a) ? b : a;
+  }
+  function clkFrame() { var m = clk(); return m ? frameAt(m.currentTime) : 0; }
+  function clkLast() { return lastOf(clk()); }
+  function running() { var m = clk(); return !!(m && !m.paused && !m.ended); }
+
+  /** Every film on screen: one, or two in Compare. */
+  function eachVideo(fn) {
+    if (isVideo()) fn(S.media);
+    var c = S.cmp;
+    if (c && c.ready && c.media && c.media.tagName === 'VIDEO') fn(c.media);
+  }
+
+  /**
+   * Sound comes from one side only: the film under review, or the other side's
+   * film when this one is a still. Only the clock loops; a follower is moved by it.
+   */
+  function soundEl() { return isVideo() ? S.media : clk(); }
+  function roles() {
+    if (!S) return;
+    var m = clk(), snd = soundEl();
+    eachVideo(function (v) {
+      v.loop = v === m ? S.loop : false;
+      v.playbackRate = S.speed;
+      if (v !== snd) v.muted = true;
+    });
+    muteLabel();
+  }
+
+  /**
+   * The follower kept on the clock's frame. While playing it plays too, and is
+   * only put right when it drifts more than two frames (a seek every frame
+   * would stutter). Past its own end it waits on its last frame.
+   */
+  function follow() {
+    if (!S || !S.cmp) return;
+    var m = clk();
+    if (!m) return;
+    var t = m.currentTime, on = !m.paused && !m.ended, half = 0.5 / S.fps;
+    eachVideo(function (v) {
+      if (v === m || !isFinite(v.duration)) return;
+      var end = Math.max(0, v.duration - half);
+      var want = Math.min(t, end);
+      if (on && t < end) {
+        if (v.paused) {
+          v.currentTime = want;
+          var p = v.play();
+          if (p && p.catch) p.catch(function () {});
+        } else if (Math.abs(v.currentTime - want) > 2 / S.fps) {
+          v.currentTime = want;
+        }
+      } else {
+        if (!v.paused) v.pause();
+        if (Math.abs(v.currentTime - want) > half / 2 && !v.seeking) v.currentTime = want;
+      }
+    });
   }
 
   function seekFrame(n) {
-    if (!isVideo()) return;
-    n = Math.max(0, Math.min(lastFrame(), n));
-    S.media.currentTime = (n + 0.5) / S.fps;
+    var m = clk();
+    if (!m) return;
+    n = Math.max(0, Math.min(clkLast(), n));
+    m.currentTime = (n + 0.5) / S.fps;
     tick(n);
   }
 
   function stepFrame(d) {
-    if (!isVideo()) return;
+    if (!clk()) return;
     pause();
-    seekFrame(curFrame() + d);
+    seekFrame(clkFrame() + d);
   }
 
-  function pause() { if (isVideo() && !S.media.paused) S.media.pause(); }
+  function pause() {
+    var m = clk();
+    if (m && !m.paused) m.pause();
+    follow();
+  }
 
   function togglePlay() {
-    if (!isVideo()) return;
-    if (S.media.paused) {
-      if (S.media.ended || curFrame() >= lastFrame()) S.media.currentTime = 0;
-      var p = S.media.play();
+    var m = clk();
+    if (!m) return;
+    if (m.paused) {
+      if (m.ended || clkFrame() >= clkLast()) m.currentTime = 0;
+      var p = m.play();
       if (p && p.catch) p.catch(function () {});
     } else {
-      S.media.pause();
+      m.pause();
     }
   }
 
   function setSpeed(sp) {
     S.speed = sp;
-    if (isVideo()) S.media.playbackRate = sp;
+    eachVideo(function (v) { v.playbackRate = sp; });
     S.speedBtns.forEach(function (b) { b.classList.toggle('is-on', parseFloat(b.getAttribute('data-speed')) === sp); });
   }
 
   function setLoop(on) {
     S.loop = on;
-    if (isVideo()) S.media.loop = on;
+    roles();
     S.loopBtn.classList.toggle('is-on', on);
   }
 
   function toggleMute() {
-    if (!isVideo()) return;
-    S.media.muted = !S.media.muted;
+    var v = soundEl();
+    if (!v) return;
+    v.muted = !v.muted;
     muteLabel();
   }
 
   function muteLabel() {
     if (!S.muteBtn) return;
-    var muted = !isVideo() || S.media.muted;
+    var v = soundEl();
+    var muted = !v || v.muted;
     S.muteBtn.textContent = muted ? '🔇' : '🔊';
     S.muteBtn.classList.toggle('is-on', !muted);
   }
 
   function onPlayState() {
-    if (!S || !isVideo()) return;
-    var playing = !S.media.paused && !S.media.ended;
+    if (!S) return;
+    var m = clk();
+    if (!m) return;
+    var playing = !m.paused && !m.ended;
     S.playBtn.textContent = playing ? '❚❚' : '▶';
     if (playing) loop(); else tick();
     paint();
   }
 
-  /** While it plays, the counter follows the picture on screen, frame by frame. */
+  /**
+   * While it plays, the counter follows the picture on screen, frame by frame.
+   * One chain at a time: each start retires the one before (loopGen), since in
+   * Compare both films' play events come here.
+   */
   function loop() {
-    if (!S || !isVideo() || S.media.paused) return;
-    var m = S.media;
-    if (m.requestVideoFrameCallback) {
-      m.requestVideoFrameCallback(function (now, meta) {
-        if (!S || S.media !== m) return;
-        tick(frameAt(meta.mediaTime));
-        loop();
-      });
-    } else {
-      tick();
-      window.requestAnimationFrame(loop);
-    }
+    var m = clk();
+    if (!S || !m || m.paused) return;
+    var gen = S.loopGen = S.loopGen + 1;
+    var next = function () {
+      if (!S || S.loopGen !== gen || clk() !== m || m.paused) return;
+      if (m.requestVideoFrameCallback) {
+        m.requestVideoFrameCallback(function (now, meta) {
+          if (!S || S.loopGen !== gen) return;
+          tick(frameAt(meta.mediaTime));
+          next();
+        });
+      } else {
+        tick();
+        window.requestAnimationFrame(next);
+      }
+    };
+    next();
   }
 
   function frameMeta() {
-    if (!isVideo()) return;
-    S.scrub.max = String(lastFrame());
+    if (!clk()) return;
+    S.scrub.max = String(clkLast());
     marks();
   }
 
@@ -1211,34 +1388,57 @@
 
   /** Draw the counter and scrubber for frame n (or wherever the video is). */
   function tick(n) {
-    if (!S || !isVideo()) return;
-    if (typeof n !== 'number') n = curFrame();
-    var last = lastFrame();
+    if (!S) return;   // a late event from a film of a viewer since closed
+    var m = clk();
+    if (!m) { info(); return; }
+    if (typeof n !== 'number') n = frameAt(m.currentTime);
+    follow();
+    var last = clkLast();
     S.counter.textContent = 'Frame ' + (n + 1) + ' / ' + (last + 1) + '  ·  ' + timecode(n);
     if (document.activeElement !== S.scrub) S.scrub.value = String(n);
     bindBox();
     paint();
+    info(n);
   }
 
   // --- zoom -------------------------------------------------------------------------
 
-  function fitScale() {
+  function fitScale() { return fitOf(S.stage, S.w, S.h); }
+
+  function fitOf(stage, pw, ph) {
     // The stage's own padding is the air round the picture (16px a side on a
     // computer, as before). Read, not assumed: full screen has none, so every
     // pixel goes to the picture (David, 2026-12-16), and a turned phone less.
-    var cs = window.getComputedStyle(S.stage);
-    var w = S.stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-    var h = S.stage.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
-    return Math.max(0.05, Math.min(w / S.w, h / S.h));
+    var cs = window.getComputedStyle(stage);
+    var w = stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    var h = stage.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+    return Math.max(0.05, Math.min(w / pw, h / ph));
   }
 
   function layout() {
-    if (!S || !S.w) return;
-    if (S.fitted) S.scale = fitScale();
-    var w = Math.round(S.w * S.scale) + 'px', h = Math.round(S.h * S.scale) + 'px';
-    S.frame.style.width = w;
-    S.frame.style.height = h;
-    S.pct.textContent = Math.round(S.scale * 100) + '%';
+    if (!S) return;
+    if (S.w) {
+      if (S.fitted) S.scale = fitScale();
+      var w = Math.round(S.w * S.scale) + 'px', h = Math.round(S.h * S.scale) + 'px';
+      S.frame.style.width = w;
+      S.frame.style.height = h;
+      S.pct.textContent = Math.round(S.scale * 100) + '%';
+      // A picture too small to read it on (two stacked on a phone): the
+      // overlay would cover all of it, so it steps aside.
+      S.info.classList.toggle('is-small', S.w * S.scale < 200 || S.h * S.scale < 110);
+    }
+    // Compare: the other side zooms with this one. Both start fitted to their
+    // own half; zooming in on one zooms the other by the same amount, so two
+    // files of different sizes still show the same part of the shot.
+    var c = S.cmp;
+    if (c && c.w) {
+      var fb = fitOf(S.stageB, c.w, c.h);
+      var sb = (S.fitted || !S.w) ? fb : fb * S.scale / fitScale();
+      S.frameB.style.width = Math.round(c.w * sb) + 'px';
+      S.frameB.style.height = Math.round(c.h * sb) + 'px';
+      S.infoB.classList.toggle('is-small', c.w * sb < 200 || c.h * sb < 110);
+      syncScroll(S.stage, S.stageB);
+    }
   }
 
   function setScale(s) {
@@ -1263,6 +1463,231 @@
   }
 
   function onResize() { if (S && S.fitted) layout(); }
+
+  // --- compare two versions side by side (David, 2026-12-23) ---------------------------
+  //
+  // "Let's have a way to see and compare side by side versions by picking them in
+  // a selector and putting them side by side." The left side is always the
+  // version being reviewed: the pen, the pins, the review box, the notes and
+  // Approve / Retake stay about it, and its heading says "Reviewing". The right
+  // side is for looking only, with no canvas at all, so nothing can be drawn on
+  // it or posted against it by mistake. One transport drives both (clk() and
+  // follow() above), the zoom and the panning are shared (layout(), syncScroll()).
+  //
+  // The second film is only fetched when Compare is turned on, through the same
+  // attachment.php link the pane already gives, and dropped when it is turned off.
+
+  /** A side's heading: whose side it is, and which version is on it. */
+  function buildColHead(isA) {
+    var h = el('div', 'rv-col-head' + (isA ? ' is-review' : ''));
+    h.appendChild(el('span', 'rv-col-role', isA ? 'Reviewing' : 'Compare · view only'));
+    var pick = el('select', 'rv-pick rv-col-pick');
+    pick.setAttribute('aria-label', isA ? 'Version being reviewed' : 'Version to compare with');
+    S.versions.forEach(function (v, i) {
+      var o = el('option', '', v.label + (v.current ? ' (current)' : ''));
+      o.value = String(i);
+      pick.appendChild(o);
+    });
+    pick.addEventListener('change', function () {
+      var i = parseInt(pick.value, 10);
+      if (isA) go(i); else cmpGo(i);
+    });
+    h.appendChild(pick);
+    if (isA) S.pickA = pick; else S.pickB = pick;
+    return h;
+  }
+
+  function syncPicks() {
+    if (!S) return;
+    S.pick.value = String(S.idx);
+    if (S.pickA) S.pickA.value = String(S.idx);
+    if (S.pickB && S.cmp) S.pickB.value = String(S.cmp.idx);
+  }
+
+  /** The transport, when there is a film on either side. */
+  function transportShown() {
+    var a = S.versions[S.idx], c = S.cmp;
+    S.transport.hidden = !((a && a.video) || (c && S.versions[c.idx].video));
+  }
+
+  function setCompare(on) {
+    if (!S || S.versions.length < 2 || !!S.cmp === !!on) return;
+    pause();
+    if (on) {
+      // Beside it: the version before this one, or the one after for the oldest.
+      var b = S.idx + 1 < S.versions.length ? S.idx + 1 : S.idx - 1;
+      S.cmp = { idx: b, media: null, ready: false, w: 0, h: 0 };
+    } else {
+      cmpStop();
+      S.cmp = null;
+    }
+    var cmp = !!S.cmp;
+    S.root.classList.toggle('rv-comparing', cmp);
+    S.colB.hidden = !cmp;
+    S.headA.hidden = !cmp;
+    S.cmpBtn.classList.toggle('is-on', cmp);
+    S.cmpBtn.setAttribute('aria-pressed', cmp ? 'true' : 'false');
+    if (cmp) cmpLoad();
+    syncPicks();
+    transportShown();
+    roles();
+    frameMeta();
+    S.fitted = true;
+    layout();
+    tick();
+  }
+
+  function cmpGo(i) {
+    if (!S || !S.cmp || i < 0 || i >= S.versions.length) return;
+    pause();
+    S.cmp.idx = i;
+    cmpLoad();
+    syncPicks();
+  }
+
+  function cmpStop() {
+    var c = S && S.cmp;
+    if (!c || !c.media) return;
+    if (c.media.tagName === 'VIDEO') {
+      c.media.pause();
+      c.media.removeAttribute('src');
+      c.media.load();
+    }
+    c.media.remove();
+    c.media = null;
+    c.ready = false;
+    c.w = c.h = 0;
+  }
+
+  function cmpLoad() {
+    var c = S.cmp, v = S.versions[c.idx];
+    cmpStop();
+    S.frameB.hidden = true;
+    S.statusB.hidden = false;
+    S.statusB.textContent = 'Loading ' + v.label + '…';
+    var m;
+    var ready = function (w, h) {
+      if (!S || S.cmp !== c || c.media !== m) return;   // moved on while it loaded
+      c.w = w;
+      c.h = h;
+      c.ready = true;
+      S.frameB.hidden = false;
+      S.statusB.hidden = true;
+      transportShown();
+      roles();
+      frameMeta();
+      layout();
+      tick();
+    };
+    if (v.video) {
+      m = document.createElement('video');
+      m.className = 'rv-media';
+      m.preload = 'auto';
+      m.playsInline = true;
+      m.setAttribute('playsinline', '');
+      m.setAttribute('webkit-playsinline', '');
+      m.muted = true;
+      m.playbackRate = S.speed;
+      m.addEventListener('loadedmetadata', function () { ready(m.videoWidth, m.videoHeight); });
+      m.addEventListener('play', onPlayState);
+      m.addEventListener('pause', onPlayState);
+      m.addEventListener('ended', onPlayState);
+      m.addEventListener('seeked', function () { tick(); });
+      m.addEventListener('timeupdate', function () { tick(); });
+      m.addEventListener('error', function () {
+        if (S && S.cmp === c && c.media === m) {
+          S.statusB.textContent = 'This browser cannot play ' + v.label + '. A .mov in ProRes is the usual reason.';
+        }
+      });
+    } else {
+      m = new Image();
+      m.className = 'rv-media';
+      m.alt = v.name;
+      m.addEventListener('load', function () { ready(m.naturalWidth, m.naturalHeight); });
+      m.addEventListener('error', function () {
+        if (S && S.cmp === c && c.media === m) S.statusB.textContent = v.label + ' could not be loaded.';
+      });
+    }
+    c.media = m;
+    S.frameB.insertBefore(m, S.infoB);
+    m.src = v.src;
+    transportShown();
+  }
+
+  /** Compare: the other side shows the same part of the shot, whichever side was moved. */
+  function syncScroll(from, to) {
+    if (!S || !S.cmp || S.scrollLock === to) return;
+    var fx = from.scrollWidth > from.clientWidth ? from.scrollLeft / (from.scrollWidth - from.clientWidth) : 0;
+    var fy = from.scrollHeight > from.clientHeight ? from.scrollTop / (from.scrollHeight - from.clientHeight) : 0;
+    S.scrollLock = from;   // the scroll event this causes on the other side is ours
+    to.scrollLeft = fx * (to.scrollWidth - to.clientWidth);
+    to.scrollTop = fy * (to.scrollHeight - to.clientHeight);
+    window.requestAnimationFrame(function () { if (S && S.scrollLock === from) S.scrollLock = null; });
+  }
+
+  // --- the info overlay (David, 2026-12-23) ----------------------------------------------
+  //
+  // Franky's overlay, here: the same classes and so the same look (style.css,
+  // .fk-label), and the same three lines — shot and version (here with the
+  // Department, the task being SH260 Rough Animation rather than just SH260),
+  // the frame, and the task's status with the date it last changed. In Compare
+  // each side says its own version and frame; the status is the task's, not a
+  // version's, so it shows once, on the side being reviewed, and says "Task now"
+  // when that side is not the current version.
+
+  function infoBox() {
+    var b = el('div', 'fk-label rv-info');
+    b.setAttribute('aria-hidden', 'true');   // the same words are in the bar and the counter
+    b.appendChild(el('div', 'fk-ov-shot'));
+    b.appendChild(el('div', 'fk-ov-frame'));
+    var st = el('div', 'fk-ov-status');
+    st.hidden = true;
+    b.appendChild(st);
+    return b;
+  }
+
+  function fillInfo(box, v, film, mine, n) {
+    if (!box || !v) return;
+    var T = S.task;
+    box.children[0].textContent = [T.item, T.dept, v.label].filter(Boolean).join(' · ') || v.name;
+    var fr = box.children[1];
+    if (film && film.readyState > 0) {
+      var last = lastOf(film), f = frameAt(film.currentTime);
+      var held = !!S.cmp && film !== clk() && typeof n === 'number' && n > last;
+      fr.textContent = 'Frame ' + (Math.min(f, last) + 1) + ' / ' + (last + 1) + (held ? ' · ended, holding' : '');
+    } else {
+      fr.textContent = v.video ? '' : 'Still';
+    }
+    var st = box.children[2];
+    st.textContent = '';
+    st.hidden = !(mine && T.status);
+    if (st.hidden) return;
+    var dot = el('span', 'fk-ov-dot');
+    if (/^#[0-9a-f]{3,8}$/i.test(T.color || '')) dot.style.background = T.color;
+    st.appendChild(dot);
+    st.appendChild(document.createTextNode((v.current ? '' : 'Task now: ') + T.status
+      + (T.date ? ' · ' + (T.logged ? 'changed ' : 'updated ') + T.date : '')));
+    st.title = T.logged ? 'The date the task\'s status last changed'
+      : 'No status change is on record for this task, so this is the date it was last updated';
+  }
+
+  /** n: the transport's frame, when known (so a shorter film can say it has ended). */
+  function info(n) {
+    if (!S || !S.info || !S.infoOn) return;
+    if (typeof n !== 'number') n = clk() ? clkFrame() : 0;
+    fillInfo(S.info, S.versions[S.idx], isVideo() ? S.media : null, true, n);
+    var c = S.cmp;
+    if (c) fillInfo(S.infoB, S.versions[c.idx], (c.ready && c.media && c.media.tagName === 'VIDEO') ? c.media : null, false, n);
+  }
+
+  function setInfo(on) {
+    S.infoOn = !!on;
+    S.root.classList.toggle('rv-info-off', !S.infoOn);
+    S.infoBtn.classList.toggle('is-on', S.infoOn);
+    S.infoBtn.setAttribute('aria-pressed', S.infoOn ? 'true' : 'false');
+    try { window.localStorage.setItem(INFO_KEY, S.infoOn ? '1' : '0'); } catch (err) { /* private window */ }
+    info();
+  }
 
   // --- full screen and turning the phone (David, 2026-12-16) -------------------------
   //
@@ -1422,7 +1847,8 @@
     }
     var sw = S.swipe;
     S.swipe = null;
-    if (!sw || sw.id !== id || e.type !== 'pointerup' || !S.fitted) return;
+    // Not in Compare: there each side has its own picker, and a swipe could mean either.
+    if (!sw || sw.id !== id || e.type !== 'pointerup' || !S.fitted || S.cmp) return;
     var dx = e.clientX - sw.x, dy = e.clientY - sw.y;
     // At fit size a sideways swipe walks the versions, as the arrow keys do:
     // to the left for the older one, to the right for the newer one.
@@ -1578,7 +2004,7 @@
     if (!S || !S.w) return;
     var c = S.canvas.getContext('2d');
     c.clearRect(0, 0, S.canvas.width, S.canvas.height);
-    var playing = isVideo() && !S.media.paused;
+    var playing = running();
     var d = playing ? null : curDraft(false);
     if (d) strokesOnto(c, d.strokes);
     pins();
@@ -1840,6 +2266,8 @@
       e.preventDefault();
       // In full screen, Esc steps back to the viewer, not out of it.
       if (S.full) { setFull(false); return; }
+      // Then out of Compare, back to the one version.
+      if (S.cmp) { setCompare(false); return; }
       close(false);
       return;
     }
@@ -1847,7 +2275,7 @@
     if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undoStroke(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-    var vid = isVideo();
+    var vid = !!clk();   // a film on either side: the transport keys work
     var k = e.key;
     // On a video the arrows walk frames, as in every review tool; on a
     // picture they walk versions. [ and ] walk versions on either.
@@ -1855,7 +2283,7 @@
     else if (vid && (k === 'ArrowRight' || k === '.')) { e.preventDefault(); stepFrame(1); }
     else if (vid && k === ' ') { e.preventDefault(); togglePlay(); }
     else if (vid && k === 'Home') { e.preventDefault(); pause(); seekFrame(0); }
-    else if (vid && k === 'End') { e.preventDefault(); pause(); seekFrame(lastFrame()); }
+    else if (vid && k === 'End') { e.preventDefault(); pause(); seekFrame(clkLast()); }
     else if (vid && (k === 'l' || k === 'L')) { setLoop(!S.loop); }
     else if (vid && (k === 'm' || k === 'M')) { toggleMute(); }
     else if (k === 'ArrowLeft' || k === '[') { e.preventDefault(); go(S.idx + 1); }
@@ -1867,6 +2295,8 @@
     else if (k === 'p' || k === 'P') { setTool(S.tool === 'pen' ? null : 'pen'); }
     else if (k === 'n' || k === 'N') { setTool(S.tool === 'pin' ? null : 'pin'); }
     else if (k === 'f' || k === 'F') { setFull(!S.full); }
+    else if (k === 'i' || k === 'I') { setInfo(!S.infoOn); }
+    else if ((k === 'c' || k === 'C') && S.versions.length > 1) { setCompare(!S.cmp); }
   }
 
   // --- replies to a note ---------------------------------------------------------------

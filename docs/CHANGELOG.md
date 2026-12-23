@@ -18,6 +18,28 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 David's main list is the GAMES tab of the outreach sheet, with its own headings. The sync now recognises them (Company, Name, Position, Contact Linkedin, Contact Email, Type of games, Company website, Company main phone, Email status (Apollo), Employees and Annual revenue (Apollo est.), City, Country) as well as Apollo's, and leaves the studio's own columns (Priority, Outreach status, Contacted through/by, dates, notes, CLAUDE NOTES) alone. A row with only a company becomes a Prospect with no contacts (Anima ID `L…`), and a name typed into it later becomes its first contact. A Phone column is added so Apollo's numbers show in the sheet. When the sheet isn't connected, Commercial now says why on screen rather than in a tooltip. `includes/crm_sheet.php`, `assets/commercial.js`, `docs/LEADS_SETUP.md`.
 
+## 2026-12-23 — Review viewer: compare two versions side by side, and Franky's info over the picture *(no migration)*
+
+**Asked by David:** "for the review preview screen we need a couple of extra features: Let's have a way to see and
+compare side by side versions by picking them in a selector and putting them side by side. Include the frame count,
+task and status the same way you did on the franky display".
+
+- **⇆ Compare** by the version picker (or press **C**; **Esc** leaves it). The picture splits in two, each side with its
+  own version picker; it starts with the version you are on and the one before it. The left side is always the one
+  being **reviewed**: the pen, pins, review box, notes and Approve / Retake are about it. The right side is
+  **view only**.
+- **One set of play controls drives both**, frame by frame: play, pause, step, scrub, speed, loop. When one film is
+  shorter it waits on its last frame and says "ended, holding". A still next to a film works. Sound comes from one
+  side only. Zooming and panning move both sides together.
+- The second film is only loaded while Compare is on. Side by side on a computer and a phone held sideways, one above
+  the other on a phone held upright (full screen gives them the most room).
+- **The info overlay from Franky**, top-left over the picture: shot, Department and version; the frame; the task's
+  status with the date it last changed. Hide it with **ⓘ** or **I** (remembered on that computer). In Compare each side
+  shows its own version and frame; the status is the task's, so it shows once, on the side being reviewed. It is never
+  part of a drawing or a pin.
+- `assets/review-viewer.js`, `assets/style.css` (Franky's overlay style moved here from `assets/franky.css`, so both
+  share it), `includes/board.php` (`board_viewer_info_html()`).
+
 ## 2026-12-22 — Commercial: Apollo leads, the leads sheet both ways, Claude grading, Apollo fill-in and job checks *(migration 118)*
 
 David: "We go to apollo, create a list or filters, export and get a CSV ... It appends it to the spreadsheet but it also displays all the same leads in commercial ... We can either modify the spreadsheet or the data from the Commercial tab, they should sync", then grade the leads with Claude, fill missing phones and emails from Apollo, and check who has changed company.
