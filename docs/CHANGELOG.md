@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-23 — Commercial: company edits reach the leads sheet at once *(no migration)*
+
+David changed a company's name in Commercial and the sheet still showed the old one: edits made in a company's window, and status moves, waited for the background sync (up to 10 minutes). They now sync as soon as they are saved, like the person detail already did. `assets/commercial.js`.
+
 ## 2026-12-23 — Prospects v2: one row per person, the sheet's columns, filters *(migration 120)*
 
 From David and Tim's review of the leads tool, 2026-12-23 (David ticked which items to build). Also David: "each lead needs to have their own entries and these should be editable so that if I change or add an email by hand in anima, it should write that down in the spreadsheet too".

@@ -96,6 +96,7 @@ async function api(action, payload) {
   if (!data || !data.ok) throw new Error((data && data.error) || "Couldn’t save. Try again.");
   return data;
 }
+const SHEET_ACTIONS = new Set(["lead_save", "lead_stage", "leads_stage", "moved_add"]);
 /** Run a save, say what happened, and reload. Returns the response, or null when it failed. */
 async function save(action, payload, quiet) {
   if (!writable()) { toast("You have view-only access to these leads."); return null; }
@@ -103,6 +104,10 @@ async function save(action, payload, quiet) {
     const r = await api(action, payload);
     if (!quiet && r.message) toast(r.message);
     await reload();
+    // A change the leads sheet shows (company, type, website, status, contacts)
+    // goes to the sheet now, not at the next background sync up to 10 minutes
+    // later (David, 2026-12-23: "it hasn't updated in the spreadsheet").
+    if (SHEET_ACTIONS.has(action) && research && research.sheet && research.sheet.configured) syncSheet(true);
     return r;
   } catch (e) { toast(e.message); return null; }
 }
