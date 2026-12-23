@@ -539,14 +539,13 @@ foreach ($warnings as [$missing, $named, $button]):
       // The version and its note count, laid over the corners of the picture.
       $tags = '';
       if ($v) $tags .= '<span class="version-tag">' . e(version_label((int)$v['version_no'])) . '</span>';
-      if ($t['notes'] > 0) {
-          $tags .= '<span class="review-notes-count" title="' . (int)$t['notes'] . ' review note'
-                 . ($t['notes'] === 1 ? '' : 's') . ' on this version">'
-                 . '<span aria-hidden="true">💬</span> ' . (int)$t['notes'] . '</span>';
-      }
-      // The notes on the EARLIER versions, newest first (David, 2026-11-25: "a counter
-      // for each version whenever there are notes in those versions"). The one shown
-      // is counted on the picture above, so it is left out here.
+      // No 💬 count on the picture any more (David, 2026-12-23): the notes of EVERY
+      // version, the one shown included, are on one line under the title, "All notes
+      // on this shot", now that the viewer lists every open note whatever its version.
+      // The notes on EVERY version, newest first (David, 2026-11-25: "a counter for each
+      // version whenever there are notes in those versions"; since 2026-12-23 the one
+      // shown too: "let's just add it to the one below and put a text before it like
+      // All notes on this shot").
       // EACH ONE OPENS THAT VERSION'S NOTES (David, 2026-12-09: "make these comments/notes
       // clickable ... take you straight to the note and version"). A button the viewer
       // handler below already answers: data-rq-open is empty and data-rq-label names the
@@ -554,7 +553,6 @@ foreach ($warnings as [$missing, $named, $button]):
       // version with its notes, scrolled to the newest.
       $olderNotes = [];
       foreach ($t['version_notes'] ?? [] as $no => $cnt) {
-          if ($v && (int)$no === (int)$v['version_no']) continue;
           $olderNotes[] = '<button type="button" class="rq-vnote" data-rq-open="" data-rq-label="' . e(version_label((int)$no)) . '"'
                         . ' data-project="' . $pid . '" data-step="' . (int)$t['step_id'] . '" data-item="' . e((string)$t['item_key']) . '"'
                         . ' title="Open ' . e(version_label((int)$no)) . ' and its ' . (int)$cnt . ' review note' . ($cnt === 1 ? '' : 's') . '">'
@@ -615,7 +613,7 @@ foreach ($warnings as [$missing, $named, $button]):
           <?php if ($v): ?>· put up <?= e(date('j M · H:i', strtotime((string)$v['created_at']))) ?><?php endif; ?>
         </div>
         <?php if ($olderNotes): ?>
-          <div class="small rq-vnotes">Notes on earlier versions: <?= implode(' ', $olderNotes) ?></div>
+          <div class="small rq-vnotes">All notes on this shot: <?= implode(' ', $olderNotes) ?></div>
         <?php endif; ?>
         <?php if ($v && trim((string)($v['note'] ?? '')) !== ''): ?>
           <div class="muted small rq-meta" title="<?= e((string)$v['note']) ?>">“<?= e((string)$v['note']) ?>”</div>

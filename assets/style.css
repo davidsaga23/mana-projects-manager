@@ -5152,6 +5152,11 @@ button.rq-media:hover img, button.rq-media:hover video { opacity: .85; }
   display: flex; align-items: center; justify-content: center; padding-left: 3px;
   background: rgba(0, 0, 0, .6); color: #fff; font-size: 18px; pointer-events: none; }
 .rq-media .version-tag { position: absolute; top: 8px; left: 8px; }
+/* Over the picture the tag sits on a dark, solid capsule, so it reads on a white
+   frame as well as a dark one (David, 2026-12-23: "sometimes it's hard to see this
+   one, can we obscure the capsule BG?"). */
+.rq-media .version-tag { background: rgba(0, 0, 0, .78); color: #6ee7a8;
+  border: 1px solid rgba(255, 255, 255, .18); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
 .rq-media .review-notes-count { position: absolute; top: 8px; right: 8px; }
 .rq-vnotes { margin-top: 4px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .rq-vnote { white-space: nowrap; padding: 0 6px; border-radius: 999px; background: var(--warn-tint); color: var(--warn); border: 1px solid var(--warn-border); font-size: 11px; line-height: 18px; }
@@ -5533,6 +5538,11 @@ html.rq-app { touch-action: pan-x pan-y; }
    every open note, from every version, in the Versions tab and beside the picture
    in the viewer: version tag, the note, the artist's ✓ and the supervisor's ✓ with
    initials, Confirm / Reopen for reviewers. And the upload's pop-up of notes to tick. */
+/* What changed (the uploader's note) at the top of the viewer's side panel (2026-12-23). */
+.rv-changed { margin: 0 0 12px; padding: 8px 10px; border-left: 3px solid var(--primary, #5aa9ff);
+  border-radius: var(--radius-sm); background: var(--surface-2); }
+.rv-changed-head { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.rv-changed-text { margin: 4px 0 0; font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-follow { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--surface-2); }
 .nf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; margin-bottom: 4px; }
