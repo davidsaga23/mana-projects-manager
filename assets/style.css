@@ -5538,6 +5538,12 @@ html.rq-app { touch-action: pan-x pan-y; }
    every open note, from every version, in the Versions tab and beside the picture
    in the viewer: version tag, the note, the artist's ✓ and the supervisor's ✓ with
    initials, Confirm / Reopen for reviewers. And the upload's pop-up of notes to tick. */
+/* Other versions' notes below the one on screen (2026-12-23). */
+.rv-other { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.rv-other-head { margin: 0 0 6px; font-size: 11.5px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--muted); }
+.rv-other .version-review { opacity: .85; }
+.rv-other .version-review:hover { opacity: 1; }
 /* What changed (the uploader's note) at the top of the viewer's side panel (2026-12-23). */
 .rv-changed { margin: 0 0 12px; padding: 8px 10px; border-left: 3px solid var(--primary, #5aa9ff);
   border-radius: var(--radius-sm); background: var(--surface-2); }
