@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-23 — Prospects: edit cells right in the table *(no migration)*
+
+David: "most of these columns should be editable in this context and sync with the spreadsheet". Click a cell in Prospects, type, and press Enter (or click away) to save; Esc puts it back. Editable: the company's name and type of games, and each person's name, position, priority, outreach status (with the usual choices offered), contacted through, date of first lead and date last contacted. Each save goes to the sheet at once. LinkedIn and email stay icons (open, copy) and are edited in the person's detail. The sheet's own columns need migration 120. `assets/commercial.js`, `assets/commercial.css`, `commercial_api.php`.
+
 ## 2026-12-23 — Commercial: company edits reach the leads sheet at once *(no migration)*
 
 David changed a company's name in Commercial and the sheet still showed the old one: edits made in a company's window, and status moves, waited for the background sync (up to 10 minutes). They now sync as soon as they are saved, like the person detail already did. `assets/commercial.js`.

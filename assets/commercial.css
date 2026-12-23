@@ -404,3 +404,8 @@
 .crm .pd-modal textarea { width: 100%; resize: vertical; }
 .crm .pd-modal .field { margin-top: 0; }
 .crm .pd-modal .sec > .field { margin-top: 10px; }
+
+/* Prospects: cells edited in place (2026-12-23) */
+.crm table.people [data-ed] { cursor: text; border-radius: 3px; }
+.crm table.people td[data-ed]:hover, .crm table.people span[data-ed]:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.crm table.people .cell-ed { width: 100%; min-width: 90px; font: inherit; padding: 2px 6px; }

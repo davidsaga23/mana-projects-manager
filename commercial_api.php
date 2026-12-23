@@ -144,6 +144,18 @@ try {
         // ---- one person's detail (Prospects, 2026-12-23) ----
         case 'person_save':
             crm_out(['ok' => true, 'message' => crm_person_save($pdo, (int)($in['contactId'] ?? 0), (int)($in['leadId'] ?? 0), (array)($in['person'] ?? []))]);
+        case 'lead_field': {
+            // A company's name or type of games, edited in the Prospects table (2026-12-23).
+            $field = ['company' => 'company', 'type' => 'project_type'][(string)($in['field'] ?? '')] ?? null;
+            if (!$field) throw new RuntimeException('That can’t be edited here.');
+            $v = crm_str($in['value'] ?? '', 255);
+            if ($field === 'company' && $v === '') throw new RuntimeException('A company needs a name.');
+            $lead = crm_lead($pdo, $id);
+            if ((string)$lead[$field] === $v) crm_out(['ok' => true, 'message' => 'Nothing changed']);
+            $pdo->prepare("UPDATE crm_leads SET {$field} = ?, updated_at = ? WHERE id = ?")->execute([$v, crm_now(), $id]);
+            crm_add_activity($pdo, $id, 'Note', ($field === 'company' ? 'Renamed' : 'Type of games set') . ' from “' . $lead[$field] . '” to “' . $v . '”');
+            crm_out(['ok' => true, 'message' => 'Saved']);
+        }
         case 'people_status': {
             // Several people's Outreach status at once (Prospects' tick boxes).
             $st = (string)($in['status'] ?? '');
