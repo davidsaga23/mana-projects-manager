@@ -96,10 +96,17 @@
 .crm .bulk .sp { flex: 1; }
 
 /* Tables */
-.crm .crm-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); margin-bottom: 24px; }
+.crm .crm-scroll { overflow: auto; max-height: 78vh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); margin-bottom: 24px; }
 .crm table { border-collapse: collapse; width: 100%; min-width: 980px; background: var(--surface); }
 .crm th, .crm td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-.crm th { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 600; background: var(--surface); white-space: nowrap; position: static; box-shadow: none; }
+.crm th { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 600; background: var(--surface); white-space: nowrap; position: sticky; top: 0; z-index: 3; box-shadow: inset 0 -1px 0 var(--line); }
+/* ⚠ STICKY COLUMN HEADINGS (David, 2026-12-23: "let's get a sticky header
+   here", with 229 contacts in Prospects). The table box scrolls inside 78% of
+   the window, so its headings stay pinned at the top of the box: the same
+   pattern and the same reason as .grid-scroll in style.css. A box with
+   overflow-x is a scroll container, so a heading can only stick to the box,
+   never to the page. The max-height is what makes it work: do not remove it.
+   Short tables never reach it and look as before. */
 .crm th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
 .crm th button:focus-visible { outline: 2px solid var(--accent); }
 .crm th.sel, .crm td.sel { width: 34px; padding-right: 0; }
@@ -342,3 +349,5 @@
 .crm .ct-apollo { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); color: var(--ink-2); }
 .crm .ct-apollo .src { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 8px; }
 @media (max-width: 760px) { .crm .crit { grid-template-columns: 1fr 70px; } .crm .crit .cn { grid-column: span 2; } }
+/* A quote's line items, inside the drawer: headings scroll with the drawer. */
+.crm table.li th { position: static; }

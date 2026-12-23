@@ -36,6 +36,10 @@ addressed". Every review note written from now on is followed until the director
 
 `includes/note_checks.php` (new), `includes/board.php`, `board_version.php`, `includes/review.php`, `review.php`,
 `includes/auth.php`, `assets/board-screen.js`, `assets/review-viewer.js`, `assets/style.css`.
+## 2026-12-23 — Commercial's tables keep their headings in view *(no migration)*
+
+David: "let's get a sticky header here". With 151 companies and 229 contacts in Prospects, the column headings stay pinned while scrolling: each Commercial table scrolls inside 78% of the window, the same as Spell's tables. Short tables look as before. `assets/commercial.css`.
+
 
 ## 2026-12-23 — The leads sheet sync reads the GAMES tab as it is *(no migration)*
 
