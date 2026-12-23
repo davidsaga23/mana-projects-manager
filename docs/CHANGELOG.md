@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-23 — Commercial: company edits reach the leads sheet at once *(no migration)*
+
+David changed a company's name in Commercial and the sheet still showed the old one: edits made in a company's window, and status moves, waited for the background sync (up to 10 minutes). They now sync as soon as they are saved, like the person detail already did. `assets/commercial.js`.
+
 ## 2026-12-23 — Review viewer: every version's notes in the side panel *(no migration)*
 
 David: "I still only see the latest note linked to the latest version, but not all of the notes". Below the notes on
