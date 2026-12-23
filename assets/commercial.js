@@ -214,7 +214,7 @@ function renderResearchBar() {
       ${sh.url ? `<a class="btn sm link" href="${esc(sh.url)}" target="_blank" rel="noopener noreferrer">Open sheet ↗</a>` : ""}</span>`);
     if (sh.status && !sh.ok) parts.push(`<span class="rb-item bad small">${esc(sh.status)}</span>`);
   } else {
-    parts.push(`<span class="rb-item small muted" title="${esc(sh.problem || "")}">Leads sheet not connected</span>`);
+    parts.push(`<span class="rb-item small bad">Leads sheet not connected${sh.problem ? ": " + esc(sh.problem) : ""}</span>`);
   }
   const act = j.active || [];
   if (act.length) {
