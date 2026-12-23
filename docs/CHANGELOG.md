@@ -14,6 +14,14 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-23 — Review viewer: every version's notes in the side panel *(no migration)*
+
+David: "I still only see the latest note linked to the latest version, but not all of the notes". Below the notes on
+the version on screen, the viewer now lists the notes of every other version, newest first, each under "Notes on
+v02" and so on. A click on one opens that version at its frame. Only the version on screen draws its pins and marks
+over the picture. (The ticked **Open notes** list is separate: it follows only notes written after migration 119.)
+`assets/review-viewer.js`, `assets/style.css`.
+
 ## 2026-12-23 — Prospects v2: one row per person, the sheet's columns, filters *(migration 120)*
 
 From David and Tim's review of the leads tool, 2026-12-23 (David ticked which items to build). Also David: "each lead needs to have their own entries and these should be editable so that if I change or add an email by hand in anima, it should write that down in the spreadsheet too".
