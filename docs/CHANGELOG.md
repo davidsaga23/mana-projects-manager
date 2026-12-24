@@ -24,6 +24,8 @@ David: "let's change add there to add to new company, and once you do that we sh
 - They keep their Anima ID, so their row in the leads sheet changes company at the next sync instead of leaving a stale row behind. If they were the old company's only person, it stays as "nobody yet".
 - If the person is already listed at the new company, the old entry is simply removed.
 
+**Dropdowns are pick-only** (David: "in the dropdowns don't let people type, only offer the options available"). In the Prospects table, Priority, Outreach status, Contacted through and Type of games now open as a list of choices with no typing. The same goes in the person's detail for those fields, plus Contacted by and Email status. Each list holds the usual values, any the sheet already uses, and a blank to clear it. A new type of games is still typed in the company window.
+
 `includes/crm_jobs.php` (`crm_moved_add`), `assets/commercial.js`.
 
 ## 2026-12-24 — Commercial: location in grades, grades set by hand, New tag, column widths, Email filter *(migration 121)*
