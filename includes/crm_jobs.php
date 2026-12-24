@@ -340,19 +340,26 @@ function crm_job_collect_phones(PDO $pdo, array $j): string {
 }
 
 /**
- * Someone a job check found at a new company: add them there as a lead, so the
- * team can decide whether to approach them in their new job. David,
- * 2026-12-22: "if they're not show the new one so we can decide if we want to
- * enrich that new one". The new company is found by name in Commercial, or
- * added to Prospects; the person keeps their Apollo id and LinkedIn, and their
- * old row stays on the old company (with "moved" on it) as history.
+ * Someone a job check found at a new company: MOVE them there. David,
+ * 2026-12-24: "let's change add there to add to new company, and once you do
+ * that we should delete that entry and enrich the new one with the new
+ * company" (replacing 2026-12-22's add-and-keep-the-old-row-as-history).
+ *
+ * ⚠ MOVED, NOT COPIED AND DELETED. The person keeps their id, so their row in
+ * the leads sheet (matched by Anima ID) simply changes company at the next
+ * sync. A delete would leave the old row in the sheet for good (the sync never
+ * removes rows) next to a new one. The old job's email, phone, email status
+ * and phones are cleared; their Apollo id, LinkedIn and the sheet's own columns
+ * (priority, status, dates, notes) go with them. The new company is found by
+ * name in Commercial or added to Prospects. The old company stays, with
+ * "nobody yet" if they were its only person.
  * With $enrich, Apollo fills their new email and phone straight away.
  *
- * Returns ['message' => ..., 'id' => new or found lead id].
+ * Returns ['message' => ..., 'id' => the new company's lead id].
  */
 function crm_moved_add(PDO $pdo, int $contactId, bool $enrich): array {
     if (!crm_facts_available($pdo)) throw new RuntimeException('This needs database update 118.');
-    $q = $pdo->prepare('SELECT c.*, f.job_status, f.job_company, f.job_title, f.apollo_person_id, f.linkedin_url, f.seniority, f.department, l.company AS old_company
+    $q = $pdo->prepare('SELECT c.*, f.job_status, f.job_company, f.job_title, l.company AS old_company
                         FROM crm_contacts c JOIN crm_contact_facts f ON f.contact_id = c.id JOIN crm_leads l ON l.id = c.lead_id WHERE c.id = ?');
     $q->execute([$contactId]);
     $c = $q->fetch();
@@ -360,12 +367,15 @@ function crm_moved_add(PDO $pdo, int $contactId, bool $enrich): array {
         throw new RuntimeException('Apollo has not reported a new company for this person.');
     }
     $company = crm_str($c['job_company'], 255);
+    $oldLead = (int)$c['lead_id'];
     $now = crm_now();
+    $enrichId = $contactId;
     $pdo->beginTransaction();
     try {
         $find = $pdo->prepare('SELECT id FROM crm_leads WHERE LOWER(TRIM(company)) = ? ORDER BY updated_at DESC, id DESC LIMIT 1');
         $find->execute([mb_strtolower($company)]);
         $leadId = (int)$find->fetchColumn();
+        if ($leadId === $oldLead) { $pdo->rollBack(); throw new RuntimeException("{$c['name']} is already listed under {$company}."); }
         $isNew = !$leadId;
         if ($isNew) {
             $pdo->prepare("INSERT INTO crm_leads (company, website, stage, source, owner_id, tags, created_at, updated_at, created_by) VALUES (?, '', 'contacted', 'Apollo', ?, '[]', ?, ?, ?)")
@@ -373,31 +383,41 @@ function crm_moved_add(PDO $pdo, int $contactId, bool $enrich): array {
             $leadId = (int)$pdo->lastInsertId();
             crm_add_activity($pdo, $leadId, 'Stage', "Added as Contacted: {$c['name']} moved here from {$c['old_company']}", null, $now);
         }
-        $have = $pdo->prepare('SELECT id, name, email FROM crm_contacts WHERE lead_id = ?');
+        // Already on the new company (added there by hand or by an earlier
+        // version of this button): the old entry is the one to go.
+        $have = $pdo->prepare('SELECT id, name FROM crm_contacts WHERE lead_id = ?');
         $have->execute([$leadId]);
+        $dupe = 0;
         foreach ($have->fetchAll() as $h) {
-            if (mb_strtolower(trim($h['name'])) === mb_strtolower(trim($c['name']))) {
-                $pdo->rollBack();
-                return ['message' => "{$c['name']} is already on {$company}.", 'id' => (string)$leadId];
-            }
+            if (mb_strtolower(trim($h['name'])) === mb_strtolower(trim($c['name']))) { $dupe = (int)$h['id']; break; }
         }
-        $pos = $pdo->prepare('SELECT COALESCE(MAX(position), -1) + 1 FROM crm_contacts WHERE lead_id = ?');
-        $pos->execute([$leadId]);
-        // The old email and phone belong to the old job: not copied.
-        $pdo->prepare("INSERT INTO crm_contacts (lead_id, position, name, title, email, phone, channel, contacted_at, created_at) VALUES (?, ?, ?, ?, '', '', 'Email', ?, ?)")
-            ->execute([$leadId, (int)$pos->fetchColumn(), $c['name'], crm_str($c['job_title'], 255), date('Y-m-d'), $now]);
-        $newId = (int)$pdo->lastInsertId();
-        crm_facts_put_contact($pdo, $newId, ['apollo_person_id' => $c['apollo_person_id'], 'linkedin_url' => $c['linkedin_url'],
-                                             'seniority' => $c['seniority'], 'department' => $c['department']]);
-        crm_facts_set_raw($pdo, 'crm_contact_facts', 'contact_id', $newId, ['job_status' => 'same', 'job_company' => $company, 'job_title' => crm_str($c['job_title'], 255), 'job_checked_at' => $now]);
-        crm_add_activity($pdo, $leadId, 'Note', "Added {$c['name']}, who moved here from {$c['old_company']} (Apollo job check)", $newId);
-        crm_add_activity($pdo, (int)$c['lead_id'], 'Note', "{$c['name']} added to {$company}, where they work now", $contactId);
+        if ($dupe) {
+            $pdo->prepare('DELETE FROM crm_contacts WHERE id = ? AND lead_id = ?')->execute([$contactId, $oldLead]);
+            crm_add_activity($pdo, $oldLead, 'Note', "{$c['name']} removed: they work at {$company} now, where they were already listed");
+            $enrichId = $dupe;
+        } else {
+            $pos = $pdo->prepare('SELECT COALESCE(MAX(position), -1) + 1 FROM crm_contacts WHERE lead_id = ?');
+            $pos->execute([$leadId]);
+            // The old email and phone belong to the old job: cleared.
+            $pdo->prepare("UPDATE crm_contacts SET lead_id = ?, position = ?, title = ?, email = '', phone = '' WHERE id = ?")
+                ->execute([$leadId, (int)$pos->fetchColumn(), crm_str($c['job_title'], 255), $contactId]);
+            crm_facts_set_raw($pdo, 'crm_contact_facts', 'contact_id', $contactId, [
+                'email_status' => '', 'direct_phone' => '', 'mobile_phone' => '', 'corporate_phone' => '',
+                'job_status' => 'same', 'job_company' => $company, 'job_title' => crm_str($c['job_title'], 255), 'job_checked_at' => $now,
+            ]);
+            // Fresh at the new company: tagged New there (migration 121).
+            if (column_exists($pdo, 'crm_contacts', 'seen_at')) $pdo->prepare('UPDATE crm_contacts SET seen_at = NULL WHERE id = ?')->execute([$contactId]);
+            crm_add_activity($pdo, $leadId, 'Note', "{$c['name']} moved here from {$c['old_company']} (Apollo job check)", $contactId);
+            crm_add_activity($pdo, $oldLead, 'Note', "{$c['name']} moved to {$company}, where they work now");
+        }
         crm_touch($pdo, $leadId);
+        crm_touch($pdo, $oldLead);
         $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-    $msg = "{$c['name']} added to {$company}" . ($isNew ? ' (new in Prospects)' : '');
+    $msg = $dupe ? "{$c['name']} was already on {$company}; the old entry is gone"
+                 : "{$c['name']} moved to {$company}" . ($isNew ? ' (new in Prospects)' : '');
     if ($enrich && apollo_configured()) {
-        crm_jobs_queue($pdo, 'enrich', [], [$newId]);
+        crm_jobs_queue($pdo, 'enrich', [], [$enrichId]);
         $msg .= '. Apollo will fill their new email shortly.';
     }
     return ['message' => $msg, 'id' => (string)$leadId];

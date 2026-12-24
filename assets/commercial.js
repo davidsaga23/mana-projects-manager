@@ -169,7 +169,7 @@ function factChips(f) {
 function jobChip(c) {
   const f = c.facts; if (!f || !f.jobStatus) return "";
   const when = f.jobCheckedAt ? " · checked " + ago(f.jobCheckedAt) : "";
-  if (f.jobStatus === "moved") return `<span class="cchip moved" title="Apollo${esc(when)}">Moved → ${esc(f.jobCompany)}${f.jobTitle ? " · " + esc(f.jobTitle) : ""}</span>${writable() ? `<button type="button" class="btn sm link" data-moved="${esc(c.id)}" title="Add them as a contact at ${esc(f.jobCompany)}">Add there</button>` : ""}`;
+  if (f.jobStatus === "moved") return `<span class="cchip moved" title="Apollo${esc(when)}">Moved → ${esc(f.jobCompany)}${f.jobTitle ? " · " + esc(f.jobTitle) : ""}</span>${writable() ? `<button type="button" class="btn sm link" data-moved="${esc(c.id)}" title="Moves them to ${esc(f.jobCompany)} (their entry here goes) and fills their new email from Apollo">Add to new company</button>` : ""}`;
   if (f.jobStatus === "same") return `<span class="cchip still" title="Apollo${esc(when)}">✓ Still there</span>`;
   return `<span class="cchip" title="Apollo has no current job for them${esc(when)}">Job unknown</span>`;
 }
