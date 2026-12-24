@@ -169,7 +169,7 @@ function factChips(f) {
 function jobChip(c) {
   const f = c.facts; if (!f || !f.jobStatus) return "";
   const when = f.jobCheckedAt ? " · checked " + ago(f.jobCheckedAt) : "";
-  if (f.jobStatus === "moved") return `<span class="cchip moved" title="Apollo${esc(when)}">Moved → ${esc(f.jobCompany)}${f.jobTitle ? " · " + esc(f.jobTitle) : ""}</span>${writable() ? `<button type="button" class="btn sm link" data-moved="${esc(c.id)}" title="Add them as a contact at ${esc(f.jobCompany)}">Add there</button>` : ""}`;
+  if (f.jobStatus === "moved") return `<span class="cchip moved" title="Apollo${esc(when)}">Moved → ${esc(f.jobCompany)}${f.jobTitle ? " · " + esc(f.jobTitle) : ""}</span>${writable() ? `<button type="button" class="btn sm link" data-moved="${esc(c.id)}" title="Moves them to ${esc(f.jobCompany)} (their entry here goes) and fills their new email from Apollo">Add to new company</button>` : ""}`;
   if (f.jobStatus === "same") return `<span class="cchip still" title="Apollo${esc(when)}">✓ Still there</span>`;
   return `<span class="cchip" title="Apollo has no current job for them${esc(when)}">Job unknown</span>`;
 }
@@ -887,6 +887,12 @@ function renderProspects() {
    in the sheet at once, like the detail window. LinkedIn and email stay icons
    (open, copy); they are edited in the person's detail. */
 const ED_LISTS = { priority: () => PRIO_DEFAULTS, status: () => OSTAT_DEFAULTS, through: () => THROUGH_DEFAULTS, type: () => distinct("projectType") };
+/** A pick-list's options: the values given, each once (case-insensitively), and the current one. */
+function pickOpts(vals, cur) {
+  const seen = new Set(), out = [];
+  for (const v of [...vals, cur]) { const t = (v || "").trim(); if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t); } }
+  return out;
+}
 const ED_ROW = new Set(["priority", "status", "through", "firstLead", "lastContacted"]);
 const edA = (field, key) => writable() ? ` data-ed="${field}" data-pk="${esc(key)}" title="Click to edit"` : "";
 // The sheet's own columns need database update 120.
@@ -898,15 +904,19 @@ function edValue(field, key) {
   return p.row[field] || "";
 }
 function startEdit(cell) {
-  if (cell.querySelector("input.cell-ed")) return;
+  if (cell.querySelector(".cell-ed")) return;
   const field = cell.dataset.ed, key = cell.dataset.pk, old = edValue(field, key);
   if (old == null) return;
-  const listId = ED_LISTS[field] ? "dl-ed-" + field : "";
-  const opts = ED_LISTS[field] ? [...new Set([...ED_LISTS[field](), ...allPersons(leads).map(p => field === "type" ? p.l.projectType : p.row[field])].filter(Boolean))] : [];
+  const pick = !!ED_LISTS[field];
+  const opts = pick ? pickOpts([...ED_LISTS[field](), ...allPersons(leads).map(p => field === "type" ? p.l.projectType : p.row[field])], old) : [];
   const keep = cell.innerHTML;
-  cell.innerHTML = `<input class="cell-ed" value="${esc(old)}" ${listId ? `list="${listId}"` : ""} ${/Lead|Contacted$/.test(field) ? 'placeholder="3/14/2025"' : ""} aria-label="Edit">${listId ? `<datalist id="${listId}">${opts.map(o => `<option value="${esc(o)}">`).join("")}</datalist>` : ""}`;
-  const inp = cell.querySelector("input");
-  inp.focus(); inp.select();
+  // Pick-only for the list columns: a select, no typing (David, 2026-12-24).
+  cell.innerHTML = pick
+    ? `<select class="cell-ed" aria-label="Edit"><option value="">—</option>${opts.map(o => `<option ${o === old.trim() ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+    : `<input class="cell-ed" value="${esc(old)}" ${/Lead|Contacted$/.test(field) ? 'placeholder="3/14/2025"' : ""} aria-label="Edit">`;
+  const inp = cell.querySelector(".cell-ed");
+  inp.focus(); if (!pick) inp.select();
+  if (pick) inp.addEventListener("change", () => finish(true));
   let done = false;
   const finish = async save => {
     if (done) return; done = true;
@@ -1021,6 +1031,10 @@ function renderPerson() {
   const list = (id, vals) => `<datalist id="${id}">${[...new Set(vals.filter(Boolean))].map(v => `<option value="${esc(v)}">`).join("")}</datalist>`;
   const all = allPersons(leads);
   const fld = (id, label, val, attrs) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" value="${esc(val || "")}" ${ro} ${attrs || ""}></div>`;
+  // Pick-only lists (David, 2026-12-24: "in the dropdowns don't let people
+  // type, only offer the options available"): the usual values plus any the
+  // sheet already uses, and a blank to clear it.
+  const sel = (id, label, val, vals) => { const o = pickOpts(vals, val); return `<div class="field"><label for="${id}">${label}</label><select id="${id}" ${w ? "" : "disabled"}><option value="">—</option>${o.map(x => `<option ${x === (val || "") ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>`; };
   const team = Object.values(people).map(x => x && x.name).filter(Boolean);
   const contact = c ? `<div class="sec"><h4>Contact</h4><div class="pd-grid">
       ${fld("pd-first", "Name", c.name)}${fld("pd-title", "Position", c.title)}
@@ -1028,16 +1042,15 @@ function renderPerson() {
       ${fld("pd-phone", "Phone", c.phone)}${fld("pd-mobile", "Mobile", cf.mobilePhone)}
       ${fld("pd-direct", "Direct phone", cf.directPhone)}${fld("pd-office", "Office phone", cf.corporatePhone)}
       ${fld("pd-country", "Country", cf.country)}${fld("pd-city", "City", cf.city)}
-      ${fld("pd-estatus", "Email status", cf.emailStatus, 'list="dl-estatus"')}</div>${list("dl-estatus", ["verified", "unverified", "likely to engage", "unavailable", ...all.map(x => x.c && x.c.facts && x.c.facts.emailStatus)])}
+      ${sel("pd-estatus", "Email status", cf.emailStatus, ["verified", "unverified", "likely to engage", "unavailable", ...all.map(x => x.c && x.c.facts && x.c.facts.emailStatus)])}</div>
       ${cf.seniority || cf.department || cf.enrichedAt ? `<p class="small muted">${esc([cf.seniority, cf.department, cf.enrichedAt ? "filled from Apollo " + ago(cf.enrichedAt) : ""].filter(Boolean).join(" · "))}</p>` : ""}
       ${jobChip(c) ? `<p>${jobChip(c)}</p>` : ""}</div>` : `<p class="small muted">Nobody at ${esc(l.company)} yet: these are the company row's own columns in the sheet.</p>`;
   const outreach = `<div class="sec"><h4>Outreach</h4>${rowsOk ? "" : `<p class="small bad">Priority, status, dates and notes need database update 120. An administrator can apply it from Migrations.</p>`}<div class="pd-grid">
-      ${fld("pd-prio", "Priority", r.priority, 'list="dl-prio"')}${fld("pd-status", "Outreach status", r.status, 'list="dl-ostat2"')}
-      ${fld("pd-through", "Contacted through", r.through, 'list="dl-through"')}${fld("pd-by", "Contacted by (owner)", r.contactedBy, 'list="dl-by"')}
+      ${sel("pd-prio", "Priority", r.priority, [...PRIO_DEFAULTS, ...all.map(x => x.row.priority)])}${sel("pd-status", "Outreach status", r.status, [...OSTAT_DEFAULTS, ...all.map(x => x.row.status)])}
+      ${sel("pd-through", "Contacted through", r.through, [...THROUGH_DEFAULTS, ...all.map(x => x.row.through)])}${sel("pd-by", "Contacted by (owner)", r.contactedBy, [...team, ...all.map(x => x.row.contactedBy)])}
       ${fld("pd-firstlead", "Date of first lead", r.firstLead, 'placeholder="3/14/2025"')}${fld("pd-lastc", "Date last contacted", r.lastContacted, 'placeholder="3/14/2025"')}</div>
       <div class="field"><label for="pd-notes">Other notes</label><textarea id="pd-notes" rows="5" ${ro}>${esc(r.notes || "")}</textarea></div>
-      ${list("dl-prio", [...PRIO_DEFAULTS, ...all.map(x => x.row.priority)])}${list("dl-ostat2", [...OSTAT_DEFAULTS, ...all.map(x => x.row.status)])}
-      ${list("dl-through", [...THROUGH_DEFAULTS, ...all.map(x => x.row.through)])}${list("dl-by", [...team, ...all.map(x => x.row.contactedBy)])}</div>`;
+      </div>`;
   const scroll = root.querySelector(".d-body")?.scrollTop || 0;
   root.innerHTML = `<div class="scrim" data-act="pd-close"></div><div class="crm-modal pd-modal" role="dialog" aria-modal="true" aria-labelledby="pd-h">
     <div class="d-head"><div><h2 id="pd-h">${esc(c ? (c.name || c.email || "Unnamed") : l.company)}</h2><div class="small muted">${esc([c && c.title, l.company, l.projectType].filter(Boolean).join(" · "))}</div></div><button type="button" class="x" data-act="pd-close" aria-label="Close">×</button></div>
@@ -1739,7 +1752,7 @@ ROOT.addEventListener("click", async e => {
   if (!t) {
     const card = e.target.closest(".pcard[data-pid]"); if (card && !e.target.closest(INTERACTIVE)) { openProposal(card.dataset.pid); return; }
     const qtr = e.target.closest("tr[data-qid]"); if (qtr && !e.target.closest(INTERACTIVE)) { openQuote(qtr.dataset.qid); return; }
-    const ec = e.target.closest("[data-ed]"); if (ec && writable() && !e.target.closest("a,button,input")) { startEdit(ec); return; }
+    const ec = e.target.closest("[data-ed]"); if (ec && writable() && !e.target.closest("a,button,input,select")) { startEdit(ec); return; }
     const pr = e.target.closest("tr[data-person]"); if (pr && !e.target.closest(INTERACTIVE)) { openPerson(pr.dataset.person); return; }
     const tr = e.target.closest("tbody tr[data-id],tbody tr[data-client]");
     if (tr && !e.target.closest(INTERACTIVE) && !tr.closest(".preview")) tr.dataset.client ? openClient(tr.dataset.client) : openDrawer(tr.dataset.id);

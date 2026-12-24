@@ -14,6 +14,20 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-24 — "Add to new company" moves the person *(no migration)*
+
+David: "let's change add there to add to new company, and once you do that we should delete that entry and enrich the new one with the new company". When a job check finds someone at a new company, the **Add to new company** button **moves** them there:
+- Their entry under the old company goes. The new company is found by name in Commercial or added to Prospects.
+- The old job's email, phone and email status are cleared, and Fill from Apollo is queued for the new ones.
+- LinkedIn, Apollo id and the sheet's own columns (priority, status, dates, notes) go with them.
+- They are tagged New at the new company.
+- They keep their Anima ID, so their row in the leads sheet changes company at the next sync instead of leaving a stale row behind. If they were the old company's only person, it stays as "nobody yet".
+- If the person is already listed at the new company, the old entry is simply removed.
+
+**Dropdowns are pick-only** (David: "in the dropdowns don't let people type, only offer the options available"). In the Prospects table, Priority, Outreach status, Contacted through and Type of games now open as a list of choices with no typing. The same goes in the person's detail for those fields, plus Contacted by and Email status. Each list holds the usual values, any the sheet already uses, and a blank to clear it. A new type of games is still typed in the company window.
+
+`includes/crm_jobs.php` (`crm_moved_add`), `assets/commercial.js`.
+
 ## 2026-12-24 — Commercial: location in grades, grades set by hand, New tag, column widths, Email filter *(migration 121)*
 
 - **Location is a fifth criterion in Claude's grade.** David: "we're prioritizing USA, Canada and LATAM at the moment". It's rated **strong** if the company is headquartered there, **ok** if it has a studio, office or marketing team there, and **weak** if it has neither. A company with no presence there should rarely be an A. The markets are set in one constant, `CRM_PRIORITY_MARKETS` in `includes/crm_research.php`. Grades made before this have no Location line until they're graded again.
