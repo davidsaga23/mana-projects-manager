@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-24 — File naming accepts one-letter initials; display names can be edited *(no migration)*
+
+An artist with a one-word name (Titouan) couldn't upload: Anima made his initial **T**, told him to name the file `FCM_SH170_RA_V03_T`, then refused it because initials had to be 2 to 4 letters. They may now be 1 to 4 (`includes/naming.php`; the upload form and `board_version.php` share that rule). And David asked "is it possible to edit the user name?": the **display name** on Users is now an editable box with Save (admins, and Production for the accounts it manages; logged as "display name"). Initials come from it, so "Titouan Pimont" gives TP. A changed name shows on the person's next page, without logging out (`current_user_display()` reads the database). `users.php`, `includes/auth.php`.
+
 ## 2026-12-23 — Prospects: edit cells right in the table *(no migration)*
 
 David: "most of these columns should be editable in this context and sync with the spreadsheet". Click a cell in Prospects, type, and press Enter (or click away) to save; Esc puts it back. Editable: the company's name and type of games, and each person's name, position, priority, outreach status (with the usual choices offered), contacted through, date of first lead and date last contacted. Each save goes to the sheet at once. LinkedIn and email stay icons (open, copy) and are edited in the person's detail. The sheet's own columns need migration 120. `assets/commercial.js`, `assets/commercial.css`, `commercial_api.php`.

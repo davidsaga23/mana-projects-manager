@@ -1105,5 +1105,11 @@ function require_login_json(): void {
 }
 
 function current_user_display(): string {
+    // The name from the database first, so a display name changed on Users
+    // shows (and makes the right initials) on the person's next page, not
+    // after they log out and back in (2026-12-24). current_user() is the one
+    // query every page already makes.
+    $u = current_user();
+    if ($u && trim((string)($u['display_name'] ?? '')) !== '') return (string)$u['display_name'];
     return $_SESSION['display_name'] ?? $_SESSION['username'] ?? 'User';
 }
