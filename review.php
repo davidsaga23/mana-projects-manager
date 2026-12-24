@@ -114,36 +114,8 @@ foreach ($tabs as $k) {
 $franky = null;
 if ($onFranky) {
     require_once __DIR__ . '/includes/franky.php';
-    $fShows = franky_shows($pdo);
-    $fIds = array_map(fn($s) => (int)$s['id'], $fShows);
-    $kept = (array)($_SESSION['franky'] ?? []);
-    $fShow = (int)($_GET['show'] ?? $kept['show'] ?? 0);
-    if (!in_array($fShow, $fIds, true)) $fShow = $fIds[0] ?? 0;
-    $fDept = (string)($_GET['fdept'] ?? (((int)($kept['show'] ?? 0) === $fShow) ? ($kept['dept'] ?? 'auto') : 'auto'));
-    if ($fDept !== 'auto' && !ctype_digit($fDept)) $fDept = 'auto';
-    $fEp = trim((string)($_GET['ep'] ?? ''));
-    $franky = $fShow ? franky_playlist($pdo, $fShow, $fDept, $fEp) : null;
-    // A Department or episode this show does not have falls back to all of them.
-    if ($franky && $fDept !== 'auto' && !isset($franky['depts'][(int)$fDept])) {
-        $fDept = 'auto';
-        $franky = franky_playlist($pdo, $fShow, $fDept, $fEp);
-    }
-    if ($franky && $fEp !== '' && !in_array($fEp, $franky['episodes'], true)) {
-        $fEp = '';
-        $franky = franky_playlist($pdo, $fShow, $fDept, $fEp);
-    }
-    if ($fShow) $_SESSION['franky'] = ['show' => $fShow, 'dept' => $fDept];
-    // A SAVED FRANKY (?save=), in place of the live one: the timeline as it was
-    // saved, with its own versions and statuses. Only a save of the show picked.
-    $fSaves = $fShow ? franky_saves_list($pdo, $fShow) : [];
-    $fSaved = null;
-    $fSaveId = (int)($_GET['save'] ?? 0);
-    if ($fShow && $fSaveId) {
-        $fSaved = franky_save_load($pdo, $fShow, $fSaveId);
-        if ($fSaved) $franky = ['fps' => $fSaved['fps'], 'clips' => $fSaved['clips'],
-                                'depts' => $franky['depts'] ?? [], 'episodes' => $franky['episodes'] ?? [], 'error' => ''];
-        else flash('err', 'That saved Franky could not be found. Showing the timeline as it is now.');
-    }
+    ['fShows' => $fShows, 'fShow' => $fShow, 'fDept' => $fDept, 'fEp' => $fEp, 'franky' => $franky,
+     'fSaves' => $fSaves, 'fSaved' => $fSaved] = franky_page_state($pdo, $_GET);
 }
 
 // One chip per show that has something on this tab, so a long list can be cut

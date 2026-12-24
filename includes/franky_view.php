@@ -1,9 +1,14 @@
 <?php
 /**
- * Franky's tab on Reviews: the pickers, the player and the timeline strip.
- * Included by review.php, which has worked out $fShows, $fShow, $fDept, $fEp and
- * $franky (franky_playlist() in includes/franky.php). The player itself is
- * assets/franky.js, reading the playlist from the JSON block at the bottom.
+ * Franky: the pickers, the player and the timeline strip. Included by review.php
+ * (its tab on Reviews) and by franky.php (for everybody else), with $fShows,
+ * $fShow, $fDept, $fEp, $franky, $fSaves and $fSaved from franky_page_state() in
+ * includes/franky.php. The player itself is assets/franky.js, reading the
+ * playlist from the JSON block at the bottom.
+ *
+ * $fWatch (franky.php sets it) is WATCH ONLY, for artists (David, 2026-12-24):
+ * no Save or Delete, no "Review this shot" (it opens the viewer that leaves
+ * review notes), and no Export video (a whole show in one file to take away).
  *
  * The pickers are a plain GET form, so it all works, and can be bookmarked or
  * sent, before any script runs.
@@ -11,17 +16,20 @@
 $fEp = $fEp ?? '';
 $fSaves = $fSaves ?? [];
 $fSaved = $fSaved ?? null;
+$fWatch = $fWatch ?? false;
 ?>
 <link rel="stylesheet" href="assets/franky.css<?= asset_ver('franky.css') ?>">
 
 <?php // No intro paragraph (David, 2026-12-17, crossed out on a screenshot): the
       // pickers and Save sit at the top, so the player starts higher up. ?>
 <?php if (!$fShows): ?>
-  <div class="empty-state"><p>There are no shows here for you yet.</p></div>
+  <div class="empty-state"><p><?= $fWatch
+      ? 'You are not on a running show yet, so there is nothing to watch. Production adds you to a show on its Staffing tab.'
+      : 'There are no shows here for you yet.' ?></p></div>
 <?php else: ?>
   <div class="fk-top">
   <form method="get" class="fk-pick" id="fkPick">
-    <input type="hidden" name="tab" value="franky">
+    <?php if (!$fWatch): ?><input type="hidden" name="tab" value="franky"><?php endif; ?>
     <label>Show
       <select name="show" onchange="this.form.submit()">
         <?php foreach ($fShows as $s): ?>
@@ -61,7 +69,7 @@ $fSaved = $fSaved ?? null;
   <div class="fk-saves">
     <?php if ($fSaves): ?>
       <form method="get" class="fk-saves-pick">
-        <input type="hidden" name="tab" value="franky">
+        <?php if (!$fWatch): ?><input type="hidden" name="tab" value="franky"><?php endif; ?>
         <input type="hidden" name="show" value="<?= (int)$fShow ?>">
         <label>Saved Frankies
           <select name="save" onchange="this.form.submit()">
@@ -74,7 +82,8 @@ $fSaved = $fSaved ?? null;
         <noscript><button type="submit" class="secondary">Open</button></noscript>
       </form>
     <?php endif; ?>
-    <?php if (!$fSaved && $canSave): ?>
+    <?php if ($fWatch): // watching only: nothing to save ?>
+    <?php elseif (!$fSaved && $canSave): ?>
       <form method="post" class="fk-saves-save">
         <input type="hidden" name="action" value="franky_save">
         <input type="hidden" name="tab" value="franky">
@@ -94,8 +103,8 @@ $fSaved = $fSaved ?? null;
     <div class="fk-saved-banner">
       <span><strong>Saved Franky</strong> · <?= e(franky_save_label($fSaved)) ?> · <?= (int)$fSaved['shot_count'] ?> shots.
         The versions and statuses are as they were when it was saved.</span>
-      <a class="fk-saved-back" href="review.php?<?= e(http_build_query(['tab' => 'franky', 'show' => $fShow])) ?>">Back to now</a>
-      <?php if ($mine || is_admin()): ?>
+      <a class="fk-saved-back" href="<?= $fWatch ? 'franky.php' : 'review.php' ?>?<?= e(http_build_query(($fWatch ? [] : ['tab' => 'franky']) + ['show' => $fShow])) ?>">Back to now</a>
+      <?php if (!$fWatch && ($mine || is_admin())): ?>
         <form method="post" class="fk-saved-del" onsubmit="return confirm('Delete this saved Franky? The versions themselves are not touched.');">
           <input type="hidden" name="action" value="franky_delete">
           <input type="hidden" name="tab" value="franky">
@@ -144,11 +153,15 @@ $fSaved = $fSaved ?? null;
         <span class="fk-spacer"></span>
         <button type="button" class="fk-btn fk-toggle" data-fk="loop" title="Loop the whole sequence (L)" aria-pressed="false">⟲ Loop</button>
         <button type="button" class="fk-btn fk-toggle" data-fk="mute" title="Sound on or off (M)" aria-pressed="false">🔊</button>
+        <?php if (!$fWatch): ?>
         <button type="button" class="fk-btn fk-open" data-fk="open" title="Open this shot in the review viewer, to leave notes"
                 data-rq-open="" data-project="<?= (int)$fShow ?>" data-step="" data-item="" data-spell="">Review this shot</button>
+        <?php endif; ?>
         <button type="button" class="fk-btn fk-toggle" data-fk="info" title="Show or hide the shot, frame and status over the picture (I)"
                 aria-label="Overlay" aria-pressed="true">ⓘ</button>
+        <?php if (!$fWatch): ?>
         <button type="button" class="fk-btn" data-fk="export" title="Record the whole sequence as one video file">Export video</button>
+        <?php endif; ?>
         <button type="button" class="fk-btn" data-fk="full" title="Full screen (F)" aria-label="Full screen">⛶</button>
       </div>
       <div class="fk-strip" id="fkStrip" aria-label="Timeline">

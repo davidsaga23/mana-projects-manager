@@ -135,6 +135,12 @@ if (!empty($projectId)) echo project_color_page_style(project_color($pdo, (int)$
     </p>
   </div>
   <div class="board-tools">
+    <?php // WATCH FRANKY (David, 2026-12-24: "a big button at the top of the spell
+          // screen"): this show's shots back to back. franky.php sends reviewers on to
+          // the full one on Reviews. Only a link: Spell loads nothing for it. ?>
+    <?php if (feature_on('franky')): ?>
+      <a class="button board-franky" href="franky.php?show=<?= (int)$projectId ?>">▶ Watch Franky</a>
+    <?php endif; ?>
     <?php // aria-label rather than a hidden <span>: this codebase has no
           // visually-hidden class, and inventing one for a single box is how a
           // stylesheet grows a rule nobody else ever uses. ?>

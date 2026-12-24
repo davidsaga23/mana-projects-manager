@@ -71,6 +71,12 @@ const FEATURES = [
                         'on' => ['editor' => 1, 'supervisor' => 1, 'artist' => 1, 'client' => 0], 'locked' => ['editor', 'client']],
     'spell_edit'    => ['label' => 'Edit tasks: assign, dates, links', 'group' => 'Every day', 'parent' => 'spell',
                         'on' => ['editor' => 1, 'supervisor' => 0, 'artist' => 0, 'client' => 0], 'locked' => ['supervisor', 'artist', 'client']],
+    // David, 2026-12-24: Franky "for all the artists", from a big button on Spell.
+    // Watching only (franky.php). Reviewers keep the full Franky on Reviews, which
+    // answers to 'reviews'. Clients start off, as for Spell: work in progress is
+    // not theirs to see until David says so (no login holds that role yet).
+    'franky'        => ['label' => 'Franky: watch a show back to back', 'group' => 'Every day', 'note' => 'the button on Spell; only the shows they are on',
+                        'on' => ['editor' => 1, 'supervisor' => 1, 'artist' => 1, 'client' => 0]],
     'mytasks'       => ['label' => 'My tasks', 'group' => 'Every day',
                         'on' => ['editor' => 1, 'supervisor' => 1, 'artist' => 1, 'client' => 0]],
     'time_log'      => ['label' => 'Timer and time logging', 'group' => 'Every day', 'parent' => 'mytasks',
@@ -206,6 +212,7 @@ const FEATURE_SCRIPTS = [
     'board_comment.php'   => 'spell',
     'board_version.php'   => 'spell',
     'mytasks.php'         => 'mytasks',
+    'franky.php'          => 'franky',    // it checks the show itself (franky_page_state())
     'review.php'          => 'reviews',
     'review_zip.php'      => 'reviews',   // the ticked cards as one zip (2026-12-17)
     'alltasks.php'        => 'studio_tasks',
