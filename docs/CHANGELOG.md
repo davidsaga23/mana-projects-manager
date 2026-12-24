@@ -14,6 +14,10 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-23 — Prospects: edit cells right in the table *(no migration)*
+
+David: "most of these columns should be editable in this context and sync with the spreadsheet". Click a cell in Prospects, type, and press Enter (or click away) to save; Esc puts it back. Editable: the company's name and type of games, and each person's name, position, priority, outreach status (with the usual choices offered), contacted through, date of first lead and date last contacted. Each save goes to the sheet at once. LinkedIn and email stay icons (open, copy) and are edited in the person's detail. The sheet's own columns need migration 120. `assets/commercial.js`, `assets/commercial.css`, `commercial_api.php`.
+
 ## 2026-12-23 — Find leads: company industry, email status, revenue, company keywords *(no migration)*
 
 David: "we need to better match the most important filters… I was looking for marketing directors in america for video game companies and the key words will never give me the company industry", and asked to look for buying intent.

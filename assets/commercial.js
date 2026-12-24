@@ -834,17 +834,17 @@ function renderProspects() {
   const body = groups.map(({ l, ps }) => {
     const f = l.facts, n = l.contacts.length, coSel = ps.every(p => psel.has(p.key));
     const co = `<tr class="co-row" data-id="${esc(l.id)}" tabindex="0">${w ? `<td class="sel"><input type="checkbox" data-psel-co="${esc(l.id)}" ${coSel ? "checked" : ""} aria-label="Select everyone at ${esc(l.company)}"></td>` : ""}
-      <td class="co-cell"><span class="co">${esc(l.company || "Untitled lead")}</span> ${f && f.grade ? gradeChip(f) : ""} <span class="small muted">${n ? `${n} ${n === 1 ? "person" : "people"}` : "nobody yet"}</span>${l.website ? ` <a class="small co-site" href="${esc(safeUrl(/^https?:/i.test(l.website) ? l.website : "https://" + l.website) || "#")}" target="_blank" rel="noopener noreferrer" title="${esc(l.website)}">site ↗</a>` : ""} ${busyChip(leadJobs(l.id).filter(j => !j.contactId))}</td>
-      <td class="small">${cellTxt(l.projectType)}</td><td colspan="9"></td><td class="r small nowrap">${f && f.revenue ? esc(compactUsd(f.revenue)) : `<span class="muted">—</span>`}</td></tr>`;
+      <td class="co-cell"><span class="co"${edA("company", "l" + l.id)}>${esc(l.company || "Untitled lead")}</span> ${f && f.grade ? gradeChip(f) : ""} <span class="small muted">${n ? `${n} ${n === 1 ? "person" : "people"}` : "nobody yet"}</span>${l.website ? ` <a class="small co-site" href="${esc(safeUrl(/^https?:/i.test(l.website) ? l.website : "https://" + l.website) || "#")}" target="_blank" rel="noopener noreferrer" title="${esc(l.website)}">site ↗</a>` : ""} ${busyChip(leadJobs(l.id).filter(j => !j.contactId))}</td>
+      <td class="small"${edA("type", "l" + l.id)}>${cellTxt(l.projectType)}</td><td colspan="9"></td><td class="r small nowrap">${f && f.revenue ? esc(compactUsd(f.revenue)) : `<span class="muted">—</span>`}</td></tr>`;
     const rows = ps.map(p => {
       const c = p.c, r = p.row, nm = c ? (c.name || c.email || "—") : "Nobody yet";
       return `<tr class="ct-row p-row ${psel.has(p.key) ? "is-sel" : ""} ${isClosedFit(r.status) ? "is-closed" : ""}" data-person="${esc(p.key)}" tabindex="0">${w ? `<td class="sel"><input type="checkbox" data-psel="${esc(p.key)}" ${psel.has(p.key) ? "checked" : ""} aria-label="Select ${esc(nm)}"></td>` : ""}
         <td></td><td></td>
-        <td class="ct-name"><span class="pname">${esc(nm)}</span>${c && p.i === 0 && n > 1 ? ` <span class="cchip">Primary</span>` : ""} ${c ? jobChip(c) : ""} ${c ? busyChip(contactJobs(c.id)) : ""}</td>
-        <td class="small">${cellTxt(c && c.title)}</td>
+        <td class="ct-name"><span class="pname"${c ? edA("name", p.key) : ""}>${esc(nm)}</span>${c && p.i === 0 && n > 1 ? ` <span class="cchip">Primary</span>` : ""} ${c ? jobChip(c) : ""} ${c ? busyChip(contactJobs(c.id)) : ""}</td>
+        <td class="small"${c ? edA("title", p.key) : ""}>${cellTxt(c && c.title)}</td>
         <td class="ic">${c ? liIcon(c.facts && c.facts.linkedin, nm) : ""}</td><td class="ic">${c ? mailIcon(c) : ""}</td>
-        <td class="small">${cellTxt(r.priority)}</td><td>${statusPill(r.status)}</td><td class="small">${cellTxt(r.through)}</td>
-        <td class="small nowrap">${cellTxt(r.firstLead)}</td><td class="small nowrap">${cellTxt(r.lastContacted)}</td><td></td></tr>`;
+        <td class="small"${edR("priority", p.key)}>${cellTxt(r.priority)}</td><td${edR("status", p.key)}>${statusPill(r.status)}</td><td class="small"${edR("through", p.key)}>${cellTxt(r.through)}</td>
+        <td class="small nowrap"${edR("firstLead", p.key)}>${cellTxt(r.firstLead)}</td><td class="small nowrap"${edR("lastContacted", p.key)}>${cellTxt(r.lastContacted)}</td><td></td></tr>`;
     }).join("");
     return `<tbody class="co-group">${co}${rows}</tbody>`;
   }).join("");
@@ -856,6 +856,53 @@ function renderProspects() {
     ${closedShown.length && w && factsReady() ? `<button type="button" class="btn sm ai" data-act="closed-jobcheck" title="Tim, 2026-12-23: have they moved to another company? Apollo, about 1 credit a person">Check where these ${closedShown.length} are now</button>` : ""}</div>`;
   $("#view").innerHTML = outreachHtml() + pBulkHtml() + tools + `<div class="crm-scroll"><table class="grouped people"><thead>${head}</thead>${body}</table></div>`;
 }
+/* ---------- editing in the table ----------
+   David, 2026-12-23: "most of these columns should be editable in this context
+   and sync with the spreadsheet". Click a cell, type, Enter (or click away)
+   saves; Esc puts it back. Each save goes to the person's (or company's) row
+   in the sheet at once, like the detail window. LinkedIn and email stay icons
+   (open, copy); they are edited in the person's detail. */
+const ED_LISTS = { priority: () => PRIO_DEFAULTS, status: () => OSTAT_DEFAULTS, through: () => THROUGH_DEFAULTS, type: () => distinct("projectType") };
+const ED_ROW = new Set(["priority", "status", "through", "firstLead", "lastContacted"]);
+const edA = (field, key) => writable() ? ` data-ed="${field}" data-pk="${esc(key)}" title="Click to edit"` : "";
+// The sheet's own columns need database update 120.
+const edR = (field, key) => research && research.rows ? edA(field, key) : "";
+function edValue(field, key) {
+  if (key[0] === "l") { const l = leads.find(x => x.id === key.slice(1)); if (!l) return null; if (field === "company") return l.company || ""; if (field === "type") return l.projectType || ""; return (l.row || {})[field] || ""; }
+  const p = findPerson(key); if (!p) return null;
+  if (field === "name") return p.c.name || ""; if (field === "title") return p.c.title || "";
+  return p.row[field] || "";
+}
+function startEdit(cell) {
+  if (cell.querySelector("input.cell-ed")) return;
+  const field = cell.dataset.ed, key = cell.dataset.pk, old = edValue(field, key);
+  if (old == null) return;
+  const listId = ED_LISTS[field] ? "dl-ed-" + field : "";
+  const opts = ED_LISTS[field] ? [...new Set([...ED_LISTS[field](), ...allPersons(leads).map(p => field === "type" ? p.l.projectType : p.row[field])].filter(Boolean))] : [];
+  const keep = cell.innerHTML;
+  cell.innerHTML = `<input class="cell-ed" value="${esc(old)}" ${listId ? `list="${listId}"` : ""} ${/Lead|Contacted$/.test(field) ? 'placeholder="3/14/2025"' : ""} aria-label="Edit">${listId ? `<datalist id="${listId}">${opts.map(o => `<option value="${esc(o)}">`).join("")}</datalist>` : ""}`;
+  const inp = cell.querySelector("input");
+  inp.focus(); inp.select();
+  let done = false;
+  const finish = async save => {
+    if (done) return; done = true;
+    const v = inp.value.trim();
+    if (!save || v === old.trim()) { cell.innerHTML = keep; return; }
+    if ((field === "company") && !v) { cell.innerHTML = keep; toast("A company needs a name."); return; }
+    cell.innerHTML = `<span class="small muted">Saving…</span>`;
+    try {
+      let r;
+      if (field === "company" || field === "type") r = await api("lead_field", { id: key.slice(1), field, value: v });
+      else if (ED_ROW.has(field)) r = await api("person_save", key[0] === "c" ? { contactId: key.slice(1), person: { row: { [field]: v } } } : { contactId: 0, leadId: key.slice(1), person: { row: { [field]: v } } });
+      else r = await api("person_save", { contactId: key.slice(1), person: { contact: { [field]: v } } });
+      await reload(); render();
+      if (research && research.sheet && research.sheet.configured) syncSheet(true);
+    } catch (e) { toast(e.message); cell.innerHTML = keep; }
+  };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } });
+  inp.addEventListener("blur", () => finish(true));
+}
+
 /** People in a company, by the chosen column (blanks last). */
 function sortPersons(ps) {
   const s = sorts.prospects, c = PCOL[s.key] || PCOL.company, dir = (s.dir === "asc" ? 1 : -1) * (c.flip ? -1 : 1);
@@ -1612,6 +1659,7 @@ ROOT.addEventListener("click", async e => {
   if (!t) {
     const card = e.target.closest(".pcard[data-pid]"); if (card && !e.target.closest(INTERACTIVE)) { openProposal(card.dataset.pid); return; }
     const qtr = e.target.closest("tr[data-qid]"); if (qtr && !e.target.closest(INTERACTIVE)) { openQuote(qtr.dataset.qid); return; }
+    const ec = e.target.closest("[data-ed]"); if (ec && writable() && !e.target.closest("a,button,input")) { startEdit(ec); return; }
     const pr = e.target.closest("tr[data-person]"); if (pr && !e.target.closest(INTERACTIVE)) { openPerson(pr.dataset.person); return; }
     const tr = e.target.closest("tbody tr[data-id],tbody tr[data-client]");
     if (tr && !e.target.closest(INTERACTIVE) && !tr.closest(".preview")) tr.dataset.client ? openClient(tr.dataset.client) : openDrawer(tr.dataset.id);
