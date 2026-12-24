@@ -344,6 +344,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             access_log($pdo, 'person link', null, (string)$choice, $id);
         }
 
+        if ($action === 'set_display') {
+            // The display name, which was only ever typed when the account was
+            // made (David, 2026-12-24: "is it possible to edit the user name?").
+            // It is what the app shows and what the file-naming initials come
+            // from: "Titouan Pimont" → TP. The login name stays as it is.
+            $id = (int)($_POST['user_id'] ?? 0);
+            $target = users_target($pdo, $id);
+            if (!users_may_manage($target, $isAdmin)) {
+                throw new RuntimeException("Only an administrator can rename an admin or Production.");
+            }
+            $display = trim((string)($_POST['display_name'] ?? ''));
+            if (mb_strlen($display) > 100) throw new RuntimeException('That name is too long (100 characters at most).');
+            $pdo->prepare('UPDATE users SET display_name = ? WHERE id = ?')->execute([$display, $id]);
+            if ($id === $currentUserId) $_SESSION['display_name'] = $display;
+            access_log($pdo, 'display name', (string)($target['display_name'] ?? ''), $display, $id);
+            flash('ok', $display !== '' ? 'Display name saved: ' . $display . '.' : 'Display name cleared; the login name shows instead.');
+        }
+
         if ($action === 'set_crew_email' && $hasCrewLink) {
             // The email lives on the CREW row, not on the login, because that is
             // what a notification is addressed to — a person, not an account.
@@ -597,7 +615,19 @@ require __DIR__ . '/includes/header.php';
         <strong><?= e($u['username']) ?></strong>
         <?php if ($isSelf): ?><span class="muted small">(you)</span><?php endif; ?>
       </td>
-      <td><?= e($u['display_name'] ?: '—') ?></td>
+      <td>
+        <?php if ($mine): ?>
+          <form method="post" class="inline-form name-form">
+            <input type="hidden" name="action" value="set_display">
+            <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+            <input name="display_name" value="<?= e($u['display_name'] ?? '') ?>" maxlength="100"
+                   placeholder="e.g. Titouan Pimont" aria-label="Display name for <?= e($u['username']) ?>">
+            <button type="submit" class="secondary">Save</button>
+          </form>
+        <?php else: ?>
+          <?= e($u['display_name'] ?: '—') ?>
+        <?php endif; ?>
+      </td>
       <?php if ($hasCrewLink): ?>
       <td>
         <?php if ($mine): ?>

@@ -17,7 +17,7 @@
 //   {ASSET}     the asset's name, spaces taken out        RealtaInt (assets)
 //   {STEP}      the step's code                           FX
 //   {VERSION}   the version number, digits                00, 01, 1 …
-//   {INITIALS}  the artist's initials, 2 to 4 letters     DS
+//   {INITIALS}  the artist's initials, 1 to 4 letters     DS
 //
 // Matching is case-insensitive and ignores the file extension.
 
@@ -170,7 +170,10 @@ function naming_rule(PDO $pdo, int $projectId, int $stepId, string $itemKey): ?a
         if (preg_match('/^\{([A-Z]+)\}$/', $part, $m)) {
             $tok = $m[1];
             if ($tok === 'VERSION')      { $re .= '(\d+)'; continue; }
-            if ($tok === 'INITIALS')     { $re .= '[A-Za-z]{2,4}'; continue; }
+            // ONE letter counts too: a one-word name ("Titouan") makes the
+            // initial T, and with {2,4} Anima refused the very name it had just
+            // told the artist to use, FCM_SH170_RA_V03_T (David, 2026-12-24).
+            if ($tok === 'INITIALS')     { $re .= '[A-Za-z]{1,4}'; continue; }
             if (isset($values[$tok]))    { $re .= preg_quote($values[$tok], '/'); continue; }
         }
         $re .= preg_quote($part, '/');
