@@ -71,6 +71,10 @@ try {
     switch ($action) {
         case 'lead_save':
             [$newId, $msg] = crm_save_lead($pdo, (array)($in['lead'] ?? []), $id);
+            // Saved by hand: the company and everyone on it are no longer New.
+            $cs = $pdo->prepare('SELECT id FROM crm_contacts WHERE lead_id = ?');
+            $cs->execute([(int)$newId]);
+            crm_seen($pdo, [(int)$newId], $cs->fetchAll(PDO::FETCH_COLUMN));
             crm_out(['ok' => true, 'id' => (string)$newId, 'message' => $msg]);
         case 'lead_stage':
             crm_out(['ok' => true, 'message' => crm_move($pdo, $id, (string)($in['stage'] ?? ''))]);
@@ -142,8 +146,44 @@ try {
         case 'find_add':
             crm_out(['ok' => true] + crm_find_add($pdo, (array)($in['people'] ?? []), !empty($in['enrich']), !empty($in['phones']), !empty($in['grade'])));
         // ---- one person's detail (Prospects, 2026-12-23) ----
+        case 'seen':
+            // Opened in the drawer or the person's detail: off comes "New" (migration 121).
+            crm_seen($pdo, (array)($in['leads'] ?? []), (array)($in['contacts'] ?? []));
+            crm_out(['ok' => true]);
         case 'person_save':
+            crm_seen($pdo, [(int)($in['leadId'] ?? 0)], [(int)($in['contactId'] ?? 0)]);
             crm_out(['ok' => true, 'message' => crm_person_save($pdo, (int)($in['contactId'] ?? 0), (int)($in['leadId'] ?? 0), (array)($in['person'] ?? []))]);
+        case 'grade_edit': {
+            // David, 2026-12-24: "a way to override the grade manually if needed
+            // and the option to add or edit to the summary text in the grading".
+            // The letter, score and summary are replaced; Claude's own answer
+            // stays in the detail ('claude') so the drawer can say what it was,
+            // and "Grade again" starts over from a fresh Claude grade.
+            if (!crm_facts_available($pdo)) throw new RuntimeException('Run database update 118 first.');
+            crm_lead($pdo, $id);
+            $grade = crm_grade($in['grade'] ?? '');
+            if ($grade === null) throw new RuntimeException('Pick a grade: A, B, C or D.');
+            $score = ($in['score'] ?? '') === '' || $in['score'] === null ? null : max(0, min(100, (int)$in['score']));
+            $summary = crm_str($in['summary'] ?? '', 2000);
+            $q = $pdo->prepare('SELECT grade, grade_score, grade_summary, grade_detail FROM crm_lead_facts WHERE lead_id = ?');
+            $q->execute([$id]);
+            $old = $q->fetch() ?: ['grade' => null, 'grade_score' => null, 'grade_summary' => '', 'grade_detail' => null];
+            $detail = json_decode((string)($old['grade_detail'] ?? ''), true);
+            if (!is_array($detail)) $detail = ['criteria' => []];
+            if (!isset($detail['claude']) && $old['grade'] !== null && empty($detail['manual'])) {
+                $detail['claude'] = ['grade' => $old['grade'], 'score' => $old['grade_score'] === null ? null : (int)$old['grade_score'], 'summary' => (string)$old['grade_summary']];
+            }
+            $detail['grade'] = $grade; $detail['score'] = $score; $detail['summary'] = $summary;
+            $detail['manual'] = ['by' => current_user_display(), 'at' => crm_now()];
+            crm_facts_set_raw($pdo, 'crm_lead_facts', 'lead_id', $id, [
+                'grade' => $grade, 'grade_score' => $score, 'grade_summary' => $summary,
+                'grade_detail' => json_encode($detail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            $was = $old['grade'] !== null ? $old['grade'] . ($old['grade_score'] !== null ? ' (' . (int)$old['grade_score'] . ')' : '') : 'ungraded';
+            crm_add_activity($pdo, $id, 'Note', 'Grade set by hand to ' . $grade . ($score !== null ? " ($score/100)" : '') . ', was ' . $was . ($summary !== (string)$old['grade_summary'] ? '. Summary: ' . $summary : ''));
+            crm_touch($pdo, $id);
+            crm_out(['ok' => true, 'message' => 'Grade saved']);
+        }
         case 'lead_field': {
             // A company's name or type of games, edited in the Prospects table (2026-12-23).
             $field = ['company' => 'company', 'type' => 'project_type'][(string)($in['field'] ?? '')] ?? null;
@@ -153,6 +193,7 @@ try {
             $lead = crm_lead($pdo, $id);
             if ((string)$lead[$field] === $v) crm_out(['ok' => true, 'message' => 'Nothing changed']);
             $pdo->prepare("UPDATE crm_leads SET {$field} = ?, updated_at = ? WHERE id = ?")->execute([$v, crm_now(), $id]);
+            crm_seen($pdo, [$id], []);
             crm_add_activity($pdo, $id, 'Note', ($field === 'company' ? 'Renamed' : 'Type of games set') . ' from “' . $lead[$field] . '” to “' . $v . '”');
             crm_out(['ok' => true, 'message' => 'Saved']);
         }

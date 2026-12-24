@@ -102,6 +102,7 @@ $views = [
     <select id="flt-country" aria-label="Country" data-multi data-multi-label="Country" hidden></select>
     <select id="flt-rev" aria-label="Revenue" data-multi data-multi-label="Revenue" hidden></select>
     <select id="flt-site" aria-label="Website" data-multi data-multi-label="Website" hidden></select>
+    <select id="flt-email" aria-label="Email" data-multi data-multi-label="Email" hidden></select>
     <button type="button" class="btn link" id="flt-clear" hidden>Clear filters</button>
   </section>
   <?php // The leads sheet and the background queue (Claude grading, Apollo):

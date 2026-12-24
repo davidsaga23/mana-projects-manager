@@ -180,6 +180,23 @@ function crm_owner(PDO $pdo, $v): ?int {
 // ---- reading -------------------------------------------------------------------
 
 /** Everything the screens need, in the shapes the prototype used. */
+/**
+ * Take the "New" tag off leads and people (migration 121): stamped when someone
+ * opens or edits them. Quietly nothing before the migration.
+ */
+function crm_seen(PDO $pdo, array $leadIds, array $contactIds): void {
+    static $ok = null;
+    if ($ok === null) $ok = column_exists($pdo, 'crm_leads', 'seen_at') && column_exists($pdo, 'crm_contacts', 'seen_at');
+    if (!$ok) return;
+    $now = crm_now();
+    foreach (['crm_leads' => $leadIds, 'crm_contacts' => $contactIds] as $table => $ids) {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (!$ids) continue;
+        $pdo->prepare("UPDATE {$table} SET seen_at = ? WHERE seen_at IS NULL AND id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')')
+            ->execute(array_merge([$now], $ids));
+    }
+}
+
 function crm_load(PDO $pdo): array {
     // Apollo facts and Claude's grade (migration 118), when they have arrived.
     // includes/crm_facts.php; empty before the update, so nothing below changes.
@@ -195,6 +212,8 @@ function crm_load(PDO $pdo): array {
             'contactedAt' => (string)($c['contacted_at'] ?? ''), 'lastContactAt' => crm_iso($c['last_contact_at']),
             'facts' => $facts['contacts'][(int)$c['id']] ?? null,
             'row' => $rowf[(int)$c['id']] ?? null,
+            // "New" until someone opens or edits it (migration 121).
+            'isNew' => array_key_exists('seen_at', $c) && $c['seen_at'] === null,
         ];
     }
     $acts = [];
@@ -224,6 +243,7 @@ function crm_load(PDO $pdo): array {
             'updatedAt' => crm_iso($l['updated_at']), 'createdBy' => $l['created_by'] ? (string)$l['created_by'] : null,
             'facts' => $facts['leads'][$id] ?? null,
             'row' => $rowf[-$id] ?? null,
+            'isNew' => array_key_exists('seen_at', $l) && $l['seen_at'] === null,
         ];
     }
     $proposals = [];
