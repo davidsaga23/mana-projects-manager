@@ -26,6 +26,14 @@ What this adds to the Commercial tab (David, 2026-12-22):
    Tick people and **Add to Prospects**. With "Fill names & emails from Apollo" ticked (about 1
    credit each), their real name, email, LinkedIn and company details arrive within minutes, and
    the next sync adds them to the GAMES tab. Needs the Apollo key; Claude is optional.
+   Filters: company **industry** (video game companies are Apollo's "Computer games"), job titles,
+   seniority, company size and revenue, locations, **email status** (Verified by default), titles to
+   leave out, and **company keywords** for a niche (about 2 Apollo credits a search). Buying intent
+   is not in Apollo's API: filter by intent in Apollo and use Import CSV. **More filters** has the
+   rest of Apollo's people search: companies hiring for a title (where, how many jobs, how
+   recently), headcount growth, lookalike companies, technologies used, and people, locations, past
+   titles and websites to leave out, plus NAICS/SIC codes. Companies already in Commercial are left
+   out by default.
 
 The slow work (Claude, Apollo) runs in the background, never in the page. Prospects shows a
 "Grading… / Filling…" badge and updates by itself when the work is done.
@@ -50,6 +58,14 @@ The slow work (Claude, Apollo) runs in the background, never in the page. Prospe
 
    Claude uses the `anthropic_api_key` Anima already has. Keys go only in config.php, never in
    chat, email or git.
+
+   **The Apollo key's APIs** (Apollo → API keys → the key → APIs). Tick exactly these; leave the
+   rest off, above all sequences, emails, contacts, accounts and deals (they create or send):
+   - `api/v1/mixed_people/api_search`: Find leads (free)
+   - `api/v1/mixed_companies/search`: Find leads' company keywords (1 credit a page)
+   - `api/v1/organizations/enrich`: Find leads' lookalike companies (1 credit a company not in Commercial)
+   - `api/v1/people/match`: Fill from Apollo, Check jobs
+   - `api/v1/people/phone_enrichment_status` and `api/v1/webhook_result/show`: mobile numbers
 5. **cPanel → Cron Jobs**, every 2 minutes:
 
    ```

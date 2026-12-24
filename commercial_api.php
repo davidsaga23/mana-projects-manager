@@ -138,7 +138,7 @@ try {
             @set_time_limit(90);
             crm_out(['ok' => true] + crm_find_filters($pdo, (string)($in['ask'] ?? '')));
         case 'find_search':
-            crm_out(['ok' => true] + crm_find_search($pdo, (array)($in['filters'] ?? []), (int)($in['page'] ?? 1)));
+            crm_out(['ok' => true] + crm_find_search($pdo, (array)($in['filters'] ?? []), (int)($in['page'] ?? 1), (array)($in['orgCache'] ?? [])));
         case 'find_add':
             crm_out(['ok' => true] + crm_find_add($pdo, (array)($in['people'] ?? []), !empty($in['enrich']), !empty($in['phones']), !empty($in['grade'])));
         // ---- one person's detail (Prospects, 2026-12-23) ----

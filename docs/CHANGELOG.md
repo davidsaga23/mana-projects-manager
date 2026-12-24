@@ -17,6 +17,17 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 ## 2026-12-23 — Prospects: edit cells right in the table *(no migration)*
 
 David: "most of these columns should be editable in this context and sync with the spreadsheet". Click a cell in Prospects, type, and press Enter (or click away) to save; Esc puts it back. Editable: the company's name and type of games, and each person's name, position, priority, outreach status (with the usual choices offered), contacted through, date of first lead and date last contacted. Each save goes to the sheet at once. LinkedIn and email stay icons (open, copy) and are edited in the person's detail. The sheet's own columns need migration 120. `assets/commercial.js`, `assets/commercial.css`, `commercial_api.php`.
+## 2026-12-23 — Find leads: company industry, email status, revenue, company keywords *(no migration)*
+
+David: "we need to better match the most important filters… I was looking for marketing directors in america for video game companies and the key words will never give me the company industry", and asked to look for buying intent.
+- **Company industry**, as Apollo files companies: video game studios and publishers are **Computer games**. Ticks for the industries near Mana's work, plus a box for any other Apollo industry name. Claude now picks the industry instead of writing keywords.
+- **Email status** ticks; **Verified** is on by default, so a fill-in credit isn't spent on a bad address.
+- **Company revenue** (US$ millions), **Leave out titles**, and **Company keywords** for a niche inside an industry ("game publishing"). Company keywords exist only in Apollo's company search, so a search with them costs about 2 Apollo credits (counted in the monthly cap); paging through the people found is free.
+- The old Keywords box is now "Words on the person's profile", marked as narrowing a lot.
+- **More filters** (David: "add them"): companies **hiring** for a title (where, at least N open jobs, posted in the last 7/30/90/180 days), **headcount growth** over 6/12/24 months, **lookalike companies** (up to 5 websites; 1 Apollo credit each unless the company is in Commercial with its Apollo id), **technologies** used (any / all / none), leave out people's or companies' locations, past titles and company websites, NAICS/SIC codes, and a person's name. **"Leave out companies already in Commercial"** is ticked by default.
+- **Buying intent is not available through Apollo's API** (no filter or score is documented for API searches; checked 2026-12-23). The window says so: filter by intent in Apollo and use Import CSV.
+
+`includes/crm_find.php`, `includes/apollo.php`, `includes/crm_jobs.php`, `commercial_api.php`, `assets/commercial.js`, `assets/commercial.css`.
 
 ## 2026-12-23 — Commercial: company edits reach the leads sheet at once *(no migration)*
 
