@@ -36,7 +36,7 @@
 require_once __DIR__ . '/uploads.php';        // version_label()
 require_once __DIR__ . '/review_badge.php';   // review_project_ids(): the shows Reviews offers
 
-/** The shows Franky offers: the ones this account sees on Reviews, by code. */
+/** The shows Franky offers: the running shows this account may see (visible_project_ids()), by code. */
 function franky_shows(PDO $pdo): array {
     $ids = review_project_ids($pdo);
     if (!$ids) return [];
@@ -49,6 +49,63 @@ function franky_shows(PDO $pdo): array {
     }
     usort($rows, fn($a, $b) => strnatcasecmp((string)$a['code'], (string)$b['code']));
     return $rows;
+}
+
+/**
+ * May this account save and delete Frankies? Whoever has Reviews. Everybody else
+ * only watches (David, 2026-12-24: Franky "for all the artists"), on franky.php.
+ */
+function franky_may_save(): bool {
+    return review_stages() !== [] && review_tabs() !== [];
+}
+
+/**
+ * What a Franky page shows, from its address: the same answer for the tab on
+ * Reviews and for franky.php. ONE SHOW AT A TIME, and the last one picked comes
+ * back (David, 2026-12-17: "they should be separated per project"): the show and
+ * Department are also kept in the session.
+ *
+ * ⚠ THE SHOW IS CHECKED HERE, against franky_shows(). One this account may not
+ * see is never loaded; 'fRefused' says it was asked for.
+ *
+ * @return array the variables includes/franky_view.php reads: fShows, fShow,
+ *               fDept, fEp, franky, fSaves, fSaved; and fRefused
+ */
+function franky_page_state(PDO $pdo, array $get): array {
+    $str = fn(string $k): ?string => isset($get[$k]) && is_scalar($get[$k]) ? trim((string)$get[$k]) : null;
+    $fShows = franky_shows($pdo);
+    $ids = array_map(fn($s) => (int)$s['id'], $fShows);
+    $kept = (array)($_SESSION['franky'] ?? []);
+    $fShow = (int)($str('show') ?? $kept['show'] ?? 0);
+    $fRefused = (int)$str('show') > 0 && !in_array($fShow, $ids, true);
+    if (!in_array($fShow, $ids, true)) $fShow = $ids[0] ?? 0;
+    $fDept = $str('fdept') ?? (((int)($kept['show'] ?? 0) === $fShow) ? (string)($kept['dept'] ?? 'auto') : 'auto');
+    if ($fDept !== 'auto' && !ctype_digit($fDept)) $fDept = 'auto';
+    $fEp = $str('ep') ?? '';
+    $franky = $fShow ? franky_playlist($pdo, $fShow, $fDept, $fEp) : null;
+    // A Department or episode this show does not have falls back to all of them.
+    if ($franky && $fDept !== 'auto' && !isset($franky['depts'][(int)$fDept])) {
+        $fDept = 'auto';
+        $franky = franky_playlist($pdo, $fShow, $fDept, $fEp);
+    }
+    if ($franky && $fEp !== '' && !in_array($fEp, $franky['episodes'], true)) {
+        $fEp = '';
+        $franky = franky_playlist($pdo, $fShow, $fDept, $fEp);
+    }
+    if ($fShow) $_SESSION['franky'] = ['show' => $fShow, 'dept' => $fDept];
+    // A SAVED FRANKY (?save=), in place of the live one: the timeline as it was
+    // saved, with its own versions and statuses. Only a save of the show picked,
+    // so never one of a show that was refused.
+    $fSaves = $fShow ? franky_saves_list($pdo, $fShow) : [];
+    $fSaved = null;
+    $saveId = $fRefused ? 0 : (int)$str('save');
+    if ($fShow && $saveId) {
+        $fSaved = franky_save_load($pdo, $fShow, $saveId);
+        if ($fSaved) $franky = ['fps' => $fSaved['fps'], 'clips' => $fSaved['clips'],
+                                'depts' => $franky['depts'] ?? [], 'episodes' => $franky['episodes'] ?? [], 'error' => ''];
+        else flash('err', 'That saved Franky could not be found. Showing the timeline as it is now.');
+    }
+    return compact('fShows', 'fShow', 'fDept', 'fEp', 'franky', 'fSaves', 'fSaved', 'fRefused');
 }
 
 /**
@@ -248,6 +305,7 @@ function franky_saves_available(PDO $pdo): bool {
  * The caller has checked the show is one this account sees on Reviews.
  */
 function franky_save(PDO $pdo, int $projectId, string $dept, string $episode, string $title): int {
+    if (!franky_may_save()) throw new RuntimeException('Your account can watch Franky, but not save one.');
     if (!franky_saves_available($pdo)) {
         throw new RuntimeException('Saving needs a database update: open migrate.php and run migration 117.');
     }
@@ -320,6 +378,7 @@ function franky_save_label(array $s): string {
  * the allow-list in supervisor_may_post()).
  */
 function franky_save_delete(PDO $pdo, int $projectId, int $saveId): void {
+    if (!franky_may_save()) throw new RuntimeException('Your account can watch Franky, but not delete a saved one.');
     if (!franky_saves_available($pdo)) throw new RuntimeException('There are no saved Frankies yet.');
     $q = $pdo->prepare('SELECT saved_by FROM franky_saves WHERE id = ? AND project_id = ?');
     $q->execute([$saveId, $projectId]);

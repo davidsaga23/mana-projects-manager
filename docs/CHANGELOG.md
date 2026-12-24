@@ -14,6 +14,18 @@ build logs in `docs/ROADMAP.md`. This file is the "what", those are the "why".
 
 ---
 
+## 2026-12-24 — Franky for every artist, from a button on Spell *(no migration)*
+
+David: "let's also replicate or make available the access to the franky for all the artists, I'm thinking on including a big button at the top of the spell screen".
+- **▶ Watch Franky** at the top of Spell opens Franky on the show picked there. Full width on a phone. It is only a link, so Spell loads nothing more.
+- **Artists get a page of their own**, `franky.php`: the same timeline and player as the tab on Reviews, for the shows they are on (the rule Spell uses, checked on the server). They can play, step, scrub, use the pickers and open saved Frankies.
+- **Watching only:** no Save, Delete, "Review this shot" or Export video. Saving and deleting are refused on the server too. Artists still cannot open Reviews.
+- **Reviewers** pressing the button land on the full Franky on Reviews, unchanged.
+- **Its own switch**, "Franky: watch a show back to back", in Users → Access: on for Production, supervisors and artists. Off hides the button and closes `franky.php`; the tab on Reviews still follows the Reviews switch.
+- Fixed on the way: on a phone, the Saved Frankies list ran off the right of the screen.
+
+`franky.php`, `includes/franky.php` (`franky_page_state()`, `franky_may_save()`), `includes/franky_view.php`, `includes/features.php`, `review.php`, `spell.php`, `assets/style.css`, `assets/franky.css`.
+
 ## 2026-12-24 — "Add to new company" moves the person *(no migration)*
 
 David: "let's change add there to add to new company, and once you do that we should delete that entry and enrich the new one with the new company". When a job check finds someone at a new company, the **Add to new company** button **moves** them there:

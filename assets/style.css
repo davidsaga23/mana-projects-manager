@@ -3878,6 +3878,9 @@ button.secondary.danger:hover { background: var(--danger-border); }
 .board-title h2 { margin: 0; letter-spacing: -.02em; }
 .board-title p { margin: 4px 0 0; }
 .board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+/* ▶ Watch Franky (2026-12-24): big at the top of Spell, the full width on a phone. */
+.board-franky { min-height: 44px; padding: 10px 22px; font-size: 16px; font-weight: 700; text-align: center; }
+@media (max-width: 640px) { .board-title .board-tools { width: 100%; } .board-franky { flex: 1 1 100%; } }
 .board-search input {
   min-width: 220px; min-height: 36px; padding: 7px 12px; border-radius: 9px;
   border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
