@@ -7195,4 +7195,9 @@ filter, topic or score is documented for any API search; intent shows only in Ap
 - **The Apollo key gets read-only APIs only:** api_search, mixed_companies/search,
   organizations/enrich, people/match, phone_enrichment_status, webhook_result/show
   (`docs/LEADS_SETUP.md`). Nothing that creates, changes or sends.
+- **Grades weigh location: USA, Canada and Latin America first** (David, 2026-12-24). It's a fifth criterion, and the markets are written once in `CRM_PRIORITY_MARKETS`, so moving the focus means editing that one line.
+- **A grade can be set by hand.** The person's letter, score and summary replace Claude's. Claude's own answer is kept in the grade detail (`claude`), so the drawer can show both, and "Grade again" always goes back to Claude.
+- **"New" means nobody has opened or edited it yet.** It doesn't expire after a set number of days. It's a `seen_at` stamp on each company and person (migration 121), and everything there before the migration counts as seen.
+- **Column widths are kept per browser** (localStorage), not per account. They're a screen preference, and a laptop and a big monitor want different widths.
+- **"Contacted through" stamps "Date last contacted"** with today's date, in the sheet's M/D/YYYY, only when the value changes and the same save doesn't type a date itself.
 

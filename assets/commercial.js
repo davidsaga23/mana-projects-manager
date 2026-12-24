@@ -66,10 +66,10 @@ const store = { get(k, d) { try { const v = localStorage.getItem(KEY(k)); return
 
 let leads = [], proposals = [], quotes = [], people = {}, owners = [], loaded = false, loadError = "", view = "pipeline";
 let sorts = { pipeline: { key: "value", dir: "desc" }, prospects: { key: "company", dir: "asc" } };
-const EMPTY_FILTERS = { q: "", stage: "", type: "", source: "", owner: "", min: "", max: "", due: "", grade: "", ostat: "", prio: "", country: "", rev: "", site: "" };
+const EMPTY_FILTERS = { q: "", stage: "", type: "", source: "", owner: "", min: "", max: "", due: "", grade: "", ostat: "", prio: "", country: "", rev: "", site: "", email: "" };
 // Prospects only, one value per PERSON (David and Tim, 2026-12-23): outreach
 // status, priority, country, the company's revenue and website.
-const PROSPECT_F = ["ostat", "prio", "country", "rev", "site"];
+const PROSPECT_F = ["ostat", "prio", "country", "rev", "site", "email"];
 let filters = Object.assign({}, EMPTY_FILTERS, store.get("filters", {}));
 let collapsed = new Set(store.get("collapsed", ["won", "lost"]));
 let selected = new Set(), bulkConfirm = false;
@@ -262,13 +262,23 @@ function renderResearch() {
     row("Buying intent", esc([f.intentTopic, f.intentScore].filter(Boolean).join(" · "))),
     row("Links", [safeLink(l.website, "Website ↗"), safeLink(f.linkedin, "LinkedIn ↗")].filter(Boolean).join(" · ")),
   ].join("");
-  const crit = g ? Object.entries(g.criteria || {}).map(([k, c]) => `<div class="crit r-${esc(c.rating)}"><span class="ck">${esc({ size: "Size", budget: "Budget", projects: "Current projects", intent: "Buying intent" }[k] || k)}</span><span class="cr">${esc(RATING[c.rating] || c.rating)}</span><span class="cn">${esc(c.note)}</span></div>`).join("") : "";
+  const crit = g ? Object.entries(g.criteria || {}).map(([k, c]) => `<div class="crit r-${esc(c.rating)}"><span class="ck">${esc({ size: "Size", budget: "Budget", projects: "Current projects", intent: "Buying intent", location: "Location" }[k] || k)}</span><span class="cr">${esc(RATING[c.rating] || c.rating)}</span><span class="cn">${esc(c.note)}</span></div>`).join("") : "";
   const projects = g && g.projects && g.projects.length ? `<h5>What they're working on</h5><ul class="plist">${g.projects.map(p => `<li><strong>${esc(p.name)}</strong>${p.when ? ` <span class="muted small">${esc(p.when)}</span>` : ""}${p.what ? ` — ${esc(p.what)}` : ""} ${safeLink(p.source, "source ↗", "small")}</li>`).join("")}</ul>` : "";
   const hooks = g && g.hooks && g.hooks.length ? `<h5>Openers for a first message <span class="muted small">check the source before using one</span></h5><ul class="hooks">${g.hooks.map(h => `<li><span class="htxt">${esc(h.text)}</span><span class="hmeta">${h.contact ? `for ${esc(h.contact)} · ` : ""}${safeLink(h.source, "source ↗")} <button type="button" class="btn sm link" data-copy-text="${esc(h.text)}">Copy</button></span></li>`).join("")}</ul>` : "";
   const best = g && g.bestContacts && g.bestContacts.length ? `<h5>Who to reach</h5><ul class="plist">${g.bestContacts.map(b => `<li><strong>${esc(b.name)}</strong> — ${esc(b.why)}</li>`).join("")}</ul>` : "";
   const sources = g && g.sources && g.sources.length ? `<details class="srcs"><summary class="small muted">${g.sources.length} source${g.sources.length === 1 ? "" : "s"}</summary><ul>${g.sources.map(u => `<li>${safeLink(u, esc(u.replace(/^https?:\/\//, "").slice(0, 80)))}</li>`).join("")}</ul></details>` : "";
-  const gradeCard = f.grade ? `<div class="gcard g${f.grade}">${gradeChip(f, true)}<div><div class="gtitle">${esc(GRADE[f.grade])}${f.gradeScore != null ? ` <span class="muted">· ${f.gradeScore}/100</span>` : ""}</div><div class="gsum">${esc(f.gradeSummary || "")}</div><div class="small muted">Graded by Claude ${esc(ago(f.gradedAt))}</div></div></div>${crit ? `<div class="crits">${crit}</div>` : ""}${projects}${hooks}${best}${sources}`
-    : `<p class="small muted">Not graded yet. Claude searches the web for what ${esc(l.company)} is making, its funding and its marketing, and grades it on size, budget, current projects and buying intent.</p>`;
+  const man = g && g.manual, cl = g && g.claude;
+  const byline = man ? `Set by ${esc(man.by)} ${esc(ago(man.at))}${cl ? ` · Claude said ${esc(cl.grade)}${cl.score != null ? ` (${cl.score})` : ""}` : ""}` : `Graded by Claude ${esc(ago(f.gradedAt))}`;
+  const editBtn = w && factsReady() ? ` <button type="button" class="btn sm link" data-act="grade-edit">${f.grade ? "Edit grade" : "Set a grade by hand"}</button>` : "";
+  // Editing the grade by hand (David, 2026-12-24): letter, score and summary.
+  const ge = drawer.gradeEdit ? `<div class="gedit">
+      <div class="gedit-row"><span class="lbl">Grade</span>${["A", "B", "C", "D"].map(x => `<label class="ge-g g${x}"><input type="radio" name="ge-grade" value="${x}" ${(drawer.gradeEdit.grade || f.grade) === x ? "checked" : ""}> ${x} <span class="small muted">${esc(GRADE[x])}</span></label>`).join("")}</div>
+      <label class="gedit-row"><span class="lbl">Score</span><input type="number" id="ge-score" min="0" max="100" value="${f.gradeScore != null ? f.gradeScore : ""}" placeholder="0–100, optional"></label>
+      <label class="field"><span class="lbl">Summary</span><textarea id="ge-sum" rows="5">${esc(f.gradeSummary || "")}</textarea></label>
+      <div class="gedit-row"><button type="button" class="btn sm primary" data-act="grade-save">Save grade</button><button type="button" class="btn sm" data-act="grade-cancel">Cancel</button></div></div>` : "";
+  const gradeCard = drawer.gradeEdit ? ge + (crit ? `<div class="crits">${crit}</div>` : "") + projects + hooks + best + sources
+    : f.grade ? `<div class="gcard g${f.grade}">${gradeChip(f, true)}<div><div class="gtitle">${esc(GRADE[f.grade])}${f.gradeScore != null ? ` <span class="muted">· ${f.gradeScore}/100</span>` : ""}</div><div class="gsum">${esc(f.gradeSummary || "")}</div><div class="small muted">${byline}${editBtn}</div></div></div>${crit ? `<div class="crits">${crit}</div>` : ""}${projects}${hooks}${best}${sources}`
+    : `<p class="small muted">Not graded yet. Claude searches the web for what ${esc(l.company)} is making, its funding and its marketing, and grades it on size, budget, current projects, buying intent and location.${editBtn}</p>`;
   const tools = w && factsReady() ? `<div class="r-tools">
       <button type="button" class="btn sm ${f.grade ? "" : "primary"}" data-act="lead-grade" ${jobs.some(j => j.kind === "grade") ? "disabled" : ""}>${jobs.some(j => j.kind === "grade") ? "Grading…" : f.grade ? "Grade again" : "Grade with Claude"}</button>
       <button type="button" class="btn sm" data-act="lead-enrich" ${l.contacts.length ? "" : "disabled"}>Fill contacts from Apollo</button>
@@ -496,7 +506,7 @@ function renderContactsEd() {
 // ⚠ TYPE, SOURCE, OWNER AND FOLLOW-UP PICK SEVERAL, with Include / Exclude
 // (David, 2026-11-20). Kept in `filters` as { v: [ticked], x: excluding }; an
 // entry remembered before then is one string, read as "only this one".
-const MULTI_F = ["type", "source", "owner", "due", "grade", "ostat", "prio", "country", "rev", "site"];
+const MULTI_F = ["type", "source", "owner", "due", "grade", "ostat", "prio", "country", "rev", "site", "email"];
 const fPick = k => {
   const v = filters[k];
   if (!v) return { v: [], x: false };
@@ -577,6 +587,11 @@ function renderFilters() {
     fillSelect($("#flt-country"), [["", "Any country"], ...keep("country", vals(p => p.country)).map(v => [v, v]), ["none", "Country unknown"]], filters.country);
     fillSelect($("#flt-rev"), [["", "Any revenue"], ...REV_BANDS.map(b => [b[0], b[1]]), ["none", "Revenue unknown"]], filters.rev);
     fillSelect($("#flt-site"), [["", "Website: any"], ["has", "Has a website"], ["none", "No website"]], filters.site);
+    // Email (David, 2026-12-24): who has an address, and Apollo's status where
+    // known, so the ones without can be ticked and sent to Fill from Apollo.
+    const est = vals(p => p.c && p.c.facts && p.c.facts.emailStatus).map(v => v.toLowerCase());
+    fillSelect($("#flt-email"), [["", "Email: any"], ["has", "Has an email"], ["none", "No email"],
+      ...[...new Set(est)].map(v => ["st:" + v, "Apollo: " + v]), ["st:", "Apollo status unknown"]], filters.email);
   }
   const fd = $("#flt-due");
   fillSelect(fd, Array.from(fd.options).map(o => [o.value, o.text]), filters.due);
@@ -638,6 +653,11 @@ function noMatch(what) {
 }
 
 function renderKpis() {
+  // Not on Prospects (David, 2026-12-24: "let's delete this part on the top"):
+  // the pipeline money means nothing there, and the table gets the room.
+  const kp = $("#kpis"), kn = $("#kpi-note");
+  kp.hidden = view === "prospects";
+  if (kp.hidden) { kn.hidden = true; return; }
   const base = applyFilters(leads, true);
   const prospects = base.filter(l => l.stage === "contacted");
   const recent = prospects.filter(l => { const t = lastTouch(l) || l.createdAt; return t && Date.now() - new Date(t) < 7 * 864e5; }).length;
@@ -790,6 +810,8 @@ function personPasses(p, q, coHit) {
   const rev = p.l.facts && p.l.facts.revenue ? +p.l.facts.revenue : null;
   if (!fPass("rev", v => { if (v === "none") return rev == null; const b = REV_BANDS.find(x => x[0] === v); return b && rev != null && rev >= b[2] && rev < b[3]; })) return false;
   if (!fPass("site", v => v === "has" ? !!(p.l.website || "").trim() : !(p.l.website || "").trim())) return false;
+  const em = p.c ? (p.c.email || "").trim() : "", es = ((p.c && p.c.facts && p.c.facts.emailStatus) || "").trim().toLowerCase();
+  if (!fPass("email", v => v === "has" ? !!em : v === "none" ? !em : v.startsWith("st:") ? es === v.slice(3) : true)) return false;
   if (q && !coHit && p.c && ![p.c.name, p.c.title, p.c.email].join(" ").toLowerCase().includes(q)) return false;
   return true;
 }
@@ -828,19 +850,20 @@ function renderProspects() {
   }
   pShown = groups.flatMap(g => g.ps);
   if (!pShown.length) { pShown = []; $("#view").innerHTML = outreachHtml() + noMatch("prospects"); return; }
-  const th = (k, cls) => `<th class="${cls || ""}" aria-sort="${s.key === k ? (s.dir === "asc" ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${PCOL[k].label}${s.key === k ? (s.dir === "asc" ? " ↑" : " ↓") : ""}</button></th>`;
+  const rs = k => `<span class="col-rs" data-rs="${k}" title="Drag to resize · double-click to reset all widths" aria-hidden="true"></span>`;
+  const th = (k, cls) => `<th class="${cls || ""}" data-col="${k}" aria-sort="${s.key === k ? (s.dir === "asc" ? "ascending" : "descending") : "none"}"><button type="button" data-sort="${k}">${PCOL[k].label}${s.key === k ? (s.dir === "asc" ? " ↑" : " ↓") : ""}</button>${rs(k)}</th>`;
   const allSel = pShown.every(p => psel.has(p.key));
-  const head = `<tr>${w ? `<th class="sel"><input type="checkbox" data-psel-all="1" ${allSel ? "checked" : ""} aria-label="Select everyone shown"></th>` : ""}${th("company")}${th("type")}${th("name")}${th("title")}<th class="ic">LinkedIn</th><th class="ic">Email</th>${th("priority")}${th("status")}${th("through")}${th("firstLead")}${th("lastContacted")}${th("revenue", "r")}</tr>`;
+  const head = `<tr>${w ? `<th class="sel"><input type="checkbox" data-psel-all="1" ${allSel ? "checked" : ""} aria-label="Select everyone shown"></th>` : ""}${th("company")}${th("type")}${th("name")}${th("title")}<th class="ic" data-col="linkedin">LinkedIn${rs("linkedin")}</th><th class="ic" data-col="email">Email${rs("email")}</th>${th("priority")}${th("status")}${th("through")}${th("firstLead")}${th("lastContacted")}${th("revenue", "r")}</tr>`;
   const body = groups.map(({ l, ps }) => {
     const f = l.facts, n = l.contacts.length, coSel = ps.every(p => psel.has(p.key));
     const co = `<tr class="co-row" data-id="${esc(l.id)}" tabindex="0">${w ? `<td class="sel"><input type="checkbox" data-psel-co="${esc(l.id)}" ${coSel ? "checked" : ""} aria-label="Select everyone at ${esc(l.company)}"></td>` : ""}
-      <td class="co-cell"><span class="co"${edA("company", "l" + l.id)}>${esc(l.company || "Untitled lead")}</span> ${f && f.grade ? gradeChip(f) : ""} <span class="small muted">${n ? `${n} ${n === 1 ? "person" : "people"}` : "nobody yet"}</span>${l.website ? ` <a class="small co-site" href="${esc(safeUrl(/^https?:/i.test(l.website) ? l.website : "https://" + l.website) || "#")}" target="_blank" rel="noopener noreferrer" title="${esc(l.website)}">site ↗</a>` : ""} ${busyChip(leadJobs(l.id).filter(j => !j.contactId))}</td>
+      <td class="co-cell"><span class="co"${edA("company", "l" + l.id)}>${esc(l.company || "Untitled lead")}</span>${newChip(l)} ${f && f.grade ? gradeChip(f) : ""} <span class="small muted">${n ? `${n} ${n === 1 ? "person" : "people"}` : "nobody yet"}</span>${l.website ? ` <a class="small co-site" href="${esc(safeUrl(/^https?:/i.test(l.website) ? l.website : "https://" + l.website) || "#")}" target="_blank" rel="noopener noreferrer" title="${esc(l.website)}">site ↗</a>` : ""} ${busyChip(leadJobs(l.id).filter(j => !j.contactId))}</td>
       <td class="small"${edA("type", "l" + l.id)}>${cellTxt(l.projectType)}</td><td colspan="9"></td><td class="r small nowrap">${f && f.revenue ? esc(compactUsd(f.revenue)) : `<span class="muted">—</span>`}</td></tr>`;
     const rows = ps.map(p => {
       const c = p.c, r = p.row, nm = c ? (c.name || c.email || "—") : "Nobody yet";
       return `<tr class="ct-row p-row ${psel.has(p.key) ? "is-sel" : ""} ${isClosedFit(r.status) ? "is-closed" : ""}" data-person="${esc(p.key)}" tabindex="0">${w ? `<td class="sel"><input type="checkbox" data-psel="${esc(p.key)}" ${psel.has(p.key) ? "checked" : ""} aria-label="Select ${esc(nm)}"></td>` : ""}
         <td></td><td></td>
-        <td class="ct-name"><span class="pname"${c ? edA("name", p.key) : ""}>${esc(nm)}</span>${c && p.i === 0 && n > 1 ? ` <span class="cchip">Primary</span>` : ""} ${c ? jobChip(c) : ""} ${c ? busyChip(contactJobs(c.id)) : ""}</td>
+        <td class="ct-name"><span class="pname"${c ? edA("name", p.key) : ""}>${esc(nm)}</span>${newChip(c)}${c && p.i === 0 && n > 1 ? ` <span class="cchip">Primary</span>` : ""} ${c ? jobChip(c) : ""} ${c ? busyChip(contactJobs(c.id)) : ""}</td>
         <td class="small"${c ? edA("title", p.key) : ""}>${cellTxt(c && c.title)}</td>
         <td class="ic">${c ? liIcon(c.facts && c.facts.linkedin, nm) : ""}</td><td class="ic">${c ? mailIcon(c) : ""}</td>
         <td class="small"${edR("priority", p.key)}>${cellTxt(r.priority)}</td><td${edR("status", p.key)}>${statusPill(r.status)}</td><td class="small"${edR("through", p.key)}>${cellTxt(r.through)}</td>
@@ -855,6 +878,7 @@ function renderProspects() {
     ${hiddenClosed && !ost.v.length ? `<span class="small muted">${hiddenClosed} Closed/no fit hidden</span><button type="button" class="btn sm link" data-act="show-closed">Show them</button>` : ""}
     ${closedShown.length && w && factsReady() ? `<button type="button" class="btn sm ai" data-act="closed-jobcheck" title="Tim, 2026-12-23: have they moved to another company? Apollo, about 1 credit a person">Check where these ${closedShown.length} are now</button>` : ""}</div>`;
   $("#view").innerHTML = outreachHtml() + pBulkHtml() + tools + `<div class="crm-scroll"><table class="grouped people"><thead>${head}</thead>${body}</table></div>`;
+  applyColWidths();
 }
 /* ---------- editing in the table ----------
    David, 2026-12-23: "most of these columns should be editable in this context
@@ -903,6 +927,47 @@ function startEdit(cell) {
   inp.addEventListener("blur", () => finish(true));
 }
 
+/* ---------- column widths, like Excel ----------
+   David, 2026-12-24: "let's make the columns editable in width, the same as
+   excel". Drag a header's right edge; the widths are kept in this browser
+   (localStorage) and come back on every visit. Double-click an edge to go back
+   to automatic widths. Once any width is set the table lays out with fixed
+   widths, so every column holds the width it was given. */
+function applyColWidths() {
+  const table = document.querySelector("table.people"); if (!table) return;
+  const saved = store.get("pcolw", {});
+  if (!Object.keys(saved).length) { table.classList.remove("is-sized"); table.style.tableLayout = ""; table.style.width = ""; table.querySelectorAll("thead th").forEach(t => { t.style.width = ""; }); return; }
+  colFreeze(table, saved);
+}
+function colFreeze(table, saved) {
+  const ths = [...table.querySelectorAll("thead th")];
+  const widths = ths.map(t => (t.dataset.col && saved[t.dataset.col]) || t.getBoundingClientRect().width);
+  ths.forEach((t, i) => { t.style.width = widths[i] + "px"; });
+  table.style.tableLayout = "fixed"; table.classList.add("is-sized");
+  table.style.width = widths.reduce((a, b) => a + b, 0) + "px";
+}
+ROOT.addEventListener("pointerdown", e => {
+  const h = e.target.closest && e.target.closest(".col-rs"); if (!h) return;
+  e.preventDefault(); e.stopPropagation();
+  const th = h.closest("th"), table = th.closest("table");
+  colFreeze(table, store.get("pcolw", {}));
+  const x0 = e.clientX, w0 = th.getBoundingClientRect().width, t0 = table.getBoundingClientRect().width;
+  h.classList.add("is-drag");
+  const move = ev => { const w = Math.max(40, w0 + ev.clientX - x0); th.style.width = w + "px"; table.style.width = (t0 + w - w0) + "px"; };
+  const up = () => {
+    document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up);
+    h.classList.remove("is-drag");
+    const saved = {};
+    table.querySelectorAll("thead th[data-col]").forEach(t => { saved[t.dataset.col] = Math.round(t.getBoundingClientRect().width); });
+    store.set("pcolw", saved);
+  };
+  document.addEventListener("pointermove", move); document.addEventListener("pointerup", up);
+});
+ROOT.addEventListener("dblclick", e => {
+  if (!e.target.closest || !e.target.closest(".col-rs")) return;
+  store.set("pcolw", {}); applyColWidths();
+});
+
 /** People in a company, by the chosen column (blanks last). */
 function sortPersons(ps) {
   const s = sorts.prospects, c = PCOL[s.key] || PCOL.company, dir = (s.dir === "asc" ? 1 : -1) * (c.flip ? -1 : 1);
@@ -931,7 +996,21 @@ const pSelected = () => allPersons(leads).filter(p => psel.has(p.key));
 const findPerson = key => allPersons(leads).find(p => p.key === key) || null;
 
 /* ---------- one person's detail (Tim: "we should have a notes section… if you click on someone's name") ---------- */
-function openPerson(key) { const p = findPerson(key); if (!p) return; pd = { key }; renderPerson(); setTimeout(() => $("#pd-first")?.focus(), 0); }
+/* "New" on a freshly added company or person (David, 2026-12-24: "for any new
+   or fresh lead added/appended let's add a tag saying it's new"), until it is
+   opened or edited (migration 121; commercial_api.php 'seen'). */
+const newChip = x => x && x.isNew ? ` <span class="cchip is-new" title="Added since anyone last opened it">New</span>` : "";
+function markSeen(leadIds, contactIds) {
+  let any = false;
+  for (const l of leads) {
+    if (leadIds.includes(l.id) && l.isNew) { l.isNew = false; any = true; }
+    for (const c of l.contacts) if (contactIds.includes(c.id) && c.isNew) { c.isNew = false; any = true; }
+  }
+  if (!any) return;
+  api("seen", { leads: leadIds, contacts: contactIds }).catch(() => {});
+  render();
+}
+function openPerson(key) { const p = findPerson(key); if (!p) return; pd = { key }; markSeen(p.c ? [] : [p.l.id], p.c ? [p.c.id] : []); renderPerson(); setTimeout(() => $("#pd-first")?.focus(), 0); }
 function closePerson() { if (pd && pd.busy) return; pd = null; $("#modal-root").innerHTML = ""; }
 function renderPerson() {
   const root = $("#modal-root");
@@ -1278,6 +1357,7 @@ function openDrawer(id, prefill) {
   const src = isNew ? Object.assign(blankLead(), prefill || {}) : leads.find(l => l.id === id);
   if (!src) return;
   drawer = { kind: "lead", id: isNew ? null : id, isNew, draft: JSON.parse(JSON.stringify(src)), confirmDelete: false, picking: false };
+  if (!isNew) markSeen([id], []);
   $("#types-dl").innerHTML = distinct("projectType").map(t => `<option value="${esc(t)}">`).join("");
   const ro = !writable(), d = drawer.draft;
   const opt = (arr, v) => arr.map(o => typeof o === "string" ? `<option ${o === v ? "selected" : ""}>${esc(o)}</option>` : `<option value="${o.k}" ${o.k === v ? "selected" : ""}>${esc(o.label)}</option>`).join("");
@@ -1717,6 +1797,19 @@ ROOT.addEventListener("click", async e => {
     case "bulk-del-yes": await bulk("leads_delete"); break;
     case "bulk-clear": selected.clear(); bulkConfirm = false; render(); break;
     case "bulk-grade": case "bulk-enrich": case "bulk-jobcheck": { const ids = [...selected]; selected.clear(); bulkConfirm = false; await queueJobs(act.slice(5), ids); break; }
+    case "grade-edit": drawer.gradeEdit = {}; renderResearch(); { const ta = $("#ge-sum"); if (ta) ta.focus(); } break;
+    case "grade-cancel": drawer.gradeEdit = null; renderResearch(); break;
+    case "grade-save": {
+      const gv = (document.querySelector('input[name="ge-grade"]:checked') || {}).value;
+      if (!gv) { toast("Pick a grade: A, B, C or D."); break; }
+      t.disabled = true;
+      try {
+        await api("grade_edit", { id: drawer.id, grade: gv, score: $("#ge-score").value, summary: $("#ge-sum").value });
+        drawer.gradeEdit = null; await reload(); render(); renderResearch();
+        if (research && research.sheet && research.sheet.configured) syncSheet(true);
+      } catch (e) { toast(e.message); t.disabled = false; }
+      break;
+    }
     case "lead-grade": case "lead-enrich": case "lead-jobcheck": t.disabled = true; await queueJobs(act.slice(5), [drawer.id]); break;
     case "sheet-sync": await syncSheet(false); break;
     case "find": openFind(); break;
@@ -1768,7 +1861,7 @@ ROOT.addEventListener("change", e => {
     setFilter(id.slice(4), s.values.length || s.exclude ? { v: s.values, x: s.exclude } : "");
     return;
   }
-  if (["flt-stage", "flt-type", "flt-source", "flt-owner", "flt-due", "flt-grade", "flt-ostat", "flt-prio", "flt-country", "flt-rev", "flt-site"].includes(id)) { setFilter(id.slice(4), el.value); return; }
+  if (["flt-stage", "flt-type", "flt-source", "flt-owner", "flt-due", "flt-grade", "flt-ostat", "flt-prio", "flt-country", "flt-rev", "flt-site", "flt-email"].includes(id)) { setFilter(id.slice(4), el.value); return; }
   if (id === "f-stage") updateWeighted();
   if (el.dataset.stageFor) { moveStage(el.dataset.stageFor, el.value); return; }
   if (el.dataset.sel) { el.checked ? selected.add(el.dataset.sel) : selected.delete(el.dataset.sel); bulkConfirm = false; render(); return; }

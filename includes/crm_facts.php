@@ -331,6 +331,17 @@ function crm_person_save(PDO $pdo, int $contactId, int $leadId, array $in): stri
         foreach (CRM_ROW_FIELDS as $col => [, , $js]) if (array_key_exists($js, $r)) $vals[$col] = (string)$r[$js];
         if ($vals) {
             if (!crm_rows_available($pdo)) throw new RuntimeException('Priority, status, dates and notes need database update 120. An administrator can apply it from Migrations.');
+            // A new "Contacted through" means they were contacted today: Date
+            // last contacted follows, in the sheet's own format (David,
+            // 2026-12-24), unless the same save sets that date itself.
+            if (array_key_exists('contacted_through', $vals)) {
+                $hq = $pdo->prepare('SELECT contacted_through, last_contacted FROM crm_row_fields WHERE row_id = ?');
+                $hq->execute([$contactId > 0 ? $contactId : -$leadId]);
+                $was = $hq->fetch() ?: ['contacted_through' => '', 'last_contacted' => ''];
+                $throughChanged = trim($vals['contacted_through']) !== '' && trim($vals['contacted_through']) !== trim((string)$was['contacted_through']);
+                $dateTyped = array_key_exists('last_contacted', $vals) && trim($vals['last_contacted']) !== trim((string)$was['last_contacted']);
+                if ($throughChanged && !$dateTyped) $vals['last_contacted'] = date('n/j/Y');
+            }
             $changed = array_merge($changed, crm_rows_put($pdo, $contactId > 0 ? $contactId : -$leadId, $vals));
         }
         if ($changed) {
